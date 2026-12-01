@@ -1,5 +1,6 @@
 package poly.duantn.controller;
 
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -7,6 +8,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 import poly.duantn.dto.ApiResponse;
+import poly.duantn.dto.CustomerRegisterRequest;
+import poly.duantn.dto.CustomerRegisterResponse;
 import poly.duantn.dto.LoginRequest;
 import poly.duantn.dto.LoginResponse;
 import poly.duantn.dto.RegisterRequest;
@@ -16,6 +19,7 @@ import poly.duantn.entity.enums.Role;
 import poly.duantn.entity.enums.UserStatus;
 import poly.duantn.repository.UserRepository;
 import poly.duantn.security.JwtUtil;
+import poly.duantn.service.CustomerRegistrationService;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -34,6 +38,7 @@ public class AuthController {
         private final UserRepository userRepository;
         private final PasswordEncoder passwordEncoder;
         private final JwtUtil jwtUtil;
+        private final CustomerRegistrationService customerRegistrationService;
 
         /**
          * Đăng nhập
@@ -129,6 +134,19 @@ public class AuthController {
                 log.info("Đã đăng ký tài khoản mới: {} ({})", saved.getUsername(), saved.getRole());
                 return ResponseEntity.status(HttpStatus.CREATED)
                                 .body(ApiResponse.ok(UserResponse.fromEntity(saved), "Đăng ký tài khoản thành công"));
+        }
+
+        /**
+         * Đăng ký tài khoản Khách hàng mới (tạo đồng thời User role CUSTOMER & hồ sơ Customer)
+         * POST /api/v1/auth/register-customer
+         */
+        @PostMapping("/register-customer")
+        public ResponseEntity<ApiResponse<CustomerRegisterResponse>> registerCustomer(
+                        @Valid @RequestBody CustomerRegisterRequest request) {
+                log.info("API POST /api/v1/auth/register-customer - username={}", request.getUsername());
+                CustomerRegisterResponse response = customerRegistrationService.registerCustomer(request);
+                return ResponseEntity.status(HttpStatus.CREATED)
+                                .body(ApiResponse.ok(response, "Đăng ký tài khoản khách hàng thành công"));
         }
 
         /**

@@ -1,0 +1,299 @@
+package poly.duantn.service.impl;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import poly.duantn.dto.CustomerOrderItemRequest;
+import poly.duantn.dto.CustomerOrderRequest;
+import poly.duantn.dto.CustomerOrderResponse;
+import poly.duantn.dto.CustomerOrderStatusRequest;
+import poly.duantn.entity.*;
+import poly.duantn.entity.enums.CustomerOrderStatus;
+import poly.duantn.exception.BadRequestException;
+import poly.duantn.exception.ResourceNotFoundException;
+import poly.duantn.repository.*;
+import poly.duantn.service.CustomerOrderService;
+
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+@Slf4j
+@Transactional(readOnly = true)
+public class CustomerOrderServiceImpl implements CustomerOrderService {
+
+    private final CustomerOrderRepository customerOrderRepository;
+    private final CustomerRepository customerRepository;
+    private final InventoryRepository inventoryRepository;
+    private final CustomerPriceRepository customerPriceRepository;
+    private final UserRepository userRepository;
+
+    @Override
+    public List<CustomerOrderResponse> getOrders(
+            CustomerOrderStatus status,
+            UUID customerId,
+            UUID employeeId,
+            String currentUsername,
+            boolean isStaff
+    ) {
+        List<CustomerOrderEntity> orders;
+
+        if (!isStaff) {
+            Customer selfCustomer = resolveSelfCustomer(currentUsername);
+            orders = customerOrderRepository.findByCustomerIdOrderByCreatedAtDesc(selfCustomer.getId());
+        } else if (customerId != null) {
+            orders = customerOrderRepository.findByCustomerIdOrderByCreatedAtDesc(customerId);
+        } else if (employeeId != null) {
+            orders = customerOrderRepository.findByAssignedEmployeeIdOrderByCreatedAtDesc(employeeId);
+        } else if (status != null) {
+            orders = customerOrderRepository.findByStatusOrderByCreatedAtDesc(status);
+        } else {
+            orders = customerOrderRepository.findAllByOrderByCreatedAtDesc();
+        }
+
+        if (status != null) {
+            orders = orders.stream()
+                    .filter(o -> o.getStatus() == status)
+                    .collect(Collectors.toList());
+        }
+
+        return orders.stream()
+                .map(CustomerOrderResponse::fromEntity)
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    public CustomerOrderResponse getOrderById(UUID id, String currentUsername, boolean isStaff) {
+        CustomerOrderEntity order = customerOrderRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Đơn đặt hàng", "id", id));
+        verifyOrderAccess(order, currentUsername, isStaff);
+        return CustomerOrderResponse.fromEntity(order);
+    }
+
+    @Override
+    @Transactional
+    public CustomerOrderResponse createOrder(CustomerOrderRequest request, String currentUsername, boolean isStaff) {
+        Customer customer = resolveTargetCustomer(request.getCustomerId(), currentUsername, isStaff);
+
+        User assignedEmployee = null;
+        if (isStaff && request.getAssignedEmployeeId() != null) {
+            assignedEmployee = userRepository.findById(request.getAssignedEmployeeId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Nhân viên giao hàng", "id", request.getAssignedEmployeeId()));
+        }
+
+        CustomerOrderEntity order = CustomerOrderEntity.builder()
+                .orderCode(generateUniqueOrderCode())
+                .customer(customer)
+                .assignedEmployee(assignedEmployee)
+                .deliveryAddress(request.getDeliveryAddress().trim())
+                .latitude(request.getLatitude() != null ? request.getLatitude() : customer.getLatitude())
+                .longitude(request.getLongitude() != null ? request.getLongitude() : customer.getLongitude())
+                .status(assignedEmployee != null ? CustomerOrderStatus.ASSIGNED : CustomerOrderStatus.PENDING)
+                .notes(request.getNotes())
+                .build();
+
+        buildOrderItems(order, request.getItems(), customer, isStaff);
+        order.recalculateTotalAmount();
+
+        CustomerOrderEntity saved = customerOrderRepository.save(order);
+        log.info("Đã tạo đơn đặt gas {} cho khách '{}' (tổng tiền: {})", saved.getOrderCode(), customer.getName(), saved.getTotalAmount());
+        return CustomerOrderResponse.fromEntity(saved);
+    }
+
+    @Override
+    @Transactional
+    public CustomerOrderResponse updateOrder(UUID id, CustomerOrderRequest request, String currentUsername, boolean isStaff) {
+        CustomerOrderEntity order = customerOrderRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Đơn đặt hàng", "id", id));
+        verifyOrderAccess(order, currentUsername, isStaff);
+
+        if (order.getStatus() != CustomerOrderStatus.PENDING && order.getStatus() != CustomerOrderStatus.CONFIRMED) {
+            throw new BadRequestException("Chỉ có thể chỉnh sửa đơn hàng khi ở trạng thái Chờ xác nhận hoặc Đã xác nhận");
+        }
+
+        if (request.getDeliveryAddress() != null && !request.getDeliveryAddress().isBlank()) {
+            order.setDeliveryAddress(request.getDeliveryAddress().trim());
+        }
+        if (request.getLatitude() != null) {
+            order.setLatitude(request.getLatitude());
+        }
+        if (request.getLongitude() != null) {
+            order.setLongitude(request.getLongitude());
+        }
+        if (request.getNotes() != null) {
+            order.setNotes(request.getNotes());
+        }
+        if (isStaff && request.getAssignedEmployeeId() != null) {
+            User employee = userRepository.findById(request.getAssignedEmployeeId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Nhân viên giao hàng", "id", request.getAssignedEmployeeId()));
+            order.setAssignedEmployee(employee);
+        }
+
+        if (request.getItems() != null && !request.getItems().isEmpty()) {
+            order.getItems().clear();
+            buildOrderItems(order, request.getItems(), order.getCustomer(), isStaff);
+        }
+        order.recalculateTotalAmount();
+
+        CustomerOrderEntity saved = customerOrderRepository.save(order);
+        log.info("Đã cập nhật đơn đặt gas {}", saved.getOrderCode());
+        return CustomerOrderResponse.fromEntity(saved);
+    }
+
+    @Override
+    @Transactional
+    public CustomerOrderResponse updateOrderStatus(UUID id, CustomerOrderStatusRequest request) {
+        CustomerOrderEntity order = customerOrderRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Đơn đặt hàng", "id", id));
+
+        CustomerOrderStatus currentStatus = order.getStatus();
+        CustomerOrderStatus nextStatus = request.getStatus();
+
+        if (currentStatus != null && currentStatus.isTerminal()) {
+            throw new BadRequestException("Đơn hàng đã ở trạng thái cuối (" + currentStatus.getLabel() + "), không thể thay đổi thêm");
+        }
+
+        if (nextStatus == CustomerOrderStatus.CANCELLED) {
+            if (request.getCancelReason() == null || request.getCancelReason().isBlank()) {
+                throw new BadRequestException("Vui lòng nhập lý do hủy đơn hàng");
+            }
+            order.setCancelReason(request.getCancelReason().trim());
+        }
+
+        if (request.getAssignedEmployeeId() != null) {
+            User employee = userRepository.findById(request.getAssignedEmployeeId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Nhân viên giao hàng", "id", request.getAssignedEmployeeId()));
+            order.setAssignedEmployee(employee);
+        } else if (nextStatus == CustomerOrderStatus.ASSIGNED && order.getAssignedEmployee() == null) {
+            throw new BadRequestException("Vui lòng chọn nhân viên giao hàng (assignedEmployeeId) khi chuyển sang trạng thái Đã phân công");
+        }
+
+        order.setStatus(nextStatus);
+        CustomerOrderEntity saved = customerOrderRepository.save(order);
+        log.info("Đã chuyển trạng thái đơn {} từ {} -> {}", saved.getOrderCode(), currentStatus, nextStatus);
+        return CustomerOrderResponse.fromEntity(saved);
+    }
+
+    @Override
+    @Transactional
+    public void deleteOrder(UUID id, String currentUsername, boolean isStaff) {
+        CustomerOrderEntity order = customerOrderRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Đơn đặt hàng", "id", id));
+        verifyOrderAccess(order, currentUsername, isStaff);
+
+        if (order.getStatus() != CustomerOrderStatus.PENDING && order.getStatus() != CustomerOrderStatus.CANCELLED) {
+            throw new BadRequestException("Chỉ có thể xóa đơn hàng ở trạng thái Chờ xác nhận hoặc Đã hủy");
+        }
+
+        customerOrderRepository.delete(order);
+        log.info("Đã xóa đơn đặt gas {}", order.getOrderCode());
+    }
+
+    private void buildOrderItems(
+            CustomerOrderEntity order,
+            List<CustomerOrderItemRequest> itemRequests,
+            Customer customer,
+            boolean isStaff
+    ) {
+        Map<UUID, Integer> totalRequestedByInventory = new HashMap<>();
+        Map<UUID, Inventory> inventoryCache = new HashMap<>();
+
+        for (CustomerOrderItemRequest reqItem : itemRequests) {
+            Inventory inv = inventoryCache.computeIfAbsent(
+                    reqItem.getInventoryId(),
+                    invId -> inventoryRepository.findById(invId)
+                            .orElseThrow(() -> new ResourceNotFoundException("Loại bình gas", "id", invId))
+            );
+            totalRequestedByInventory.merge(inv.getId(), reqItem.getQuantity(), Integer::sum);
+        }
+
+        for (Map.Entry<UUID, Integer> entry : totalRequestedByInventory.entrySet()) {
+            Inventory inv = inventoryCache.get(entry.getKey());
+            int requested = entry.getValue();
+            int available = inv.getFullQuantity() != null ? inv.getFullQuantity() : 0;
+            if (available < requested) {
+                throw new BadRequestException(
+                        "Số lượng bình '" + inv.getContainerType() + "' trong kho (" + available + ") không đủ cho số lượng đặt (" + requested + ")"
+                );
+            }
+        }
+
+        for (CustomerOrderItemRequest reqItem : itemRequests) {
+            Inventory inv = inventoryCache.get(reqItem.getInventoryId());
+            Double customPrice = customerPriceRepository
+                    .findByCustomerIdAndInventoryId(customer.getId(), inv.getId())
+                    .map(CustomerPriceEntity::getCurrentPrice)
+                    .orElse(null);
+
+            Double resolvedPrice = resolveEffectiveUnitPrice(inv, customPrice, reqItem.getUnitPrice(), isStaff);
+
+            CustomerOrderItemEntity orderItem = CustomerOrderItemEntity.builder()
+                    .inventory(inv)
+                    .quantity(reqItem.getQuantity())
+                    .unitPrice(resolvedPrice)
+                    .build();
+            orderItem.calculateSubtotal();
+            order.addItem(orderItem);
+        }
+    }
+
+    private Double resolveEffectiveUnitPrice(Inventory inventory, Double customPrice, Double requestedPrice, boolean isStaff) {
+        if (isStaff && requestedPrice != null) {
+            return requestedPrice;
+        }
+        if (customPrice != null) {
+            return customPrice;
+        }
+        return inventory.getDefaultMinPrice() != null ? inventory.getDefaultMinPrice() : 0.0;
+    }
+
+    private Customer resolveSelfCustomer(String currentUsername) {
+        if (currentUsername == null || currentUsername.isBlank()) {
+            throw new BadRequestException("Không xác định được tài khoản đang đăng nhập");
+        }
+        return customerRepository.findByUserUsername(currentUsername)
+                .orElseThrow(() -> new ResourceNotFoundException("Hồ sơ khách hàng cho tài khoản '" + currentUsername + "'"));
+    }
+
+    private Customer resolveTargetCustomer(UUID requestedCustomerId, String currentUsername, boolean isStaff) {
+        if (!isStaff) {
+            Customer self = resolveSelfCustomer(currentUsername);
+            if (requestedCustomerId != null && !self.getId().equals(requestedCustomerId)) {
+                throw new BadRequestException("Bạn không có quyền đặt đơn cho khách hàng khác");
+            }
+            return self;
+        }
+
+        if (requestedCustomerId != null) {
+            return customerRepository.findById(requestedCustomerId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Khách hàng", "id", requestedCustomerId));
+        }
+        return resolveSelfCustomer(currentUsername);
+    }
+
+    private void verifyOrderAccess(CustomerOrderEntity order, String currentUsername, boolean isStaff) {
+        if (isStaff) {
+            return;
+        }
+        Customer self = resolveSelfCustomer(currentUsername);
+        if (order.getCustomer() == null || !self.getId().equals(order.getCustomer().getId())) {
+            throw new BadRequestException("Bạn không có quyền truy cập đơn hàng của khách hàng khác");
+        }
+    }
+
+    private String generateUniqueOrderCode() {
+        String datePart = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE);
+        for (int i = 0; i < 10; i++) {
+            String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 6).toUpperCase();
+            String code = "ORD-" + datePart + "-" + suffix;
+            if (!customerOrderRepository.existsByOrderCode(code)) {
+                return code;
+            }
+        }
+        return "ORD-" + System.currentTimeMillis();
+    }
+}
