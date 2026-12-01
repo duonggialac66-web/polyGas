@@ -143,11 +143,15 @@ public class DeliveryReportController {
         DeliveryReport report = DeliveryReport.builder()
                 .customerName(request.getCustomerName().trim())
                 .inventory(inventory)
+                .customerOrderId(request.getCustomerOrderId())
                 .quantity(quantity)
+                .emptyReturnedQty(request.getEmptyReturnedQty() != null ? request.getEmptyReturnedQty() : 0)
+                .damagedEmptyQty(request.getDamagedEmptyQty() != null ? request.getDamagedEmptyQty() : 0)
                 .unitPrice(unitPrice)
                 .total(total)
                 .actualReceived(request.getPaymentStatus() == PaymentStatus.PAID ? total : 0.0)
                 .paymentStatus(request.getPaymentStatus() != null ? request.getPaymentStatus() : PaymentStatus.PAID)
+                .receiptUrl(request.getReceiptUrl())
                 .notes(request.getNotes())
                 .reportDate(request.getReportDate() != null ? request.getReportDate() : LocalDate.now())
                 .employee(employee)
@@ -173,7 +177,10 @@ public class DeliveryReportController {
         return deliveryReportRepository.findById(id).map(report -> {
             if (request.getCustomerName() != null) report.setCustomerName(request.getCustomerName().trim());
             if (request.getQuantity() != null) report.setQuantity(request.getQuantity());
+            if (request.getEmptyReturnedQty() != null) report.setEmptyReturnedQty(request.getEmptyReturnedQty());
+            if (request.getDamagedEmptyQty() != null) report.setDamagedEmptyQty(request.getDamagedEmptyQty());
             if (request.getUnitPrice() != null) report.setUnitPrice(request.getUnitPrice());
+            if (request.getReceiptUrl() != null) report.setReceiptUrl(request.getReceiptUrl());
             if (request.getNotes() != null) report.setNotes(request.getNotes());
             if (request.getPaymentStatus() != null) report.setPaymentStatus(request.getPaymentStatus());
 

@@ -75,6 +75,30 @@ public class DeliveryReportRequest {
     private LocalDate reportDate;
 
     /**
+     * Số vỏ rỗng đạt chuẩn thu về khi giao hàng
+     */
+    @Min(value = 0, message = "Số vỏ thu về không được là số âm")
+    @Builder.Default
+    private Integer emptyReturnedQty = 0;
+
+    /**
+     * Số vỏ hỏng thu về khi giao hàng
+     */
+    @Min(value = 0, message = "Số vỏ hỏng không được là số âm")
+    @Builder.Default
+    private Integer damagedEmptyQty = 0;
+
+    /**
+     * Đường dẫn ảnh chụp màn hình chuyển khoản / biên lai
+     */
+    private String receiptUrl;
+
+    /**
+     * ID đơn đặt gas online (nếu lập phiếu từ đơn khách đặt)
+     */
+    private UUID customerOrderId;
+
+    /**
      * ID nhân viên lập đơn (nếu có)
      */
     private UUID employeeId;

@@ -24,9 +24,14 @@ public class DeliveryReportResponse {
     private String customerName;
     private String containerType;
     private Integer quantity;
+    private Integer emptyReturnedQty;
+    private Integer damagedEmptyQty;
     private Double unitPrice;
     private Double total;
+    private Double actualReceived;
     private PaymentStatus paymentStatus;
+    private String receiptUrl;
+    private UUID customerOrderId;
     private String notes;
     private LocalDate reportDate;
     private UUID employeeId;
@@ -40,9 +45,14 @@ public class DeliveryReportResponse {
                 .customerName(report.getCustomerName())
                 .containerType(report.getInventory() != null ? report.getInventory().getContainerType() : "Không xác định")
                 .quantity(report.getQuantity())
+                .emptyReturnedQty(report.getEmptyReturnedQty())
+                .damagedEmptyQty(report.getDamagedEmptyQty())
                 .unitPrice(report.getUnitPrice())
                 .total(report.getTotal())
+                .actualReceived(report.getActualReceived())
                 .paymentStatus(report.getPaymentStatus())
+                .receiptUrl(report.getReceiptUrl())
+                .customerOrderId(report.getCustomerOrderId())
                 .notes(report.getNotes())
                 .reportDate(report.getReportDate())
                 .employeeId(report.getEmployee() != null ? report.getEmployee().getId() : null)
