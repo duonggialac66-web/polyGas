@@ -9,7 +9,7 @@ import java.util.UUID;
 
 @Entity
 @Table(name = "customers", indexes = {
-    @Index(name = "IX_Customers_NameHash", columnList = "name_hash", unique = true)
+        @Index(name = "IX_Customers_NameHash", columnList = "name_hash", unique = true)
 })
 @Data
 @NoArgsConstructor
@@ -96,4 +96,3 @@ public class Customer {
         this.updatedAt = LocalDateTime.now();
     }
 }
-

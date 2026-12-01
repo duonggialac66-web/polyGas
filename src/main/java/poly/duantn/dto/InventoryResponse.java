@@ -1,16 +1,13 @@
 package poly.duantn.dto;
 
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
 import poly.duantn.entity.Inventory;
 
 import java.time.LocalDateTime;
 import java.util.UUID;
 
 /**
- * Response payload thông tin tồn kho và cấu hình loại bình gas
+ * DTO dữ liệu trả về thông tin tồn kho kèm cờ cảnh báo hết hàng & cấu hình giá tham khảo
  */
 @Data
 @NoArgsConstructor
@@ -26,11 +23,13 @@ public class InventoryResponse {
     private Double defaultMinPrice;
     private String description;
     private String imageUrl;
-    private boolean lowStock;
+    private Boolean isWarning;
     private LocalDateTime updatedAt;
 
     public static InventoryResponse fromEntity(Inventory inventory) {
-        if (inventory == null) return null;
+        if (inventory == null) {
+            return null;
+        }
         int full = inventory.getFullQuantity() != null ? inventory.getFullQuantity() : 0;
         int threshold = inventory.getWarningThreshold() != null ? inventory.getWarningThreshold() : 0;
         return InventoryResponse.builder()
@@ -42,7 +41,7 @@ public class InventoryResponse {
                 .defaultMinPrice(inventory.getDefaultMinPrice())
                 .description(inventory.getDescription())
                 .imageUrl(inventory.getImageUrl())
-                .lowStock(full <= threshold)
+                .isWarning(full <= threshold)
                 .updatedAt(inventory.getUpdatedAt())
                 .build();
     }

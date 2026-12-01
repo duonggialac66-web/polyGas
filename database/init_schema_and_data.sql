@@ -453,7 +453,6 @@ GO
 -- Lưu ý: DataInitializer.java trong Spring Boot cũng tự động seed khi khởi động.
 -- =========================================================================
 
--- TÀI KHOẢN ADMIN, SHIPPER & KHÁCH HÀNG MẪU
 IF NOT EXISTS (SELECT * FROM users WHERE username = 'admin')
 BEGIN
     INSERT INTO users (id, name, username, password, role, phone, start_date, status, base_salary)
@@ -466,7 +465,24 @@ BEGIN
     VALUES (NEWID(), N'Nguyễn Văn Giao', 'shipper01', '$2a$10$7zBfWq2R9jA7K7k1rMv.yeJ1a4L1nO6hE9x2V3c4bYyR9Qc1O6789', 'EMPLOYEE', '0987654321', '2026-02-01', 'ACTIVE', 7000000);
 END
 
--- KHO HÀNG & CẤU HÌNH HOA HỒNG
+IF NOT EXISTS (SELECT * FROM users WHERE username = 'shipper02')
+BEGIN
+    INSERT INTO users (id, name, username, password, role, phone, start_date, status, base_salary)
+    VALUES (NEWID(), N'Trần Văn Tốc', 'shipper02', '$2a$10$7zBfWq2R9jA7K7k1rMv.yeJ1a4L1nO6hE9x2V3c4bYyR9Qc1O6789', 'EMPLOYEE', '0933445566', '2026-03-01', 'ACTIVE', 6800000);
+END
+
+IF NOT EXISTS (SELECT * FROM users WHERE username = 'accountant01')
+BEGIN
+    INSERT INTO users (id, name, username, password, role, phone, start_date, status, base_salary)
+    VALUES (NEWID(), N'Trần Thị Hạnh', 'accountant01', '$2a$10$7zBfWq2R9jA7K7k1rMv.yeJ1a4L1nO6hE9x2V3c4bYyR9Qc1O6789', 'ADMIN', '0912345678', '2026-02-15', 'ACTIVE', 10000000);
+END
+
+IF NOT EXISTS (SELECT * FROM users WHERE username = 'customer01')
+BEGIN
+    INSERT INTO users (id, name, username, password, role, phone, start_date, status, base_salary)
+    VALUES (NEWID(), N'Quán Ăn Bình Dân Cô Ba', 'customer01', '$2a$10$7zBfWq2R9jA7K7k1rMv.yeJ1a4L1nO6hE9x2V3c4bYyR9Qc1O6789', 'CUSTOMER', '0912345679', '2026-03-01', 'ACTIVE', 0);
+END
+
 DECLARE @idXam UNIQUEIDENTIFIER = NEWID();
 DECLARE @idDo UNIQUEIDENTIFIER = NEWID();
 DECLARE @id45kg UNIQUEIDENTIFIER = NEWID();
@@ -508,7 +524,6 @@ BEGIN
     VALUES (NEWID(), @idMini, 2000);
 END
 
--- CÔNG THỨC LƯƠNG CHUẨN SPEL
 IF NOT EXISTS (SELECT * FROM salary_formulas WHERE name = N'Công thức lương chuẩn PolyGas 2026')
 BEGIN
     INSERT INTO salary_formulas (id, name, formula_expression, is_active, effective_date, description)
