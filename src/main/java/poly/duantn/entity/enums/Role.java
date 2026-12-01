@@ -19,5 +19,12 @@ public enum Role {
      * - Lập báo cáo giao gas, quản lý thông tin khách hàng, ghim tọa độ GPS,
      *   cập nhật thu hồi nợ và ghi nhận các chi phí phát sinh hàng ngày.
      */
-    EMPLOYEE
+    EMPLOYEE,
+
+    /**
+     * Khách hàng (Customer):
+     * - Đặt gas trực tuyến qua cổng khách hàng, theo dõi trạng thái đơn hàng,
+     *   xem lịch sử mua hàng và số vỏ đang nợ.
+     */
+    CUSTOMER
 }

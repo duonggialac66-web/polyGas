@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.*;
 import poly.duantn.dto.ApiResponse;
 import poly.duantn.dto.DeliveryReportRequest;
 import poly.duantn.dto.DeliveryReportResponse;
+import poly.duantn.entity.Customer;
 import poly.duantn.entity.DeliveryReport;
 import poly.duantn.entity.Inventory;
 import poly.duantn.entity.User;
@@ -18,6 +19,7 @@ import poly.duantn.entity.enums.PaymentStatus;
 import poly.duantn.entity.enums.Role;
 import poly.duantn.exception.BadRequestException;
 import poly.duantn.exception.ResourceNotFoundException;
+import poly.duantn.repository.CustomerRepository;
 import poly.duantn.repository.DeliveryReportRepository;
 import poly.duantn.repository.InventoryRepository;
 import poly.duantn.repository.UserRepository;
@@ -41,6 +43,7 @@ public class DeliveryReportController {
     private final DeliveryReportRepository deliveryReportRepository;
     private final InventoryRepository inventoryRepository;
     private final UserRepository userRepository;
+    private final CustomerRepository customerRepository;
 
     /**
      * Lấy danh sách báo cáo giao gas trong ngày của nhân viên
@@ -118,17 +121,10 @@ public class DeliveryReportController {
                 ? request.getContainerType().trim()
                 : "Bình 12kg Xám";
 
-        Inventory inventory = inventoryRepository.findByContainerType(containerType)
-                .orElseGet(() -> {
-                    List<Inventory> all = inventoryRepository.findAll();
-                    if (!all.isEmpty()) return all.get(0);
-                    return inventoryRepository.save(Inventory.builder()
-                            .containerType(containerType)
-                            .fullQuantity(100)
-                            .emptyQuantity(50)
-                            .warningThreshold(10)
-                            .build());
-                });
+        Inventory inventory = (request.getInventoryId() != null)
+                ? inventoryRepository.findById(request.getInventoryId())
+                        .orElseGet(() -> findOrCreateInventoryByType(containerType))
+                : findOrCreateInventoryByType(containerType);
 
         // Kiểm tra tồn kho bình đầy
         if (inventory.getFullQuantity() < quantity) {
@@ -138,6 +134,12 @@ public class DeliveryReportController {
         // Tự động trừ tồn kho bình đầy khi giao thành công
         inventory.setFullQuantity(inventory.getFullQuantity() - quantity);
         inventoryRepository.save(inventory);
+
+        // Tìm khách hàng (nếu có customerId)
+        Customer customer = null;
+        if (request.getCustomerId() != null) {
+            customer = customerRepository.findById(request.getCustomerId()).orElse(null);
+        }
 
         // Tìm nhân viên lập đơn (ưu tiên employeeId truyền lên, hoặc tài khoản shipper01 mẫu)
         User employee = null;
@@ -150,14 +152,29 @@ public class DeliveryReportController {
                             .orElseGet(() -> userRepository.findAll().stream().findFirst().orElse(null)));
         }
 
+        int emptyReturned = request.getEmptyReturnedQty() != null && request.getEmptyReturnedQty() > 0
+                ? request.getEmptyReturnedQty()
+                : (request.getReturnedShells() != null ? request.getReturnedShells() : 0);
+        int damagedEmpty = request.getDamagedEmptyQty() != null ? request.getDamagedEmptyQty() : 0;
+
+        PaymentStatus paymentStatus = request.getPaymentStatus() != null ? request.getPaymentStatus() : PaymentStatus.PAID;
+        double actualReceived = (paymentStatus == PaymentStatus.PAID)
+                ? total
+                : (request.getActualReceived() != null ? request.getActualReceived() : 0.0);
+
         DeliveryReport report = DeliveryReport.builder()
+                .customer(customer)
                 .customerName(request.getCustomerName().trim())
                 .inventory(inventory)
+                .customerOrderId(request.getCustomerOrderId())
                 .quantity(quantity)
+                .emptyReturnedQty(emptyReturned)
+                .damagedEmptyQty(damagedEmpty)
                 .unitPrice(unitPrice)
                 .total(total)
-                .actualReceived(request.getPaymentStatus() == PaymentStatus.PAID ? total : 0.0)
-                .paymentStatus(request.getPaymentStatus() != null ? request.getPaymentStatus() : PaymentStatus.PAID)
+                .actualReceived(actualReceived)
+                .paymentStatus(paymentStatus)
+                .receiptUrl(request.getReceiptUrl())
                 .notes(request.getNotes())
                 .reportDate(request.getReportDate() != null ? request.getReportDate() : LocalDate.now())
                 .employee(employee)
@@ -186,7 +203,11 @@ public class DeliveryReportController {
 
         if (request.getCustomerName() != null) report.setCustomerName(request.getCustomerName().trim());
         if (request.getQuantity() != null) report.setQuantity(request.getQuantity());
+        if (request.getEmptyReturnedQty() != null) report.setEmptyReturnedQty(request.getEmptyReturnedQty());
+        if (request.getDamagedEmptyQty() != null) report.setDamagedEmptyQty(request.getDamagedEmptyQty());
         if (request.getUnitPrice() != null) report.setUnitPrice(request.getUnitPrice());
+        if (request.getReceiptUrl() != null) report.setReceiptUrl(request.getReceiptUrl());
+        if (request.getCustomerOrderId() != null) report.setCustomerOrderId(request.getCustomerOrderId());
         if (request.getNotes() != null) report.setNotes(request.getNotes());
         if (request.getPaymentStatus() != null) report.setPaymentStatus(request.getPaymentStatus());
 
@@ -246,5 +267,19 @@ public class DeliveryReportController {
 
         deliveryReportRepository.delete(report);
         return ResponseEntity.ok(ApiResponse.<Void>ok(null, "Xóa phiếu giao gas thành công"));
+    }
+
+    private Inventory findOrCreateInventoryByType(String containerType) {
+        return inventoryRepository.findByContainerType(containerType)
+                .orElseGet(() -> {
+                    List<Inventory> all = inventoryRepository.findAll();
+                    if (!all.isEmpty()) return all.get(0);
+                    return inventoryRepository.save(Inventory.builder()
+                            .containerType(containerType)
+                            .fullQuantity(100)
+                            .emptyQuantity(50)
+                            .warningThreshold(10)
+                            .build());
+                });
     }
 }

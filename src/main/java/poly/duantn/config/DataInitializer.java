@@ -16,6 +16,7 @@ import poly.duantn.repository.*;
 import poly.duantn.util.NameHashUtil;
 
 import java.time.LocalDate;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -57,9 +58,11 @@ public class DataInitializer implements CommandLineRunner {
 
             seedUsers();
             seedInventories();
+            backfillInventoryDefaultMinPrices();
             seedSalaryConfigs();
             seedSalaryFormula();
             seedCustomers();
+            seedSampleCustomer();
             seedDeliveryReports();
             seedExpenses();
 
@@ -75,21 +78,15 @@ public class DataInitializer implements CommandLineRunner {
     private void alterColumnsToNvarchar() {
         try {
             log.info("-> Đang kiểm tra và chuyển đổi các cột sang NVARCHAR trong CSDL...");
-            // 1. users.name
             jdbcTemplate.execute("ALTER TABLE users ALTER COLUMN name NVARCHAR(255) NOT NULL");
-            // 2. customers.name & address
             jdbcTemplate.execute("ALTER TABLE customers ALTER COLUMN name NVARCHAR(255) NOT NULL");
             jdbcTemplate.execute("ALTER TABLE customers ALTER COLUMN address NVARCHAR(500) NULL");
-            // 3. delivery_reports.customer_name
             jdbcTemplate.execute("ALTER TABLE delivery_reports ALTER COLUMN customer_name NVARCHAR(255) NOT NULL");
-            // 4. expenses.description
             jdbcTemplate.execute("ALTER TABLE expenses ALTER COLUMN description NVARCHAR(500) NOT NULL");
-            // 5. salary_formulas.name & description
             jdbcTemplate.execute("ALTER TABLE salary_formulas ALTER COLUMN name NVARCHAR(255) NOT NULL");
             jdbcTemplate.execute("ALTER TABLE salary_formulas ALTER COLUMN description NVARCHAR(1000) NULL");
 
-            // 6. inventories.container_type (xử lý drop constraint nếu có rồi alter và re-add)
-            String alterInventorySql = 
+            String alterInventorySql =
                 "DECLARE @cName NVARCHAR(200); " +
                 "SELECT @cName = name FROM sys.key_constraints WHERE parent_object_id = OBJECT_ID('inventories') AND type = 'UQ'; " +
                 "IF @cName IS NOT NULL EXEC('ALTER TABLE inventories DROP CONSTRAINT ' + @cName); " +
@@ -197,8 +194,53 @@ public class DataInitializer implements CommandLineRunner {
                 userRepository.save(accountant);
                 log.info("-> Đã tạo tài khoản Kế toán: accountant01 / 123456 (Trần Thị Hạnh)");
             }
+
+            if (!userRepository.existsByUsername("customer01")) {
+                User customerUser = User.builder()
+                        .username("customer01")
+                        .password(passwordEncoder.encode("123456"))
+                        .name("Quán Ăn Bình Dân Cô Ba")
+                        .role(Role.CUSTOMER)
+                        .status(UserStatus.ACTIVE)
+                        .phone("0912345679")
+                        .baseSalary(0.0)
+                        .startDate(LocalDate.of(2026, 3, 1))
+                        .build();
+                userRepository.save(customerUser);
+                log.info("-> Đã khởi tạo tài khoản Khách hàng mẫu: customer01 / 123456");
+            }
         } catch (Exception ex) {
             log.warn("-> Lỗi tạo users: {}", ex.getMessage());
+        }
+    }
+
+    private void seedSampleCustomer() {
+        try {
+            Optional<User> customerUserOpt = userRepository.findByUsername("customer01");
+            if (customerUserOpt.isEmpty()) {
+                return;
+            }
+            String sampleName = "Quán Ăn Bình Dân Cô Ba";
+            String nameHash = NameHashUtil.generateNameHash(sampleName);
+            if (!customerRepository.existsByNameHash(nameHash)) {
+                Customer customer = Customer.builder()
+                        .user(customerUserOpt.get())
+                        .name(sampleName)
+                        .phone("0912345679")
+                        .address("123 Lê Lợi, Quận 1, TP.HCM")
+                        .latitude(10.7731)
+                        .longitude(106.7012)
+                        .customerTier("SI")
+                        .owedEmptyQty(0)
+                        .avgRefillDays(14)
+                        .notes("Khách hàng quán ăn mẫu gắn với tài khoản customer01")
+                        .nameHash(nameHash)
+                        .build();
+                customerRepository.save(customer);
+                log.info("-> Đã khởi tạo hồ sơ Khách hàng mẫu liên kết customer01");
+            }
+        } catch (Exception ex) {
+            log.warn("-> Bỏ qua nạp hồ sơ khách hàng mẫu: {}", ex.getMessage());
         }
     }
 
@@ -207,13 +249,13 @@ public class DataInitializer implements CommandLineRunner {
             return;
         }
 
-        seedInventoryItem("Bình 12kg Xám", 100, 30, 15);
-        seedInventoryItem("Bình 12kg Đỏ", 80, 25, 15);
-        seedInventoryItem("Bình 45kg Công Nghiệp", 30, 10, 5);
-        seedInventoryItem("Gas Lon Mini", 200, 50, 30);
+        seedInventoryItem("Bình 12kg Xám", 100, 30, 15, 380000.0, "Bình gas dân dụng 12kg van chụp/ngang tiêu chuẩn");
+        seedInventoryItem("Bình 12kg Đỏ", 80, 25, 15, 390000.0, "Bình gas 12kg vỏ đỏ an toàn cao cấp");
+        seedInventoryItem("Bình 45kg Công Nghiệp", 30, 10, 5, 1350000.0, "Bình gas công nghiệp 45kg dành cho quán ăn, nhà hàng");
+        seedInventoryItem("Gas Lon Mini", 200, 50, 30, 25000.0, "Lon gas mini du lịch tiện lợi");
     }
 
-    private void seedInventoryItem(String type, int full, int empty, int warning) {
+    private void seedInventoryItem(String type, int full, int empty, int warning, double defaultMinPrice, String description) {
         try {
             if (inventoryRepository.findByContainerType(type).isEmpty() && !inventoryRepository.existsByContainerType(type)) {
                 Inventory item = Inventory.builder()
@@ -221,12 +263,37 @@ public class DataInitializer implements CommandLineRunner {
                         .fullQuantity(full)
                         .emptyQuantity(empty)
                         .warningThreshold(warning)
+                        .defaultMinPrice(defaultMinPrice)
+                        .description(description)
                         .build();
                 inventoryRepository.save(item);
                 log.info("-> Đã nạp kho gas chuẩn: {} (Đầy: {}, Vỏ: {})", type, full, empty);
             }
         } catch (Exception ex) {
             log.warn("-> Lỗi tạo kho cho '{}': {}", type, ex.getMessage());
+        }
+    }
+
+    private void backfillInventoryDefaultMinPrices() {
+        Map<String, Double> defaultPrices = Map.of(
+                "Bình 12kg Xám", 380000.0,
+                "Bình 12kg Đỏ", 390000.0,
+                "Bình 45kg Công Nghiệp", 1350000.0,
+                "Gas Lon Mini", 25000.0
+        );
+        try {
+            inventoryRepository.findAll().forEach(inv -> {
+                if (inv.getDefaultMinPrice() == null || inv.getDefaultMinPrice() <= 0) {
+                    Double fallback = defaultPrices.get(inv.getContainerType());
+                    if (fallback != null) {
+                        inv.setDefaultMinPrice(fallback);
+                        inventoryRepository.save(inv);
+                        log.info("-> Đã cập nhật defaultMinPrice cho {}: {}", inv.getContainerType(), fallback);
+                    }
+                }
+            });
+        } catch (Exception ex) {
+            log.warn("-> Không thể cập nhật defaultMinPrice mặc định: {}", ex.getMessage());
         }
     }
 
@@ -335,6 +402,7 @@ public class DataInitializer implements CommandLineRunner {
                     .customerName(cComNieu.getName())
                     .inventory(inv12Grey)
                     .quantity(2)
+                    .emptyReturnedQty(2)
                     .unitPrice(350000.0)
                     .total(700000.0)
                     .actualReceived(700000.0)
@@ -351,6 +419,7 @@ public class DataInitializer implements CommandLineRunner {
                     .customerName(cBienDong.getName())
                     .inventory(inv45)
                     .quantity(1)
+                    .emptyReturnedQty(0)
                     .unitPrice(1250000.0)
                     .total(1250000.0)
                     .actualReceived(0.0)
@@ -367,6 +436,7 @@ public class DataInitializer implements CommandLineRunner {
                     .customerName(cMai.getName())
                     .inventory(inv12Red)
                     .quantity(1)
+                    .emptyReturnedQty(1)
                     .unitPrice(360000.0)
                     .total(360000.0)
                     .actualReceived(360000.0)

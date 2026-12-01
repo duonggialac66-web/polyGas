@@ -24,7 +24,10 @@ public class DeliveryReportResponse {
     private String customerName;
     private UUID inventoryId;
     private String containerType;
+    private UUID customerOrderId;
     private Integer quantity;
+    private Integer emptyReturnedQty;
+    private Integer damagedEmptyQty;
     private Double unitPrice;
     private Double total;
     private Double actualReceived;
@@ -47,10 +50,13 @@ public class DeliveryReportResponse {
         }
 
         int qty = (report.getQuantity() != null) ? report.getQuantity() : 0;
+        int emptyReturned = (report.getEmptyReturnedQty() != null) ? report.getEmptyReturnedQty() : 0;
+        int damagedEmpty = (report.getDamagedEmptyQty() != null) ? report.getDamagedEmptyQty() : 0;
         double total = (report.getTotal() != null) ? report.getTotal() : 0.0;
         double actual = (report.getActualReceived() != null) ? report.getActualReceived() : 0.0;
+        int debtShells = Math.max(0, qty - emptyReturned - damagedEmpty);
+        String shellStatus = debtShells == 0 ? "RETURNED" : "DEBT";
 
-        // Trích xuất an toàn employeeName để tránh LazyInitializationException
         UUID employeeId = null;
         String employeeName = "Nhân viên giao gas";
         try {
@@ -61,13 +67,11 @@ public class DeliveryReportResponse {
                 }
             }
         } catch (Exception e) {
-            // Trường hợp Hibernate Session bị đóng
             if (report.getEmployee() != null) {
                 employeeId = report.getEmployee().getId();
             }
         }
 
-        // Trích xuất an toàn customerId
         UUID customerId = null;
         try {
             if (report.getCustomer() != null) {
@@ -76,7 +80,6 @@ public class DeliveryReportResponse {
         } catch (Exception ignored) {
         }
 
-        // Trích xuất an toàn inventory
         UUID inventoryId = null;
         String containerType = "Bình gas tiêu chuẩn";
         try {
@@ -97,13 +100,16 @@ public class DeliveryReportResponse {
                 .customerName(report.getCustomerName())
                 .inventoryId(inventoryId)
                 .containerType(containerType)
+                .customerOrderId(report.getCustomerOrderId())
                 .quantity(qty)
+                .emptyReturnedQty(emptyReturned)
+                .damagedEmptyQty(damagedEmpty)
                 .unitPrice(report.getUnitPrice())
                 .total(total)
                 .actualReceived(actual)
-                .returnedShells(qty)
-                .debtShells(0)
-                .shellStatus("RETURNED")
+                .returnedShells(emptyReturned)
+                .debtShells(debtShells)
+                .shellStatus(shellStatus)
                 .paymentStatus(report.getPaymentStatus())
                 .notes(report.getNotes())
                 .receiptUrl(report.getReceiptUrl())
