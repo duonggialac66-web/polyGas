@@ -53,8 +53,10 @@ public class DeliveryReport {
     private Inventory inventory;
 
     /**
-     * Khóa ngoại liên kết tới đơn đặt hàng online của khách (nullable nếu giao lẻ trực tiếp)
-     * TODO: Sau khi Nhật Anh merge CustomerOrder.java, chuyển trường này thành @ManyToOne CustomerOrder
+     * Khóa ngoại liên kết tới đơn đặt hàng online của khách (nullable nếu giao lẻ
+     * trực tiếp)
+     * TODO: Sau khi Nhật Anh merge CustomerOrder.java, chuyển trường này
+     * thành @ManyToOne CustomerOrder
      */
     @Column(name = "customer_order_id")
     private UUID customerOrderId;
