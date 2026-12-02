@@ -1,0 +1,44 @@
+package poly.duantn.repository;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+import poly.duantn.entity.CustomerOrderEntity;
+import poly.duantn.entity.enums.CustomerOrderStatus;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+@Repository
+public interface CustomerOrderRepository extends JpaRepository<CustomerOrderEntity, UUID> {
+
+    /**
+     * Tìm đơn đặt hàng theo mã đơn (orderCode)
+     */
+    Optional<CustomerOrderEntity> findByOrderCode(String orderCode);
+
+    /**
+     * Kiểm tra mã đơn đã tồn tại chưa
+     */
+    boolean existsByOrderCode(String orderCode);
+
+    /**
+     * Lấy toàn bộ đơn hàng sắp xếp mới nhất trước
+     */
+    List<CustomerOrderEntity> findAllByOrderByCreatedAtDesc();
+
+    /**
+     * Lấy danh sách đơn đặt hàng của một khách hàng
+     */
+    List<CustomerOrderEntity> findByCustomerIdOrderByCreatedAtDesc(UUID customerId);
+
+    /**
+     * Lấy danh sách đơn hàng được phân công cho một nhân viên giao hàng
+     */
+    List<CustomerOrderEntity> findByAssignedEmployeeIdOrderByCreatedAtDesc(UUID employeeId);
+
+    /**
+     * Lọc danh sách đơn hàng theo trạng thái
+     */
+    List<CustomerOrderEntity> findByStatusOrderByCreatedAtDesc(CustomerOrderStatus status);
+}
