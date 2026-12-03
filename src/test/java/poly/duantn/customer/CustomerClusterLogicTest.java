@@ -24,6 +24,7 @@ import poly.duantn.security.JwtUtil;
 import poly.duantn.service.impl.CustomerOrderServiceImpl;
 import poly.duantn.service.impl.CustomerPriceServiceImpl;
 import poly.duantn.service.impl.CustomerRegistrationServiceImpl;
+import poly.duantn.service.impl.PublicCatalogServiceImpl;
 
 import java.util.*;
 
@@ -50,6 +51,7 @@ public class CustomerClusterLogicTest {
     @InjectMocks private CustomerRegistrationServiceImpl registrationService;
     @InjectMocks private CustomerPriceServiceImpl customerPriceService;
     @InjectMocks private CustomerOrderServiceImpl customerOrderService;
+    @InjectMocks private PublicCatalogServiceImpl publicCatalogService;
 
     @BeforeAll
     static void setUpValidator() {
@@ -120,7 +122,7 @@ public class CustomerClusterLogicTest {
                 .build();
 
         when(userRepository.existsByUsername("khach01")).thenReturn(false);
-        when(customerRepository.findByPhone("0908123456")).thenReturn(Optional.empty());
+        when(customerRepository.findAllByPhone("0908123456")).thenReturn(Collections.emptyList());
         when(customerRepository.existsByNameHash(anyString())).thenReturn(false);
         when(passwordEncoder.encode("123456")).thenReturn("$2a$encoded");
         when(jwtUtil.generateToken(anyMap(), eq("khach01"))).thenReturn("jwt-token");
@@ -144,7 +146,7 @@ public class CustomerClusterLogicTest {
     }
 
     @Test
-    @DisplayName("TC-REG-02: Đăng ký liên kết lại hồ sơ khách hàng offline chưa có User")
+    @DisplayName("TC-REG-02: Đăng ký liên kết an toàn khi danh bạ cũ có nhiều bản ghi trùng SĐT (không ném 500)")
     void testRegisterLinksExistingOfflineCustomer() {
         CustomerRegisterRequest req = CustomerRegisterRequest.builder()
                 .username("khach02")
@@ -155,16 +157,23 @@ public class CustomerClusterLogicTest {
                 .customerTier("SI")
                 .build();
 
-        Customer offlineCustomer = Customer.builder()
+        Customer offlineCustomer1 = Customer.builder()
                 .id(UUID.randomUUID())
-                .name("Khách cũ")
+                .name("Khách cũ 1")
                 .phone("0912345678")
                 .owedEmptyQty(3)
                 .user(null)
                 .build();
+        Customer offlineCustomer2 = Customer.builder()
+                .id(UUID.randomUUID())
+                .name("Khách cũ 2")
+                .phone("0912345678")
+                .owedEmptyQty(0)
+                .user(null)
+                .build();
 
         when(userRepository.existsByUsername("khach02")).thenReturn(false);
-        when(customerRepository.findByPhone("0912345678")).thenReturn(Optional.of(offlineCustomer));
+        when(customerRepository.findAllByPhone("0912345678")).thenReturn(List.of(offlineCustomer1, offlineCustomer2));
         when(passwordEncoder.encode("123456")).thenReturn("$2a$encoded");
         when(jwtUtil.generateToken(anyMap(), eq("khach02"))).thenReturn("jwt-token");
         when(userRepository.save(any(User.class))).thenAnswer(inv -> {
@@ -175,8 +184,12 @@ public class CustomerClusterLogicTest {
         when(customerRepository.save(any(Customer.class))).thenAnswer(inv -> inv.getArgument(0));
 
         CustomerRegisterResponse res = registrationService.registerCustomer(req);
-        assertEquals(offlineCustomer.getId(), res.getCustomer().getId());
+        assertEquals(offlineCustomer1.getId(), res.getCustomer().getId());
         assertEquals(3, res.getCustomer().getOwedEmptyQty());
+
+        // Nếu trong danh sách trùng SĐT có ít nhất 1 hồ sơ đã liên kết User -> phải báo lỗi BadRequest
+        offlineCustomer2.setUser(User.builder().id(UUID.randomUUID()).username("existing").build());
+        assertThrows(BadRequestException.class, () -> registrationService.registerCustomer(req));
     }
 
     @Test
@@ -294,5 +307,114 @@ public class CustomerClusterLogicTest {
                 orderId,
                 CustomerOrderStatusRequest.builder().status(CustomerOrderStatus.CANCELLED).cancelReason("  ").build()
         ));
+    }
+
+    @Test
+    @DisplayName("TC-ORD-04: Chặn phân công shipper sai vai trò (CUSTOMER) hoặc tài khoản INACTIVE")
+    void testRejectAssigningInvalidStaffRoleOrInactiveUser() {
+        UUID custId = UUID.randomUUID();
+        UUID invId = UUID.randomUUID();
+        UUID badRoleUserId = UUID.randomUUID();
+        UUID inactiveEmpId = UUID.randomUUID();
+
+        Customer customer = Customer.builder().id(custId).name("Khách C").build();
+        User customerRoleUser = User.builder().id(badRoleUserId).role(Role.CUSTOMER).status(UserStatus.ACTIVE).build();
+        User inactiveEmployee = User.builder().id(inactiveEmpId).role(Role.EMPLOYEE).status(UserStatus.INACTIVE).build();
+
+        when(customerRepository.findById(custId)).thenReturn(Optional.of(customer));
+        when(userRepository.findById(badRoleUserId)).thenReturn(Optional.of(customerRoleUser));
+        when(userRepository.findById(inactiveEmpId)).thenReturn(Optional.of(inactiveEmployee));
+
+        CustomerOrderRequest badRoleReq = CustomerOrderRequest.builder()
+                .customerId(custId)
+                .assignedEmployeeId(badRoleUserId)
+                .deliveryAddress("123 Nguyễn Trãi")
+                .items(List.of(CustomerOrderItemRequest.builder().inventoryId(invId).quantity(1).build()))
+                .build();
+        assertThrows(BadRequestException.class, () -> customerOrderService.createOrder(badRoleReq, "admin", true));
+
+        CustomerOrderRequest inactiveReq = CustomerOrderRequest.builder()
+                .customerId(custId)
+                .assignedEmployeeId(inactiveEmpId)
+                .deliveryAddress("123 Nguyễn Trãi")
+                .items(List.of(CustomerOrderItemRequest.builder().inventoryId(invId).quantity(1).build()))
+                .build();
+        assertThrows(BadRequestException.class, () -> customerOrderService.createOrder(inactiveReq, "admin", true));
+    }
+
+    @Test
+    @DisplayName("TC-ORD-05: updateOrder gán shipper tự động chuyển status sang ASSIGNED & chặn chuyển nhảy cóc")
+    void testUpdateOrderSyncsStatusAndBlocksStateSkipping() {
+        UUID orderId = UUID.randomUUID();
+        UUID empId = UUID.randomUUID();
+        Customer customer = Customer.builder().id(UUID.randomUUID()).name("Khách D").build();
+        User activeShipper = User.builder().id(empId).name("Shipper A").role(Role.EMPLOYEE).status(UserStatus.ACTIVE).build();
+
+        CustomerOrderEntity pendingOrder = CustomerOrderEntity.builder()
+                .id(orderId)
+                .orderCode("ORD-100")
+                .customer(customer)
+                .deliveryAddress("10 Võ Văn Tần")
+                .status(CustomerOrderStatus.PENDING)
+                .build();
+
+        when(customerOrderRepository.findById(orderId)).thenReturn(Optional.of(pendingOrder));
+        when(userRepository.findById(empId)).thenReturn(Optional.of(activeShipper));
+        when(customerOrderRepository.save(any(CustomerOrderEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        // Chuyển nhảy cóc PENDING -> COMPLETED phải bị chặn
+        assertThrows(BadRequestException.class, () -> customerOrderService.updateOrderStatus(
+                orderId,
+                CustomerOrderStatusRequest.builder().status(CustomerOrderStatus.COMPLETED).build()
+        ));
+
+        // Hủy đơn không được gán assignedEmployeeId vào đơn đã hủy
+        CustomerOrderResponse cancelled = customerOrderService.updateOrderStatus(
+                orderId,
+                CustomerOrderStatusRequest.builder()
+                        .status(CustomerOrderStatus.CANCELLED)
+                        .cancelReason("Khách đổi ý")
+                        .assignedEmployeeId(empId)
+                        .build()
+        );
+        assertEquals(CustomerOrderStatus.CANCELLED, cancelled.getStatus());
+        assertNull(cancelled.getAssignedEmployeeId());
+
+        // updateOrder trên đơn CONFIRMED khi gán shipper -> tự động chuyển sang ASSIGNED
+        pendingOrder.setStatus(CustomerOrderStatus.CONFIRMED);
+        CustomerOrderRequest updateReq = CustomerOrderRequest.builder()
+                .deliveryAddress("15 Võ Văn Tần")
+                .assignedEmployeeId(empId)
+                .items(Collections.emptyList())
+                .build();
+        CustomerOrderResponse updated = customerOrderService.updateOrder(orderId, updateReq, "admin", true);
+        assertEquals(CustomerOrderStatus.ASSIGNED, updated.getStatus());
+        assertEquals(empId, updated.getAssignedEmployeeId());
+    }
+
+    @Test
+    @DisplayName("TC-CAT-01: PublicCatalogService xử lý an toàn trong @Transactional và áp dụng giá riêng")
+    void testPublicCatalogServiceResolvesCustomPrices() {
+        UUID inv1Id = UUID.randomUUID();
+        UUID inv2Id = UUID.randomUUID();
+        UUID custId = UUID.randomUUID();
+
+        Customer customer = Customer.builder().id(custId).name("Quán Cô Ba").build();
+        Inventory inv1 = Inventory.builder().id(inv1Id).containerType("Bình 12kg Xám").fullQuantity(50).defaultMinPrice(380000.0).build();
+        Inventory inv2 = Inventory.builder().id(inv2Id).containerType("Bình 45kg").fullQuantity(0).defaultMinPrice(1350000.0).build();
+        CustomerPriceEntity custom1 = CustomerPriceEntity.builder().customer(customer).inventory(inv1).currentPrice(340000.0).build();
+
+        when(inventoryRepository.findAll()).thenReturn(List.of(inv1, inv2));
+        when(customerRepository.findByUserUsername("customer01")).thenReturn(Optional.of(customer));
+        when(customerPriceRepository.findByCustomerId(custId)).thenReturn(List.of(custom1));
+
+        List<PublicCatalogItemResponse> items = publicCatalogService.getPublicCatalog(null, "customer01");
+        assertEquals(2, items.size());
+        assertEquals(340000.0, items.get(0).getEffectivePrice());
+        assertEquals(340000.0, items.get(0).getCustomerPrice());
+        assertTrue(items.get(0).getInStock());
+        assertEquals(1350000.0, items.get(1).getEffectivePrice());
+        assertNull(items.get(1).getCustomerPrice());
+        assertFalse(items.get(1).getInStock());
     }
 }

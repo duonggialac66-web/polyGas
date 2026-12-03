@@ -10,6 +10,8 @@ import poly.duantn.dto.CustomerOrderResponse;
 import poly.duantn.dto.CustomerOrderStatusRequest;
 import poly.duantn.entity.*;
 import poly.duantn.entity.enums.CustomerOrderStatus;
+import poly.duantn.entity.enums.Role;
+import poly.duantn.entity.enums.UserStatus;
 import poly.duantn.exception.BadRequestException;
 import poly.duantn.exception.ResourceNotFoundException;
 import poly.duantn.repository.*;
@@ -81,8 +83,7 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
 
         User assignedEmployee = null;
         if (isStaff && request.getAssignedEmployeeId() != null) {
-            assignedEmployee = userRepository.findById(request.getAssignedEmployeeId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Nhân viên giao hàng", "id", request.getAssignedEmployeeId()));
+            assignedEmployee = resolveAssignableStaff(request.getAssignedEmployeeId());
         }
 
         CustomerOrderEntity order = CustomerOrderEntity.builder()
@@ -128,9 +129,11 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
             order.setNotes(request.getNotes());
         }
         if (isStaff && request.getAssignedEmployeeId() != null) {
-            User employee = userRepository.findById(request.getAssignedEmployeeId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Nhân viên giao hàng", "id", request.getAssignedEmployeeId()));
+            User employee = resolveAssignableStaff(request.getAssignedEmployeeId());
             order.setAssignedEmployee(employee);
+            if (order.getStatus() == CustomerOrderStatus.PENDING || order.getStatus() == CustomerOrderStatus.CONFIRMED) {
+                order.setStatus(CustomerOrderStatus.ASSIGNED);
+            }
         }
 
         if (request.getItems() != null && !request.getItems().isEmpty()) {
@@ -157,19 +160,26 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
             throw new BadRequestException("Đơn hàng đã ở trạng thái cuối (" + currentStatus.getLabel() + "), không thể thay đổi thêm");
         }
 
+        if (currentStatus == null || !currentStatus.canTransitionTo(nextStatus)) {
+            throw new BadRequestException(
+                    "Không thể chuyển trạng thái đơn hàng từ '"
+                    + (currentStatus != null ? currentStatus.getLabel() : "Không xác định")
+                    + "' sang '" + nextStatus.getLabel() + "'"
+            );
+        }
+
         if (nextStatus == CustomerOrderStatus.CANCELLED) {
             if (request.getCancelReason() == null || request.getCancelReason().isBlank()) {
                 throw new BadRequestException("Vui lòng nhập lý do hủy đơn hàng");
             }
             order.setCancelReason(request.getCancelReason().trim());
-        }
-
-        if (request.getAssignedEmployeeId() != null) {
-            User employee = userRepository.findById(request.getAssignedEmployeeId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Nhân viên giao hàng", "id", request.getAssignedEmployeeId()));
-            order.setAssignedEmployee(employee);
-        } else if (nextStatus == CustomerOrderStatus.ASSIGNED && order.getAssignedEmployee() == null) {
-            throw new BadRequestException("Vui lòng chọn nhân viên giao hàng (assignedEmployeeId) khi chuyển sang trạng thái Đã phân công");
+        } else {
+            if (request.getAssignedEmployeeId() != null) {
+                User employee = resolveAssignableStaff(request.getAssignedEmployeeId());
+                order.setAssignedEmployee(employee);
+            } else if (nextStatus == CustomerOrderStatus.ASSIGNED && order.getAssignedEmployee() == null) {
+                throw new BadRequestException("Vui lòng chọn nhân viên giao hàng (assignedEmployeeId) khi chuyển sang trạng thái Đã phân công");
+            }
         }
 
         order.setStatus(nextStatus);
@@ -283,6 +293,18 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
         if (order.getCustomer() == null || !self.getId().equals(order.getCustomer().getId())) {
             throw new BadRequestException("Bạn không có quyền truy cập đơn hàng của khách hàng khác");
         }
+    }
+
+    private User resolveAssignableStaff(UUID employeeId) {
+        User employee = userRepository.findById(employeeId)
+                .orElseThrow(() -> new ResourceNotFoundException("Nhân viên giao hàng", "id", employeeId));
+        if (employee.getRole() != Role.EMPLOYEE && employee.getRole() != Role.ADMIN) {
+            throw new BadRequestException("Chỉ có thể phân công cho tài khoản nhân viên (EMPLOYEE) hoặc quản trị viên (ADMIN)");
+        }
+        if (employee.getStatus() != UserStatus.ACTIVE) {
+            throw new BadRequestException("Không thể phân công đơn hàng cho tài khoản đang ngừng hoạt động (INACTIVE)");
+        }
+        return employee;
     }
 
     private String generateUniqueOrderCode() {

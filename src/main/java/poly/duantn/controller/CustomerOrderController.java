@@ -128,6 +128,10 @@ public class CustomerOrderController {
             if (request.getStatus() != CustomerOrderStatus.CANCELLED) {
                 throw new BadRequestException("Khách hàng chỉ có quyền hủy đơn hàng đang chờ xác nhận");
             }
+            if (request.getAssignedEmployeeId() != null) {
+                throw new BadRequestException("Khách hàng không có quyền phân công nhân viên giao hàng");
+            }
+            request.setAssignedEmployeeId(null);
             CustomerOrderResponse existing = customerOrderService.getOrderById(id, username, false);
             if (existing.getStatus() != CustomerOrderStatus.PENDING) {
                 throw new BadRequestException("Không thể hủy đơn hàng đã được xác nhận hoặc đang giao");

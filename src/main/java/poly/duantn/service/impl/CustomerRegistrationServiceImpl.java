@@ -19,6 +19,7 @@ import poly.duantn.service.CustomerRegistrationService;
 import poly.duantn.util.NameHashUtil;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -44,11 +45,13 @@ public class CustomerRegistrationServiceImpl implements CustomerRegistrationServ
             throw new BadRequestException("Tên đăng nhập '" + username + "' đã tồn tại");
         }
 
-        // Kiểm tra nếu SĐT đã từng lưu ở danh bạ shipper (chưa có tài khoản) -> liên kết lại; nếu đã có tài khoản -> báo lỗi
-        Optional<Customer> existingByPhone = customerRepository.findByPhone(phone);
-        if (existingByPhone.isPresent() && existingByPhone.get().getUser() != null) {
+        // Kiểm tra an toàn bằng findAllByPhone tránh lỗi IncorrectResultSizeDataAccessException khi danh bạ cũ có nhiều bản ghi trùng SĐT
+        List<Customer> customersWithPhone = customerRepository.findAllByPhone(phone);
+        boolean phoneAlreadyRegistered = customersWithPhone.stream().anyMatch(c -> c.getUser() != null);
+        if (phoneAlreadyRegistered) {
             throw new BadRequestException("Số điện thoại '" + phone + "' đã được đăng ký tài khoản khách hàng");
         }
+        Optional<Customer> existingByPhone = customersWithPhone.stream().findFirst();
 
         User user = User.builder()
                 .username(username)

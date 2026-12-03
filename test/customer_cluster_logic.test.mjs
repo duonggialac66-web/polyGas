@@ -144,26 +144,69 @@ describe('🧪 CỤM KHÁCH HÀNG ĐẶT GAS & GIÁ RIÊNG (feat/p1-customer-nha
     assert.equal(priceRecord.previousPrice, 360000)
   })
 
-  it('TC-CUS-06: Chuyển trạng thái đơn hàng từ chối sửa khi đã COMPLETED/CANCELLED và bắt buộc cancelReason', () => {
+  it('TC-CUS-06: Chuyển trạng thái đơn hàng từ chối sửa khi đã COMPLETED/CANCELLED, chặn nhảy cóc & bắt buộc cancelReason', () => {
     const isTerminal = (s) => s === 'COMPLETED' || s === 'CANCELLED'
+    const allowedTransitions = {
+      PENDING: ['CONFIRMED', 'ASSIGNED', 'CANCELLED'],
+      CONFIRMED: ['ASSIGNED', 'CANCELLED'],
+      ASSIGNED: ['ASSIGNED', 'DELIVERING', 'CANCELLED'],
+      DELIVERING: ['COMPLETED', 'CANCELLED'],
+      COMPLETED: [],
+      CANCELLED: []
+    }
     assert.equal(isTerminal('COMPLETED'), true)
     assert.equal(isTerminal('CANCELLED'), true)
     assert.equal(isTerminal('PENDING'), false)
 
-    const updateStatus = (current, next, reason, employeeId) => {
+    const updateStatus = (current, next, reason, employee) => {
       if (isTerminal(current)) throw new Error('Đơn đã ở trạng thái cuối')
-      if (next === 'CANCELLED' && (!reason || !reason.trim())) {
-        throw new Error('Phải nhập lý do hủy đơn')
+      if (!allowedTransitions[current]?.includes(next)) {
+        throw new Error(`Không thể chuyển nhảy cóc từ ${current} sang ${next}`)
       }
-      if (next === 'ASSIGNED' && !employeeId) {
+      if (next === 'CANCELLED') {
+        if (!reason || !reason.trim()) throw new Error('Phải nhập lý do hủy đơn')
+        return { status: 'CANCELLED', assignedEmployeeId: null }
+      }
+      if (employee) {
+        if (employee.role !== 'EMPLOYEE' && employee.role !== 'ADMIN') {
+          throw new Error('Vai trò không hợp lệ')
+        }
+        if (employee.status !== 'ACTIVE') {
+          throw new Error('Tài khoản đang bị khóa INACTIVE')
+        }
+      }
+      if (next === 'ASSIGNED' && !employee) {
         throw new Error('Phải chọn shipper khi phân công')
       }
-      return next
+      return { status: next, assignedEmployeeId: employee?.id ?? null }
     }
 
     assert.throws(() => updateStatus('COMPLETED', 'PENDING', null, null), /trạng thái cuối/)
+    assert.throws(() => updateStatus('PENDING', 'COMPLETED', null, null), /nhảy cóc/)
+    assert.throws(() => updateStatus('PENDING', 'DELIVERING', null, null), /nhảy cóc/)
     assert.throws(() => updateStatus('PENDING', 'CANCELLED', '   ', null), /lý do hủy/)
     assert.throws(() => updateStatus('CONFIRMED', 'ASSIGNED', null, null), /chọn shipper/)
-    assert.equal(updateStatus('CONFIRMED', 'ASSIGNED', null, 'emp-01'), 'ASSIGNED')
+    assert.throws(() => updateStatus('CONFIRMED', 'ASSIGNED', null, { id: 'u1', role: 'CUSTOMER', status: 'ACTIVE' }), /Vai trò không hợp lệ/)
+    assert.throws(() => updateStatus('CONFIRMED', 'ASSIGNED', null, { id: 'u2', role: 'EMPLOYEE', status: 'INACTIVE' }), /INACTIVE/)
+
+    const cancelled = updateStatus('PENDING', 'CANCELLED', 'Khách hủy', { id: 'emp-01', role: 'EMPLOYEE', status: 'ACTIVE' })
+    assert.equal(cancelled.status, 'CANCELLED')
+    assert.equal(cancelled.assignedEmployeeId, null)
+
+    const assigned = updateStatus('CONFIRMED', 'ASSIGNED', null, { id: 'emp-01', role: 'EMPLOYEE', status: 'ACTIVE' })
+    assert.equal(assigned.status, 'ASSIGNED')
+  })
+
+  it('TC-CUS-07: Đăng ký khách hàng an toàn khi danh bạ cũ có nhiều bản ghi trùng SĐT (findAllByPhone)', () => {
+    const customersWithSamePhone = [
+      { id: 'c1', phone: '0901112222', user: null },
+      { id: 'c2', phone: '0901112222', user: null }
+    ]
+    const anyLinked = customersWithSamePhone.some(c => c.user !== null)
+    assert.equal(anyLinked, false)
+    assert.equal(customersWithSamePhone[0].id, 'c1')
+
+    customersWithSamePhone[1].user = { id: 'u-old' }
+    assert.equal(customersWithSamePhone.some(c => c.user !== null), true)
   })
 })

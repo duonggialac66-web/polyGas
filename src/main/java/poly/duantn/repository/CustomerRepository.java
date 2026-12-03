@@ -27,6 +27,11 @@ public interface CustomerRepository extends JpaRepository<Customer, UUID> {
     Optional<Customer> findByPhone(String phone);
 
     /**
+     * Tìm toàn bộ hồ sơ khách hàng trùng số điện thoại (an toàn khi danh bạ cũ chưa có UNIQUE constraint)
+     */
+    List<Customer> findAllByPhone(String phone);
+
+    /**
      * Tìm kiếm khách hàng theo tên (hỗ trợ tìm gần đúng)
      */
     List<Customer> findByNameContainingIgnoreCase(String name);
