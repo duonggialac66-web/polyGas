@@ -34,6 +34,19 @@ public class Inventory {
     @Builder.Default
     private Integer warningThreshold = 10;
 
+    /**
+     * Giá tham khảo thấp nhất áp dụng cho khách hàng gọi gas lần đầu
+     */
+    @Column(name = "default_min_price", nullable = false)
+    @Builder.Default
+    private Double defaultMinPrice = 0.0;
+
+    @Column(name = "description", length = 500, columnDefinition = "NVARCHAR(500)")
+    private String description;
+
+    @Column(name = "image_url", length = 500)
+    private String imageUrl;
+
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 
@@ -49,6 +62,9 @@ public class Inventory {
         if (this.warningThreshold == null) {
             this.warningThreshold = 10;
         }
+        if (this.defaultMinPrice == null) {
+            this.defaultMinPrice = 0.0;
+        }
     }
 
     @PreUpdate
@@ -56,4 +72,3 @@ public class Inventory {
         this.updatedAt = LocalDateTime.now();
     }
 }
-

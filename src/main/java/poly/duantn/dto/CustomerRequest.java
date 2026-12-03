@@ -31,5 +31,15 @@ public class CustomerRequest {
 
     private Double longitude;
 
+    /**
+     * Phân loại khách: LE (Lẻ) hoặc SI (Sỉ/Quán ăn/Đại lý)
+     */
+    private String customerTier;
+
+    /**
+     * Số vỏ rỗng khách đang nợ (tùy chọn khi khởi tạo/cập nhật)
+     */
+    private Integer owedEmptyQty;
+
     private String notes;
 }

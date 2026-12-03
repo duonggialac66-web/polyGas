@@ -52,8 +52,31 @@ public class DeliveryReport {
     @JoinColumn(name = "inventory_id", nullable = false)
     private Inventory inventory;
 
+    /**
+     * Khóa ngoại liên kết tới đơn đặt hàng online của khách (nullable nếu giao lẻ
+     * trực tiếp)
+     * TODO: Sau khi Nhật Anh merge CustomerOrder.java, chuyển trường này
+     * thành @ManyToOne CustomerOrder
+     */
+    @Column(name = "customer_order_id")
+    private UUID customerOrderId;
+
     @Column(name = "quantity", nullable = false)
     private Integer quantity;
+
+    /**
+     * Số vỏ rỗng đạt chuẩn thu về khi shipper giao hàng
+     */
+    @Column(name = "empty_returned_qty", nullable = false)
+    @Builder.Default
+    private Integer emptyReturnedQty = 0;
+
+    /**
+     * Số vỏ hỏng thu về khi shipper giao hàng (không cộng vào vỏ đạt chuẩn)
+     */
+    @Column(name = "damaged_empty_qty", nullable = false)
+    @Builder.Default
+    private Integer damagedEmptyQty = 0;
 
     @Column(name = "unit_price", nullable = false)
     @Builder.Default
@@ -99,6 +122,12 @@ public class DeliveryReport {
         }
         if (this.actualReceived == null) {
             this.actualReceived = 0.0;
+        }
+        if (this.emptyReturnedQty == null) {
+            this.emptyReturnedQty = 0;
+        }
+        if (this.damagedEmptyQty == null) {
+            this.damagedEmptyQty = 0;
         }
         if (this.paymentStatus == null) {
             this.paymentStatus = (this.actualReceived >= this.total) ? PaymentStatus.PAID : PaymentStatus.DEBT;

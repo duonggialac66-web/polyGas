@@ -20,7 +20,8 @@ import java.util.Map;
 
 /**
  * Bộ xử lý ngoại lệ toàn cục cho toàn bộ hệ thống RESTful API
- * Đảm bảo mọi lỗi (Validation, JWT, Nghiệp vụ, 404, 500) đều trả về chuẩn ApiResponse
+ * Đảm bảo mọi lỗi (Validation, JWT, Nghiệp vụ, 404, 500) đều trả về chuẩn
+ * ApiResponse
  */
 @RestControllerAdvice
 @Slf4j
@@ -31,7 +32,8 @@ public class GlobalExceptionHandler {
      * Trả về map field -> message để frontend hiển thị lỗi dưới từng ô input
      */
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ApiResponse<Map<String, String>>> handleValidationExceptions(MethodArgumentNotValidException ex) {
+    public ResponseEntity<ApiResponse<Map<String, String>>> handleValidationExceptions(
+            MethodArgumentNotValidException ex) {
         Map<String, String> errors = new HashMap<>();
         String firstMessage = "Dữ liệu nhập vào không hợp lệ";
 

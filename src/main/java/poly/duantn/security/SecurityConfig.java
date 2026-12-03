@@ -39,9 +39,9 @@ public class SecurityConfig {
                 session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
                 // Public endpoints — không cần token
-                .requestMatchers("/api/v1/auth/**").permitAll()
-                // Static frontend assets — không cần token
-                .requestMatchers("/", "/index.html", "/assets/**", "/favicon.ico").permitAll()
+                .requestMatchers("/api/v1/auth/**", "/api/v1/public/**").permitAll()
+                // Static frontend assets & ảnh biên lai tải lên — không cần token
+                .requestMatchers("/", "/index.html", "/assets/**", "/uploads/**", "/favicon.ico").permitAll()
                 // Tất cả API còn lại — cần JWT hợp lệ
                 .requestMatchers("/api/v1/**").authenticated()
                 // Mọi request khác cũng permit (SPA routing)

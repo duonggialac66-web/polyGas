@@ -35,5 +35,15 @@ public interface CustomerRepository extends JpaRepository<Customer, UUID> {
      * Tìm kiếm khách hàng theo số điện thoại hoặc địa chỉ
      */
     List<Customer> findByPhoneContainingOrAddressContainingIgnoreCase(String phone, String address);
+
+    /**
+     * Tìm hồ sơ khách hàng theo ID tài khoản đăng nhập (User)
+     */
+    Optional<Customer> findByUserId(UUID userId);
+
+    /**
+     * Tìm hồ sơ khách hàng theo username tài khoản đăng nhập
+     */
+    Optional<Customer> findByUserUsername(String username);
 }
 
