@@ -532,4 +532,23 @@ BEGIN
             1, '2026-01-01',
             N'Công thức chuẩn: (Lương cơ bản / 26 * Ngày công) + (Hoa hồng * Hệ số tăng ca) + Thưởng/Phụ cấp');
 END
+
+-- 3 NHÀ CUNG CẤP MẪU (Petrolimex, Saigon Petro, TotalEnergies)
+IF NOT EXISTS (SELECT * FROM suppliers WHERE name = N'Tổng Công Ty Gas Petrolimex')
+BEGIN
+    INSERT INTO suppliers (id, name, phone, address, tax_code, contact_person, owed_empty_qty, is_active)
+    VALUES (NEWID(), N'Tổng Công Ty Gas Petrolimex', '02838291234', N'Số 1 Khâm Thiên, Đống Đa, Hà Nội', '0101234567', N'Ông Trần Minh Tuấn', 0, 1);
+END
+
+IF NOT EXISTS (SELECT * FROM suppliers WHERE name = N'Saigon Petro (SP Gas)')
+BEGIN
+    INSERT INTO suppliers (id, name, phone, address, tax_code, contact_person, owed_empty_qty, is_active)
+    VALUES (NEWID(), N'Saigon Petro (SP Gas)', '02838225566', N'27 Nguyễn Thông, Quận 3, TP.HCM', '0300588991', N'Bà Nguyễn Thị Lan', 0, 1);
+END
+
+IF NOT EXISTS (SELECT * FROM suppliers WHERE name = N'TotalEnergies LPG Việt Nam')
+BEGIN
+    INSERT INTO suppliers (id, name, phone, address, tax_code, contact_person, owed_empty_qty, is_active)
+    VALUES (NEWID(), N'TotalEnergies LPG Việt Nam', '02838123456', N'Lô A2 Khu Công Nghiệp Cát Lái, TP. Thủ Đức, TP.HCM', '0302445577', N'Ông Lê Hoàng Nam', 0, 1);
+END
 GO
