@@ -22,6 +22,7 @@ import poly.duantn.security.JwtUtil;
 import poly.duantn.service.CustomerRegistrationService;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -80,32 +81,42 @@ public class AuthController {
                                                         "Tài khoản đã bị vô hiệu hóa. Vui lòng liên hệ quản trị viên"));
                 }
 
-                // Tạo JWT thật — claims chứa username (subject), roles, userId, name
+                // Tạo JWT thật — claims chứa username (subject), roles, permissions, userId, name
+                List<String> permissions = user.getPermissionList();
                 Map<String, Object> claims = new HashMap<>();
                 claims.put("roles", user.getRole().name());
+                claims.put("permissions", permissions);
                 claims.put("userId", user.getId().toString());
                 claims.put("name", user.getName());
 
                 String token = jwtUtil.generateToken(claims, user.getUsername());
 
                 LoginResponse response = LoginResponse.builder()
+                                .userId(user.getId())
                                 .token(token)
                                 .username(user.getUsername())
                                 .name(user.getName())
                                 .role(user.getRole().name())
+                                .permissions(permissions)
                                 .expiresIn(jwtUtil.getExpirationMs())
                                 .build();
 
-                log.info("Đăng nhập thành công: {} ({})", user.getUsername(), user.getRole());
+                log.info("Đăng nhập thành công: {} ({}, perms={})", user.getUsername(), user.getRole(), permissions);
                 return ResponseEntity.ok(ApiResponse.ok(response, "Đăng nhập thành công"));
         }
 
         /**
-         * Đăng ký tài khoản mới
+         * Đăng ký tài khoản công khai — CHỈ DÀNH CHO KHÁCH HÀNG (Role.CUSTOMER).
+         * Nhân viên / Quản lý do Quản trị viên (Admin) tạo trong mục Quản lý nhân sự.
          * POST /api/v1/auth/register
          */
         @PostMapping("/register")
-        public ResponseEntity<ApiResponse<UserResponse>> register(@RequestBody RegisterRequest request) {
+        public ResponseEntity<ApiResponse<CustomerRegisterResponse>> register(@RequestBody RegisterRequest request) {
+                if (request.getRole() != null && request.getRole() != Role.CUSTOMER) {
+                        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                                        .body(ApiResponse.error(
+                                                        "Chỉ khách hàng mới có thể tự đăng ký tài khoản. Tài khoản nhân viên do Quản trị viên cấp!"));
+                }
                 if (request.getUsername() == null || request.getUsername().isBlank()) {
                         return ResponseEntity.badRequest()
                                         .body(ApiResponse.error("Tên đăng nhập không được để trống"));
@@ -114,26 +125,35 @@ public class AuthController {
                         return ResponseEntity.badRequest()
                                         .body(ApiResponse.error("Mật khẩu phải có ít nhất 6 ký tự"));
                 }
+                if (request.getPhone() == null || !request.getPhone().trim().matches("^0[35789][0-9]{8}$")) {
+                        return ResponseEntity.badRequest()
+                                        .body(ApiResponse.error("Số điện thoại phải gồm 10 chữ số hợp lệ (VD: 0908123456)"));
+                }
+                if (request.getAddress() == null || request.getAddress().isBlank()) {
+                        return ResponseEntity.badRequest()
+                                        .body(ApiResponse.error("Địa chỉ giao gas không được để trống"));
+                }
                 if (userRepository.existsByUsername(request.getUsername().trim())) {
                         return ResponseEntity.status(HttpStatus.CONFLICT)
                                         .body(ApiResponse.error(
                                                         "Tên đăng nhập '" + request.getUsername() + "' đã tồn tại"));
                 }
 
-                User user = User.builder()
-                                .name(request.getName() != null ? request.getName() : request.getUsername())
+                CustomerRegisterRequest registerReq = CustomerRegisterRequest.builder()
                                 .username(request.getUsername().trim())
-                                .password(passwordEncoder.encode(request.getPassword()))
-                                .role(request.getRole() != null ? request.getRole() : Role.EMPLOYEE)
-                                .phone(request.getPhone())
-                                .status(UserStatus.ACTIVE)
-                                .baseSalary(0.0)
+                                .password(request.getPassword())
+                                .name(request.getName() != null && !request.getName().isBlank()
+                                                ? request.getName().trim()
+                                                : request.getUsername().trim())
+                                .phone(request.getPhone().trim())
+                                .address(request.getAddress().trim())
+                                .customerTier(request.getCustomerTier())
                                 .build();
 
-                User saved = userRepository.save(user);
-                log.info("Đã đăng ký tài khoản mới: {} ({})", saved.getUsername(), saved.getRole());
+                CustomerRegisterResponse response = customerRegistrationService.registerCustomer(registerReq);
+                log.info("Khách hàng tự đăng ký qua /auth/register: {}", registerReq.getUsername());
                 return ResponseEntity.status(HttpStatus.CREATED)
-                                .body(ApiResponse.ok(UserResponse.fromEntity(saved), "Đăng ký tài khoản thành công"));
+                                .body(ApiResponse.ok(response, "Đăng ký tài khoản khách hàng thành công"));
         }
 
         /**

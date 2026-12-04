@@ -17,25 +17,25 @@
           </div>
         </div>
 
-        <!-- Center: Quick Navigation for Desktop/Admin -->
+        <!-- Center: Quick Navigation for Desktop/Admin/Manager -->
         <nav class="hidden md:flex items-center gap-1 text-xs font-semibold text-slate-600">
-          <template v-if="isAdmin">
-            <router-link to="/dashboard" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
+          <template v-if="isAdmin || isManager">
+            <router-link v-if="hasPermission('VIEW_DASHBOARD')" to="/dashboard" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
               Tổng Quan
             </router-link>
-            <router-link to="/inventory" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
+            <router-link v-if="hasPermission('MANAGE_INVENTORY')" to="/inventory" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
               Kho Gas
             </router-link>
-            <router-link to="/admin/view_report" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
+            <router-link v-if="hasPermission('VIEW_REPORTS')" to="/admin/view_report" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
               Đối Soát Thu Chi
             </router-link>
-            <router-link to="/users" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
+            <router-link v-if="hasPermission('MANAGE_EMPLOYEES')" to="/users" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
               Nhân Sự
             </router-link>
             <router-link to="/employment" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
               Giao Hàng
             </router-link>
-            <router-link to="/customers" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
+            <router-link v-if="isAdmin || hasPermission('MANAGE_CUSTOMERS')" to="/customers" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
               Khách Hàng
             </router-link>
             <router-link to="/expenses" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
@@ -119,7 +119,7 @@
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import BottomNav from './BottomNav.vue'
-import { clearAuthStorage } from '../../services/api.js'
+import { clearAuthStorage, getUserRole, isAdminRole, isManagerRole, hasPermission } from '../../services/api.js'
 
 defineProps({
   isBackendConnected: {
@@ -141,8 +141,9 @@ defineEmits(['refresh'])
 const router = useRouter()
 
 const userName = computed(() => localStorage.getItem('name') || 'Nhân viên')
-const userRole = computed(() => localStorage.getItem('role') || 'EMPLOYEE')
-const isAdmin = computed(() => userRole.value === 'ADMIN' || userRole.value === 'ROLE_ADMIN')
+const userRole = computed(() => getUserRole())
+const isAdmin = computed(() => isAdminRole())
+const isManager = computed(() => isManagerRole())
 
 const userInitial = computed(() => {
   const name = userName.value.trim()

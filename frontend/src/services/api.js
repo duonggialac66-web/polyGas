@@ -69,11 +69,16 @@ apiClient.interceptors.response.use(
 
 // ===== HELPER =====
 export function saveAuthData(loginResponse) {
-  // loginResponse = { token, username, name, role, expiresIn (ms) }
+  // loginResponse = { userId, token, username, name, role, permissions, expiresIn }
   localStorage.setItem('token', loginResponse.token)
   localStorage.setItem('username', loginResponse.username)
   localStorage.setItem('name', loginResponse.name)
   localStorage.setItem('role', loginResponse.role)
+  const perms = Array.isArray(loginResponse.permissions) ? loginResponse.permissions : []
+  localStorage.setItem('permissions', JSON.stringify(perms))
+  if (loginResponse.userId) {
+    localStorage.setItem('userId', loginResponse.userId)
+  }
   if (loginResponse.expiresIn) {
     const expiresAt = Date.now() + loginResponse.expiresIn
     localStorage.setItem('tokenExpiresAt', expiresAt.toString())
@@ -85,7 +90,58 @@ export function clearAuthStorage() {
   localStorage.removeItem('username')
   localStorage.removeItem('name')
   localStorage.removeItem('role')
+  localStorage.removeItem('permissions')
+  localStorage.removeItem('userId')
   localStorage.removeItem('tokenExpiresAt')
+}
+
+export function getUserRole() {
+  const raw = localStorage.getItem('role') || 'EMPLOYEE'
+  return raw.startsWith('ROLE_') ? raw.substring(5) : raw
+}
+
+export function getUserPermissions() {
+  try {
+    const raw = localStorage.getItem('permissions')
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+export function isAdminRole() {
+  return getUserRole() === 'ADMIN'
+}
+
+export function isManagerRole() {
+  return getUserRole() === 'MANAGER'
+}
+
+export function isCustomerRole() {
+  return getUserRole() === 'CUSTOMER'
+}
+
+export function hasPermission(permCode) {
+  if (isAdminRole()) return true
+  if (!isManagerRole()) return false
+  return getUserPermissions().includes(permCode)
+}
+
+export function getDefaultHomeRoute() {
+  const role = getUserRole()
+  if (role === 'ADMIN') return '/dashboard'
+  if (role === 'CUSTOMER') return '/customer-portal'
+  if (role === 'MANAGER') {
+    const perms = getUserPermissions()
+    if (perms.includes('VIEW_DASHBOARD')) return '/dashboard'
+    if (perms.includes('MANAGE_INVENTORY')) return '/inventory'
+    if (perms.includes('VIEW_REPORTS')) return '/admin/view_report'
+    if (perms.includes('MANAGE_CUSTOMERS')) return '/customers'
+    if (perms.includes('MANAGE_EMPLOYEES')) return '/users'
+    return '/employment'
+  }
+  return '/employment'
 }
 
 export function isLoggedIn() {

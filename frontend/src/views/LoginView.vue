@@ -93,9 +93,9 @@
         <!-- Register Link -->
         <div class="mt-5 pt-4 border-t border-slate-100 text-center">
           <p class="text-slate-500 text-xs">
-            Chưa có tài khoản nội bộ?
+            Khách hàng mới chưa có tài khoản?
             <router-link to="/register" class="text-slate-800 hover:underline font-semibold ml-1">
-              Đăng ký tài khoản
+              Đăng ký đặt gas
             </router-link>
           </p>
         </div>
@@ -112,7 +112,7 @@
 <script setup>
 import { ref, reactive } from 'vue'
 import { useRouter } from 'vue-router'
-import apiClient, { saveAuthData } from '../services/api.js'
+import apiClient, { saveAuthData, getDefaultHomeRoute } from '../services/api.js'
 
 const router = useRouter()
 
@@ -144,12 +144,7 @@ async function handleLogin() {
 
     saveAuthData(res.data)
 
-    const role = res.data.role
-    if (role === 'ADMIN') {
-      await router.push('/dashboard')
-    } else {
-      await router.push('/employment')
-    }
+    await router.push(getDefaultHomeRoute())
   } catch (err) {
     if (err.fieldErrors && Object.keys(err.fieldErrors).length > 0) {
       errors.value = err.fieldErrors

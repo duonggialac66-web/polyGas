@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import poly.duantn.dto.ApiResponse;
 import poly.duantn.dto.CustomerRequest;
@@ -19,6 +20,7 @@ import java.util.UUID;
  */
 @RestController
 @RequestMapping("/api/v1/customers")
+@PreAuthorize("hasAnyRole('ADMIN', 'EMPLOYEE') or hasAuthority('PERM_MANAGE_CUSTOMERS') or hasAuthority('PERM_MANAGE_ORDERS') or hasAuthority('PERM_VIEW_REPORTS')")
 @RequiredArgsConstructor
 @Slf4j
 public class CustomerController {

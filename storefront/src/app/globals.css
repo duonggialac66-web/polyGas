@@ -1,0 +1,105 @@
+@import "tailwindcss";
+
+/* ==========================================================================
+   PolyGas Design System Tokens (3-Layer Architecture: Primitive -> Semantic -> Component)
+   WCAG AA Compliant Contrast (>= 4.5:1 for all text & primary CTA controls)
+   ========================================================================== */
+:root {
+  /* Layer 1: Primitive Palette */
+  --pg-navy-950: #020617;
+  --pg-navy-900: #0f172a;
+  --pg-navy-800: #1e293b;
+  --pg-slate-700: #334155;
+  --pg-slate-600: #475569;
+  --pg-slate-200: #e2e8f0;
+  --pg-slate-100: #f1f5f9;
+  --pg-cream-50: #f8fafc;
+  --pg-white: #ffffff;
+
+  --pg-flame-800: #9a3412;
+  --pg-flame-700: #c2410c;
+  --pg-flame-500: #f97316;
+  --pg-flame-400: #fb923c;
+  --pg-flame-50: #fff7ed;
+
+  --pg-emerald-800: #065f46;
+  --pg-emerald-700: #047857;
+  --pg-emerald-500: #10b981;
+  --pg-emerald-50: #ecfdf5;
+
+  --pg-blue-700: #0369a1;
+  --pg-blue-50: #f0f9ff;
+
+  --pg-red-700: #b91c1c;
+  --pg-red-50: #fef2f2;
+
+  /* Layer 2: Semantic Tokens */
+  --bg-page: var(--pg-cream-50);
+  --bg-surface: var(--pg-white);
+  --bg-surface-muted: var(--pg-slate-100);
+  --bg-authority: var(--pg-navy-900);
+  --bg-authority-deep: var(--pg-navy-950);
+
+  --text-primary: var(--pg-navy-900);
+  --text-secondary: var(--pg-slate-700);
+  --text-muted: var(--pg-slate-600);
+  --text-inverse: var(--pg-white);
+
+  --brand-primary: var(--pg-navy-900);
+  --brand-cta: var(--pg-flame-700);
+  --brand-cta-hover: var(--pg-flame-800);
+  --brand-trust: var(--pg-emerald-700);
+  --brand-trust-ink: var(--pg-emerald-800);
+  --brand-trust-bg: var(--pg-emerald-50);
+  --brand-info: var(--pg-blue-700);
+  --brand-info-bg: var(--pg-blue-50);
+
+  --border-subtle: var(--pg-slate-200);
+  --focus-ring: var(--pg-flame-700);
+  --header-height: 5.5rem;
+}
+
+@theme inline {
+  --color-background: var(--bg-page);
+  --color-foreground: var(--text-primary);
+  --font-sans: var(--font-be-vietnam), "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", monospace;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: var(--header-height);
+}
+
+body {
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  line-height: 1.6;
+  overflow-x: clip;
+}
+
+/* Consistent accessible focus indicator (WCAG 2.2 AA) */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Motion sensitivity support */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

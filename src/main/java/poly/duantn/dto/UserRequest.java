@@ -8,9 +8,10 @@ import poly.duantn.entity.enums.Role;
 import poly.duantn.entity.enums.UserStatus;
 
 import java.time.LocalDate;
+import java.util.List;
 
 /**
- * DTO nhận dữ liệu thêm mới / cập nhật nhân viên từ Frontend
+ * DTO nhận dữ liệu thêm mới / cập nhật nhân viên từ Admin
  */
 @Data
 @NoArgsConstructor
@@ -22,10 +23,10 @@ public class UserRequest {
     private String username;
     private String password;
     private Role role;
+    private List<String> permissions;
     private String phone;
     private LocalDate startDate;
     private UserStatus status;
     private Double baseSalary;
     private String avatarUrl;
 }
-

@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import poly.duantn.dto.ApiResponse;
@@ -40,6 +41,7 @@ public class InventoryController {
      * GET /api/v1/inventories
      */
     @GetMapping
+    @PreAuthorize("hasAnyRole('ADMIN', 'EMPLOYEE') or hasAuthority('PERM_MANAGE_INVENTORY') or hasAuthority('PERM_VIEW_DASHBOARD')")
     public ResponseEntity<ApiResponse<List<InventoryResponse>>> getAllInventories(
             @RequestParam(required = false, defaultValue = "false") boolean lowStockOnly
     ) {
@@ -56,6 +58,7 @@ public class InventoryController {
     }
 
     @GetMapping("/low-stock")
+    @PreAuthorize("hasAnyRole('ADMIN', 'EMPLOYEE') or hasAuthority('PERM_MANAGE_INVENTORY') or hasAuthority('PERM_VIEW_DASHBOARD')")
     public ResponseEntity<ApiResponse<List<InventoryResponse>>> getLowStockInventories() {
         List<InventoryResponse> responses = inventoryRepository.findLowStockInventories().stream()
                 .map(InventoryResponse::fromEntity)
@@ -64,6 +67,7 @@ public class InventoryController {
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'EMPLOYEE') or hasAuthority('PERM_MANAGE_INVENTORY') or hasAuthority('PERM_VIEW_DASHBOARD')")
     public ResponseEntity<ApiResponse<InventoryResponse>> getInventoryById(@PathVariable UUID id) {
         Inventory inventory = inventoryRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Tồn kho bình gas", "id", id));
@@ -71,6 +75,7 @@ public class InventoryController {
     }
 
     @PostMapping
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_MANAGE_INVENTORY')")
     @Transactional
     public ResponseEntity<ApiResponse<InventoryResponse>> createInventory(
             @Valid @RequestBody InventoryRequest request
@@ -97,6 +102,7 @@ public class InventoryController {
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_MANAGE_INVENTORY')")
     @Transactional
     public ResponseEntity<ApiResponse<InventoryResponse>> updateInventory(
             @PathVariable UUID id,
@@ -129,6 +135,7 @@ public class InventoryController {
      * PUT /api/v1/inventories/{id}/stock
      */
     @PutMapping("/{id}/stock")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_MANAGE_INVENTORY')")
     @Transactional
     public ResponseEntity<ApiResponse<InventoryResponse>> updateStock(
             @PathVariable UUID id,
@@ -180,6 +187,7 @@ public class InventoryController {
      * POST /api/v1/inventories/import-flexible
      */
     @PostMapping("/import-flexible")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_MANAGE_INVENTORY')")
     @Transactional
     public ResponseEntity<ApiResponse<InventoryResponse>> importFlexible(@RequestBody Map<String, Object> body) {
         String containerType = (String) body.get("containerType");

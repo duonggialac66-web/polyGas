@@ -65,14 +65,14 @@ public class DeliveryReport {
     /**
      * Số vỏ rỗng đạt chuẩn thu về khi shipper giao hàng
      */
-    @Column(name = "empty_returned_qty", nullable = false)
+    @Column(name = "empty_returned_qty", nullable = false, columnDefinition = "INT DEFAULT 0")
     @Builder.Default
     private Integer emptyReturnedQty = 0;
 
     /**
      * Số vỏ hỏng thu về khi shipper giao hàng (không cộng vào vỏ đạt chuẩn)
      */
-    @Column(name = "damaged_empty_qty", nullable = false)
+    @Column(name = "damaged_empty_qty", nullable = false, columnDefinition = "INT DEFAULT 0")
     @Builder.Default
     private Integer damagedEmptyQty = 0;
 

@@ -7,14 +7,16 @@
           PG
         </div>
         <h1 class="text-xl font-bold tracking-tight text-slate-900">POLYGAS ENTERPRISE</h1>
-        <p class="text-xs text-slate-500 mt-1 font-medium">Đăng Ký Tài Khoản Vận Hành Doanh Nghiệp</p>
+        <p class="text-xs text-slate-500 mt-1 font-medium">Đăng Ký Tài Khoản Khách Hàng Đặt Gas Trực Tuyến</p>
       </div>
 
       <!-- Registration Card -->
       <div class="bg-white border border-slate-200 rounded-xl p-6 sm:p-7 shadow-sm">
-        <div class="border-b border-slate-100 pb-4 mb-5">
-          <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wider">Tạo Hồ Sơ Người Dùng</h2>
-          <p class="text-xs text-slate-500 mt-0.5">Khai báo thông tin tài khoản nhân viên hoặc quản trị</p>
+        <div class="border-b border-slate-100 pb-4 mb-4">
+          <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wider">Đăng Ký Khách Hàng Mới</h2>
+          <p class="text-xs text-slate-500 mt-0.5">
+            Chỉ dành cho khách hàng đặt gas. Tài khoản nhân viên &amp; quản lý do Quản trị viên cấp nội bộ.
+          </p>
         </div>
 
         <!-- Success Message -->
@@ -30,15 +32,15 @@
         </div>
 
         <form @submit.prevent="handleRegister" class="space-y-3.5">
-          <!-- Full Name -->
+          <!-- Full Name / Shop Name -->
           <div>
             <label class="block text-xs font-semibold text-slate-700 mb-1.5">
-              Họ và tên nhân viên <span class="text-rose-500">*</span>
+              Họ và tên / Tên quán ăn, cửa hàng <span class="text-rose-500">*</span>
             </label>
             <input
               v-model="form.name"
               type="text"
-              placeholder="VD: Nguyễn Văn Giao"
+              placeholder="VD: Chị Lan hoặc Quán Phở Hùng"
               :class="[
                 'w-full px-3.5 py-2 text-xs text-slate-900 bg-white border rounded-lg outline-none transition-colors font-medium',
                 errors.name
@@ -61,7 +63,7 @@
               <input
                 v-model="form.username"
                 type="text"
-                placeholder="VD: shipper02"
+                placeholder="VD: khachhang01"
                 autocomplete="username"
                 :class="[
                   'w-full px-3.5 py-2 text-xs text-slate-900 bg-white border rounded-lg outline-none transition-colors font-medium',
@@ -78,7 +80,7 @@
 
             <div>
               <label class="block text-xs font-semibold text-slate-700 mb-1.5">
-                Số điện thoại liên hệ
+                Số điện thoại <span class="text-rose-500">*</span>
               </label>
               <input
                 v-model="form.phone"
@@ -95,6 +97,55 @@
               <p v-if="errors.phone" class="mt-1 text-xs text-rose-600 flex items-center gap-1 font-medium">
                 <span>✕</span> {{ errors.phone }}
               </p>
+            </div>
+          </div>
+
+          <!-- Delivery Address -->
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1.5">
+              Địa chỉ giao gas mặc định <span class="text-rose-500">*</span>
+            </label>
+            <input
+              v-model="form.address"
+              type="text"
+              placeholder="VD: 123 Lê Lợi, Phường Bến Thành, Quận 1, TP.HCM"
+              :class="[
+                'w-full px-3.5 py-2 text-xs text-slate-900 bg-white border rounded-lg outline-none transition-colors font-medium',
+                errors.address
+                  ? 'border-rose-500 focus:border-rose-600 bg-rose-50/20'
+                  : 'border-slate-300 focus:border-slate-800'
+              ]"
+              @input="delete errors.address; generalError = ''"
+            />
+            <p v-if="errors.address" class="mt-1 text-xs text-rose-600 flex items-center gap-1 font-medium">
+              <span>✕</span> {{ errors.address }}
+            </p>
+          </div>
+
+          <!-- Customer Tier -->
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1.5">Nhóm khách hàng</label>
+            <div class="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                @click="form.customerTier = 'LE'"
+                class="py-2 px-3 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+                :class="form.customerTier === 'LE'
+                  ? 'border-slate-900 bg-slate-900 text-white'
+                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'"
+              >
+                <span>Hộ Gia Đình (Lẻ)</span>
+              </button>
+              <button
+                type="button"
+                @click="form.customerTier = 'SI'"
+                class="py-2 px-3 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+                :class="form.customerTier === 'SI'
+                  ? 'border-slate-900 bg-slate-900 text-white'
+                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'"
+              >
+                <span>Quán Ăn / Đại Lý (Sỉ)</span>
+              </button>
             </div>
           </div>
 
@@ -124,7 +175,7 @@
 
             <div>
               <label class="block text-xs font-semibold text-slate-700 mb-1.5">
-                Xác nhận lại mật khẩu <span class="text-rose-500">*</span>
+                Xác nhận mật khẩu <span class="text-rose-500">*</span>
               </label>
               <input
                 v-model="form.confirmPassword"
@@ -145,33 +196,6 @@
             </div>
           </div>
 
-          <!-- Role Selection -->
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1.5">Phân quyền chức vụ</label>
-            <div class="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                @click="form.role = 'EMPLOYEE'"
-                class="py-2 px-3 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
-                :class="form.role === 'EMPLOYEE'
-                  ? 'border-slate-900 bg-slate-900 text-white'
-                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'"
-              >
-                <span>Nhân Viên Giao Gas</span>
-              </button>
-              <button
-                type="button"
-                @click="form.role = 'ADMIN'"
-                class="py-2 px-3 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
-                :class="form.role === 'ADMIN'
-                  ? 'border-slate-900 bg-slate-900 text-white'
-                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'"
-              >
-                <span>Quản Trị Viên</span>
-              </button>
-            </div>
-          </div>
-
           <!-- Submit Button -->
           <button
             type="submit"
@@ -179,14 +203,14 @@
             class="w-full mt-3 py-2.5 px-4 bg-slate-900 hover:bg-slate-800 disabled:bg-slate-400 text-white text-xs font-semibold rounded-lg shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
           >
             <div v-if="loading" class="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
-            <span>{{ loading ? 'Đang tạo hồ sơ...' : 'Đăng Ký Tài Khoản' }}</span>
+            <span>{{ loading ? 'Đang tạo tài khoản...' : 'Đăng Ký Tài Khoản Khách Hàng' }}</span>
           </button>
         </form>
 
         <!-- Back to Login -->
         <div class="mt-5 pt-4 border-t border-slate-100 text-center">
           <p class="text-slate-500 text-xs">
-            Đã có tài khoản nội bộ?
+            Đã có tài khoản?
             <router-link to="/login" class="text-slate-800 hover:underline font-semibold ml-1">
               Quay lại đăng nhập
             </router-link>
@@ -213,9 +237,10 @@ const form = reactive({
   name: '',
   username: '',
   phone: '',
+  address: '',
+  customerTier: 'LE',
   password: '',
-  confirmPassword: '',
-  role: 'EMPLOYEE'
+  confirmPassword: ''
 })
 
 const errors = ref({})
@@ -223,7 +248,8 @@ const generalError = ref('')
 const successMsg = ref('')
 const loading = ref(false)
 
-const phoneRegex = /^(0[35789][0-9]{8})$/
+const phoneRegex = /^0[35789][0-9]{8}$/
+const usernameRegex = /^[a-zA-Z0-9._-]+$/
 
 function validateForm() {
   const e = {}
@@ -232,11 +258,14 @@ function validateForm() {
   }
   if (!form.username.trim() || form.username.trim().length < 3) {
     e.username = 'Tên đăng nhập phải có ít nhất 3 ký tự'
-  } else if (/\s/.test(form.username)) {
-    e.username = 'Tên đăng nhập không được chứa khoảng trắng'
+  } else if (!usernameRegex.test(form.username.trim())) {
+    e.username = 'Tên đăng nhập chỉ được chứa chữ cái, số và . _ -'
   }
-  if (form.phone && !phoneRegex.test(form.phone.trim())) {
-    e.phone = 'Số điện thoại không hợp lệ (VD: 0901234567)'
+  if (!form.phone || !phoneRegex.test(form.phone.trim())) {
+    e.phone = 'Số điện thoại phải gồm 10 chữ số hợp lệ (VD: 0901234567)'
+  }
+  if (!form.address.trim() || form.address.trim().length < 5) {
+    e.address = 'Vui lòng nhập đầy đủ địa chỉ giao gas'
   }
   if (!form.password || form.password.length < 6) {
     e.password = 'Mật khẩu phải có ít nhất 6 ký tự'
@@ -255,15 +284,16 @@ async function handleRegister() {
 
   loading.value = true
   try {
-    await apiClient.post('/auth/register', {
+    await apiClient.post('/auth/register-customer', {
       name: form.name.trim(),
       username: form.username.trim(),
-      phone: form.phone ? form.phone.trim() : null,
-      password: form.password,
-      role: form.role
+      phone: form.phone.trim(),
+      address: form.address.trim(),
+      customerTier: form.customerTier,
+      password: form.password
     })
 
-    successMsg.value = 'Tài khoản được tạo thành công! Đang chuyển hướng đến trang đăng nhập...'
+    successMsg.value = 'Đăng ký tài khoản khách hàng thành công! Đang chuyển hướng đến trang đăng nhập...'
     setTimeout(() => router.push('/login'), 1200)
   } catch (err) {
     if (err.fieldErrors && Object.keys(err.fieldErrors).length > 0) {

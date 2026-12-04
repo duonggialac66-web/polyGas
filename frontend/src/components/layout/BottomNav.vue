@@ -1,6 +1,6 @@
 <template>
   <nav class="fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 z-40 py-1.5 px-4 shadow-sm md:hidden">
-    <!-- MENU DÀNH CHO ADMIN -->
+    <!-- MENU DÀNH CHO ADMIN & QUẢN LÝ -->
     <div v-if="isAdmin" class="max-w-md mx-auto grid grid-cols-5 gap-1 items-center">
       <!-- Admin Tab 1: Tổng Quan -->
       <router-link
@@ -145,6 +145,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
+import { isAdminRole } from '../../services/api.js'
 
 defineProps({
   debtCount: {
@@ -154,8 +155,7 @@ defineProps({
 })
 
 const route = useRoute()
-const userRole = computed(() => localStorage.getItem('role') || 'EMPLOYEE')
-const isAdmin = computed(() => userRole.value === 'ADMIN' || userRole.value === 'ROLE_ADMIN')
+const isAdmin = computed(() => isAdminRole())
 
 function isActive(path) {
   return route.path === path || route.path.startsWith(path + '/')

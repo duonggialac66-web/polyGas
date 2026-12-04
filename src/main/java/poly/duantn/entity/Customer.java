@@ -47,14 +47,14 @@ public class Customer {
     /**
      * Phân loại khách hàng: LE (Khách lẻ) / SI (Khách sỉ, quán ăn, đại lý)
      */
-    @Column(name = "customer_tier", nullable = false, length = 20, columnDefinition = "NVARCHAR(20)")
+    @Column(name = "customer_tier", nullable = false, length = 20, columnDefinition = "NVARCHAR(20) DEFAULT 'LE'")
     @Builder.Default
     private String customerTier = "LE";
 
     /**
      * Tổng số vỏ rỗng khách hàng đang nợ kho
      */
-    @Column(name = "owed_empty_qty", nullable = false)
+    @Column(name = "owed_empty_qty", nullable = false, columnDefinition = "INT DEFAULT 0")
     @Builder.Default
     private Integer owedEmptyQty = 0;
 

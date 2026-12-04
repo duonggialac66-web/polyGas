@@ -2,11 +2,13 @@ package poly.duantn.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
+import poly.duantn.entity.enums.ManagerPermission;
 import poly.duantn.entity.enums.Role;
 import poly.duantn.entity.enums.UserStatus;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 
 @Entity
@@ -54,6 +56,13 @@ public class User {
     @Column(name = "avatar_url", length = 500)
     private String avatarUrl;
 
+    /**
+     * Danh sách quyền giới hạn được Admin cấp khi bổ nhiệm nhân viên làm Quản lý (MANAGER)
+     * Lưu dạng chuỗi phân tách dấu phẩy, VD: VIEW_DASHBOARD,MANAGE_INVENTORY
+     */
+    @Column(name = "permissions", length = 500, columnDefinition = "NVARCHAR(500)")
+    private String permissions;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -78,6 +87,14 @@ public class User {
     @PreUpdate
     protected void onUpdate() {
         this.updatedAt = LocalDateTime.now();
+    }
+
+    @Transient
+    public List<String> getPermissionList() {
+        if (this.role != Role.MANAGER) {
+            return List.of();
+        }
+        return ManagerPermission.parseStorageString(this.permissions);
     }
 }
 

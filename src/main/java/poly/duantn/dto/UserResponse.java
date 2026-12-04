@@ -10,10 +10,11 @@ import poly.duantn.entity.enums.UserStatus;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 
 /**
- * DTO dữ liệu nhân viên trả về cho Frontend (không chứa mật khẩu)
+ * DTO dữ liệu nhân viên/người dùng trả về cho Frontend (không chứa mật khẩu)
  */
 @Data
 @NoArgsConstructor
@@ -25,6 +26,7 @@ public class UserResponse {
     private String name;
     private String username;
     private Role role;
+    private List<String> permissions;
     private String phone;
     private LocalDate startDate;
     private UserStatus status;
@@ -40,6 +42,7 @@ public class UserResponse {
                 .name(user.getName())
                 .username(user.getUsername())
                 .role(user.getRole())
+                .permissions(user.getPermissionList())
                 .phone(user.getPhone())
                 .startDate(user.getStartDate())
                 .status(user.getStatus())
@@ -50,4 +53,3 @@ public class UserResponse {
                 .build();
     }
 }
-

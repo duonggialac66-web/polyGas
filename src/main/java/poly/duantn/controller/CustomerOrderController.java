@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import poly.duantn.dto.ApiResponse;
@@ -23,6 +24,7 @@ import java.util.UUID;
  */
 @RestController
 @RequestMapping("/api/v1/customer-orders")
+@PreAuthorize("hasAnyRole('ADMIN', 'EMPLOYEE', 'CUSTOMER') or hasAuthority('PERM_MANAGE_ORDERS')")
 @RequiredArgsConstructor
 @Slf4j
 public class CustomerOrderController {
@@ -156,6 +158,8 @@ public class CustomerOrderController {
     private boolean isStaff(Authentication authentication) {
         if (authentication == null) return false;
         return authentication.getAuthorities().stream()
-                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()) || "ROLE_EMPLOYEE".equals(a.getAuthority()));
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority())
+                        || "ROLE_EMPLOYEE".equals(a.getAuthority())
+                        || "PERM_MANAGE_ORDERS".equals(a.getAuthority()));
     }
 }

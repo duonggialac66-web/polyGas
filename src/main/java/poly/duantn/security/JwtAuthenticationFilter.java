@@ -14,12 +14,12 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import poly.duantn.entity.enums.Role;
 import poly.duantn.repository.UserRepository;
 
 import java.io.IOException;
-import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.Collectors;
 
 /**
  * JWT Authentication Filter — chạy 1 lần mỗi request.
@@ -63,27 +63,29 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             // Chỉ set SecurityContext nếu chưa được xác thực trong request này
             if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
 
-                // Nạp authorities từ claim "roles" trong token (khai báo final/effectively final để dùng trong lambda)
-                final List<SimpleGrantedAuthority> authorities = (rolesStr != null && !rolesStr.isBlank())
-                        ? Arrays.stream(rolesStr.split(","))
-                                .map(String::trim)
-                                .filter(r -> !r.isEmpty())
-                                .map(role -> new SimpleGrantedAuthority(role.startsWith("ROLE_") ? role : "ROLE_" + role))
-                                .collect(Collectors.toList())
-                        : List.of();
-
-                // Nạp UserDetails để kiểm tra trạng thái tài khoản (INACTIVE / LOCKED)
+                // Nạp UserDetails & authorities trực tiếp từ CSDL để cập nhật tức thì khi Admin bổ nhiệm/thu hồi quyền Quản lý
                 UserDetails userDetails = userRepository.findByUsername(username)
-                        .map(user -> org.springframework.security.core.userdetails.User.builder()
-                                .username(user.getUsername())
-                                .password(user.getPassword())
-                                .authorities(authorities)
-                                .accountExpired(false)
-                                .accountLocked(user.getStatus() ==
-                                        poly.duantn.entity.enums.UserStatus.INACTIVE)
-                                .credentialsExpired(false)
-                                .disabled(false)
-                                .build())
+                        .map(user -> {
+                            List<SimpleGrantedAuthority> authorities = new ArrayList<>();
+                            if (user.getRole() != null) {
+                                authorities.add(new SimpleGrantedAuthority("ROLE_" + user.getRole().name()));
+                            }
+                            if (user.getRole() == Role.MANAGER) {
+                                for (String perm : user.getPermissionList()) {
+                                    authorities.add(new SimpleGrantedAuthority("PERM_" + perm));
+                                }
+                            }
+                            return org.springframework.security.core.userdetails.User.builder()
+                                    .username(user.getUsername())
+                                    .password(user.getPassword())
+                                    .authorities(authorities)
+                                    .accountExpired(false)
+                                    .accountLocked(user.getStatus() ==
+                                            poly.duantn.entity.enums.UserStatus.INACTIVE)
+                                    .credentialsExpired(false)
+                                    .disabled(false)
+                                    .build();
+                        })
                         .orElse(null);
 
                 // Trong Spring Security UserDetails: isAccountNonLocked() trả về true nếu tài khoản KHÔNG bị khóa
@@ -94,7 +96,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                             );
                     authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                     SecurityContextHolder.getContext().setAuthentication(authToken);
-                    log.debug("JWT auth OK: {} → {}", username, rolesStr);
+                    log.debug("JWT auth OK: {} → {} ({})", username, rolesStr, userDetails.getAuthorities());
                 }
             }
 

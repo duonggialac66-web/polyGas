@@ -56,7 +56,7 @@ public class CustomerPriceController {
      * GET /api/v1/customer-prices/{id}
      */
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'EMPLOYEE')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'EMPLOYEE') or hasAuthority('PERM_MANAGE_CUSTOMERS')")
     public ResponseEntity<ApiResponse<CustomerPriceResponse>> getById(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.ok(customerPriceService.getCustomerPriceById(id), "Thành công"));
     }
@@ -89,7 +89,7 @@ public class CustomerPriceController {
      * POST /api/v1/customer-prices
      */
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'EMPLOYEE')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'EMPLOYEE') or hasAuthority('PERM_MANAGE_CUSTOMERS')")
     public ResponseEntity<ApiResponse<CustomerPriceResponse>> create(
             @Valid @RequestBody CustomerPriceRequest request
     ) {
@@ -105,7 +105,7 @@ public class CustomerPriceController {
      * PUT /api/v1/customer-prices/{id}
      */
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'EMPLOYEE')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'EMPLOYEE') or hasAuthority('PERM_MANAGE_CUSTOMERS')")
     public ResponseEntity<ApiResponse<CustomerPriceResponse>> update(
             @PathVariable UUID id,
             @Valid @RequestBody CustomerPriceRequest request
@@ -122,7 +122,7 @@ public class CustomerPriceController {
      * PUT /api/v1/customer-prices/upsert
      */
     @PutMapping("/upsert")
-    @PreAuthorize("hasAnyRole('ADMIN', 'EMPLOYEE')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'EMPLOYEE') or hasAuthority('PERM_MANAGE_CUSTOMERS')")
     public ResponseEntity<ApiResponse<CustomerPriceResponse>> upsert(
             @Valid @RequestBody CustomerPriceRequest request
     ) {
@@ -137,7 +137,7 @@ public class CustomerPriceController {
      * DELETE /api/v1/customer-prices/{id}
      */
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'EMPLOYEE')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'EMPLOYEE') or hasAuthority('PERM_MANAGE_CUSTOMERS')")
     public ResponseEntity<ApiResponse<Void>> delete(@PathVariable UUID id) {
         customerPriceService.deleteCustomerPrice(id);
         return ResponseEntity.ok(ApiResponse.<Void>ok(null, "Xóa cấu hình giá riêng thành công"));
@@ -146,7 +146,9 @@ public class CustomerPriceController {
     private boolean isStaff(Authentication authentication) {
         if (authentication == null) return false;
         return authentication.getAuthorities().stream()
-                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()) || "ROLE_EMPLOYEE".equals(a.getAuthority()));
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority())
+                        || "ROLE_EMPLOYEE".equals(a.getAuthority())
+                        || "PERM_MANAGE_CUSTOMERS".equals(a.getAuthority()));
     }
 
     private Customer resolveSelfCustomer(Authentication authentication) {

@@ -37,7 +37,7 @@ public class Inventory {
     /**
      * Giá tham khảo thấp nhất áp dụng cho khách hàng gọi gas lần đầu
      */
-    @Column(name = "default_min_price", nullable = false)
+    @Column(name = "default_min_price", nullable = false, columnDefinition = "FLOAT DEFAULT 0")
     @Builder.Default
     private Double defaultMinPrice = 0.0;
 

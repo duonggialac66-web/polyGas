@@ -6,16 +6,23 @@ package poly.duantn.entity.enums;
 public enum Role {
 
     /**
-     * Quản trị viên (Admin):
+     * Quản trị viên tối cao (Admin):
      * - Toàn quyền quản trị hệ thống.
-     * - Xem Dashboard tổng hợp tài chính, sản lượng, quản lý kho hàng,
-     *   danh mục sản phẩm, nhân sự, cấu hình hoa hồng và chốt lương tháng.
+     * - Duy nhất có quyền tạo tài khoản nhân viên, bổ nhiệm/thu hồi chức vụ Quản lý
+     *   và giới hạn phạm vi quyền hạn cho Quản lý.
      */
     ADMIN,
 
     /**
+     * Quản lý (Manager):
+     * - Nhân viên được Admin bổ nhiệm làm quản lý.
+     * - Chỉ truy cập được các chức năng trong giới hạn quyền hạn (permissions) mà Admin phân công.
+     */
+    MANAGER,
+
+    /**
      * Nhân viên giao hàng (Employee / Shipper):
-     * - Thao tác trên thiết bị di động.
+     * - Do Admin tạo tài khoản, thao tác trên thiết bị di động.
      * - Lập báo cáo giao gas, quản lý thông tin khách hàng, ghim tọa độ GPS,
      *   cập nhật thu hồi nợ và ghi nhận các chi phí phát sinh hàng ngày.
      */
@@ -23,7 +30,8 @@ public enum Role {
 
     /**
      * Khách hàng (Customer):
-     * - Đặt gas trực tuyến qua cổng khách hàng, theo dõi trạng thái đơn hàng,
+     * - Tự đăng ký tài khoản trực tuyến.
+     * - Đặt gas qua cổng khách hàng, theo dõi trạng thái đơn hàng,
      *   xem lịch sử mua hàng và số vỏ đang nợ.
      */
     CUSTOMER

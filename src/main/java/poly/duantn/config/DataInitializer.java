@@ -7,7 +7,8 @@ import org.springframework.boot.CommandLineRunner;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import poly.duantn.entity.*;
 import poly.duantn.entity.enums.PaymentStatus;
 import poly.duantn.entity.enums.Role;
@@ -16,13 +17,14 @@ import poly.duantn.repository.*;
 import poly.duantn.util.NameHashUtil;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
 /**
  * Lớp khởi tạo & đồng bộ dữ liệu mẫu ban đầu cho hệ thống PolyGas Enterprise
  * Hỗ trợ tự động chuyển đổi các cột VARCHAR cũ sang NVARCHAR trên SQL Server,
- * xóa sạch dữ liệu lỗi font và tái nạp 100% dữ liệu tiếng Việt chuẩn có dấu.
+ * cập nhật ràng buộc CHECK / cột V3 mới và tái nạp dữ liệu tiếng Việt chuẩn có dấu.
  */
 @Component
 @RequiredArgsConstructor
@@ -34,23 +36,29 @@ public class DataInitializer implements CommandLineRunner {
     private final SalaryConfigRepository salaryConfigRepository;
     private final SalaryFormulaRepository salaryFormulaRepository;
     private final CustomerRepository customerRepository;
+    private final CustomerPriceRepository customerPriceRepository;
+    private final CustomerOrderRepository customerOrderRepository;
+    private final CustomerOrderItemRepository customerOrderItemRepository;
     private final DeliveryReportRepository deliveryReportRepository;
     private final ExpenseRepository expenseRepository;
     private final MonthlySalaryInputRepository monthlySalaryInputRepository;
     private final PasswordEncoder passwordEncoder;
     private final JdbcTemplate jdbcTemplate;
+    private final PlatformTransactionManager transactionManager;
 
     @Value("${app.data.reset-on-startup:false}")
     private boolean resetOnStartup;
 
     @Override
-    @Transactional
     public void run(String... args) throws Exception {
         try {
-            // Bước 1: Ép SQL Server chuyển đổi các cột còn là VARCHAR sang NVARCHAR
+            // Bước 1: Đồng bộ cột V3 & gỡ CHECK constraint cũ trên users.role (nếu bảng tạo từ bản cũ chưa có CUSTOMER)
+            ensureV3SchemaAndConstraints();
+
+            // Bước 2: Ép SQL Server chuyển đổi các cột còn là VARCHAR sang NVARCHAR
             alterColumnsToNvarchar();
 
-            // Bước 2: Kiểm tra cờ resetOnStartup hoặc dữ liệu cũ bị lỗi font để dọn dẹp
+            // Bước 3: Kiểm tra cờ resetOnStartup hoặc dữ liệu cũ bị lỗi font để dọn dẹp
             if (resetOnStartup || isOldDataCorrupted()) {
                 log.info(">>> [PolyGas] Phát hiện dữ liệu cũ bị lỗi font hoặc cờ reset=true. Bắt đầu xóa sạch dữ liệu cũ...");
                 cleanOldData();
@@ -69,6 +77,52 @@ public class DataInitializer implements CommandLineRunner {
             log.info(">>> [PolyGas Enterprise] Hoàn tất nạp 100% dữ liệu mới tiếng Việt có dấu chuẩn NVARCHAR vào SQL Server!");
         } catch (Exception e) {
             log.error(">>> [PolyGas Enterprise] Lỗi trong quá trình khởi tạo dữ liệu: {}", e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Đồng bộ schema nâng cấp V3 trên CSDL SQL Server đã tồn tại trước đó:
+     * - Gỡ CHECK constraint cũ trên users.role (chỉ cho ADMIN/EMPLOYEE) và tạo lại cho phép cả CUSTOMER
+     * - Bổ sung các cột NOT NULL mới kèm DEFAULT nếu Hibernate trước đó bỏ qua trên bảng đã có dữ liệu
+     */
+    private void ensureV3SchemaAndConstraints() {
+        try {
+            List<String> roleConstraints = jdbcTemplate.queryForList(
+                    "SELECT cc.name FROM sys.check_constraints cc " +
+                    "LEFT JOIN sys.columns c ON cc.parent_object_id = c.object_id AND cc.parent_column_id = c.column_id " +
+                    "WHERE cc.parent_object_id = OBJECT_ID('users') " +
+                    "AND (c.name = 'role' OR cc.definition LIKE '%role%')",
+                    String.class
+            );
+            for (String constraintName : roleConstraints) {
+                jdbcTemplate.execute("ALTER TABLE users DROP CONSTRAINT [" + constraintName + "]");
+                log.info("-> Đã gỡ CHECK constraint cũ trên users.role: {}", constraintName);
+            }
+            if (!roleConstraints.isEmpty()) {
+                jdbcTemplate.execute("ALTER TABLE users ADD CONSTRAINT CK_Users_Role CHECK (role IN ('ADMIN', 'MANAGER', 'EMPLOYEE', 'CUSTOMER'))");
+                log.info("-> Đã cập nhật CHECK constraint CK_Users_Role (ADMIN, MANAGER, EMPLOYEE, CUSTOMER)");
+            }
+        } catch (Exception ex) {
+            log.warn("-> Cảnh báo khi cập nhật CHECK constraint users.role: {}", ex.getMessage());
+        }
+
+        try {
+            jdbcTemplate.execute(
+                    "IF COL_LENGTH('users', 'permissions') IS NULL " +
+                    "    ALTER TABLE users ADD permissions NVARCHAR(500) NULL; " +
+                    "IF COL_LENGTH('inventories', 'default_min_price') IS NULL " +
+                    "    ALTER TABLE inventories ADD default_min_price FLOAT NOT NULL CONSTRAINT DF_Inventories_DefaultMinPrice DEFAULT 0; " +
+                    "IF COL_LENGTH('delivery_reports', 'empty_returned_qty') IS NULL " +
+                    "    ALTER TABLE delivery_reports ADD empty_returned_qty INT NOT NULL CONSTRAINT DF_DeliveryReports_EmptyReturned DEFAULT 0; " +
+                    "IF COL_LENGTH('delivery_reports', 'damaged_empty_qty') IS NULL " +
+                    "    ALTER TABLE delivery_reports ADD damaged_empty_qty INT NOT NULL CONSTRAINT DF_DeliveryReports_DamagedEmpty DEFAULT 0; " +
+                    "IF COL_LENGTH('customers', 'customer_tier') IS NULL " +
+                    "    ALTER TABLE customers ADD customer_tier NVARCHAR(20) NOT NULL CONSTRAINT DF_Customers_Tier DEFAULT 'LE'; " +
+                    "IF COL_LENGTH('customers', 'owed_empty_qty') IS NULL " +
+                    "    ALTER TABLE customers ADD owed_empty_qty INT NOT NULL CONSTRAINT DF_Customers_OwedEmpty DEFAULT 0;"
+            );
+        } catch (Exception ex) {
+            log.warn("-> Cảnh báo khi kiểm tra bổ sung cột V3 trên SQL Server: {}", ex.getMessage());
         }
     }
 
@@ -119,14 +173,19 @@ public class DataInitializer implements CommandLineRunner {
      */
     private void cleanOldData() {
         try {
-            monthlySalaryInputRepository.deleteAllInBatch();
-            deliveryReportRepository.deleteAllInBatch();
-            expenseRepository.deleteAllInBatch();
-            salaryConfigRepository.deleteAllInBatch();
-            salaryFormulaRepository.deleteAllInBatch();
-            customerRepository.deleteAllInBatch();
-            inventoryRepository.deleteAllInBatch();
-            userRepository.deleteAllInBatch();
+            new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                monthlySalaryInputRepository.deleteAllInBatch();
+                deliveryReportRepository.deleteAllInBatch();
+                customerOrderItemRepository.deleteAllInBatch();
+                customerOrderRepository.deleteAllInBatch();
+                customerPriceRepository.deleteAllInBatch();
+                expenseRepository.deleteAllInBatch();
+                salaryConfigRepository.deleteAllInBatch();
+                salaryFormulaRepository.deleteAllInBatch();
+                customerRepository.deleteAllInBatch();
+                inventoryRepository.deleteAllInBatch();
+                userRepository.deleteAllInBatch();
+            });
             log.info("-> Đã xóa sạch toàn bộ các bảng dữ liệu cũ thành công!");
         } catch (Exception ex) {
             log.warn("-> Cảnh báo khi dọn dẹp dữ liệu cũ: {}", ex.getMessage());
@@ -185,14 +244,15 @@ public class DataInitializer implements CommandLineRunner {
                         .username("accountant01")
                         .password(passwordEncoder.encode("123456"))
                         .name("Trần Thị Hạnh")
-                        .role(Role.ADMIN)
+                        .role(Role.MANAGER)
+                        .permissions("VIEW_DASHBOARD,VIEW_REPORTS,MANAGE_CUSTOMERS")
                         .status(UserStatus.ACTIVE)
                         .phone("0912345678")
                         .baseSalary(10000000.0)
                         .startDate(LocalDate.of(2026, 2, 15))
                         .build();
                 userRepository.save(accountant);
-                log.info("-> Đã tạo tài khoản Kế toán: accountant01 / 123456 (Trần Thị Hạnh)");
+                log.info("-> Đã tạo tài khoản Quản lý mẫu: accountant01 / 123456 (Trần Thị Hạnh - MANAGER)");
             }
 
             if (!userRepository.existsByUsername("customer01")) {

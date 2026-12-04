@@ -9,16 +9,14 @@ import DebtsView from '../views/DebtsView.vue'
 import ExpensesView from '../views/ExpensesView.vue'
 import AdminViewReport from '../views/AdminViewReport.vue'
 import UsersView from '../views/UsersView.vue'
-import { isLoggedIn } from '../services/api.js'
-
-function getRole() {
-  return localStorage.getItem('role') || 'EMPLOYEE'
-}
-
-function isAdminRole() {
-  const role = getRole()
-  return role === 'ADMIN' || role === 'ROLE_ADMIN'
-}
+import CustomerPortalView from '../views/CustomerPortalView.vue'
+import {
+  isLoggedIn,
+  getUserRole,
+  isAdminRole,
+  hasPermission,
+  getDefaultHomeRoute
+} from '../services/api.js'
 
 const routes = [
   // ===== PUBLIC ROUTES (không cần đăng nhập) =====
@@ -32,7 +30,7 @@ const routes = [
     path: '/register',
     name: 'Register',
     component: RegisterView,
-    meta: { title: 'Đăng Ký - PolyGas Enterprise', requiresGuest: true }
+    meta: { title: 'Đăng Ký Khách Hàng - PolyGas Enterprise', requiresGuest: true }
   },
 
   // ===== PROTECTED ROUTES (cần đăng nhập) =====
@@ -40,17 +38,28 @@ const routes = [
     path: '/',
     redirect: () => {
       if (!isLoggedIn()) return '/login'
-      return isAdminRole() ? '/dashboard' : '/employment'
+      return getDefaultHomeRoute()
+    }
+  },
+  {
+    path: '/customer-portal',
+    name: 'CustomerPortal',
+    component: CustomerPortalView,
+    meta: {
+      title: 'Cổng Khách Hàng - PolyGas Enterprise',
+      requiresAuth: true,
+      roles: ['CUSTOMER']
     }
   },
   {
     path: '/dashboard',
     name: 'Dashboard',
     component: DashboardView,
-    meta: { 
-      title: 'Trung Tâm Điều Hành - PolyGas Enterprise', 
+    meta: {
+      title: 'Trung Tâm Điều Hành - PolyGas Enterprise',
       requiresAuth: true,
-      roles: ['ADMIN', 'ROLE_ADMIN']
+      roles: ['ADMIN', 'MANAGER'],
+      requiredPermission: 'VIEW_DASHBOARD'
     }
   },
   {
@@ -59,7 +68,9 @@ const routes = [
     component: InventoryView,
     meta: {
       title: 'Quản Lý Kho Gas & Vỏ Rỗng - PolyGas',
-      requiresAuth: true
+      requiresAuth: true,
+      roles: ['ADMIN', 'MANAGER', 'EMPLOYEE'],
+      requiredPermission: 'MANAGE_INVENTORY'
     }
   },
   {
@@ -69,7 +80,9 @@ const routes = [
     component: AdminViewReport,
     meta: {
       title: 'Đối Soát Thu Chi & Báo Cáo Ca - PolyGas',
-      requiresAuth: true
+      requiresAuth: true,
+      roles: ['ADMIN', 'MANAGER'],
+      requiredPermission: 'VIEW_REPORTS'
     }
   },
   {
@@ -79,32 +92,50 @@ const routes = [
     meta: {
       title: 'Quản Lý Nhân Sự & Phân Quyền - PolyGas Enterprise',
       requiresAuth: true,
-      roles: ['ADMIN', 'ROLE_ADMIN']
+      roles: ['ADMIN', 'MANAGER'],
+      requiredPermission: 'MANAGE_EMPLOYEES'
     }
   },
   {
     path: '/employment',
     name: 'Employment',
     component: EmploymentView,
-    meta: { title: 'Báo Cáo Giao Gas - PolyGas Enterprise', requiresAuth: true }
+    meta: {
+      title: 'Báo Cáo Giao Gas - PolyGas Enterprise',
+      requiresAuth: true,
+      roles: ['ADMIN', 'MANAGER', 'EMPLOYEE']
+    }
   },
   {
     path: '/customers',
     name: 'Customers',
     component: CustomersView,
-    meta: { title: 'Danh Bạ Khách Hàng - PolyGas', requiresAuth: true }
+    meta: {
+      title: 'Danh Bạ Khách Hàng - PolyGas',
+      requiresAuth: true,
+      roles: ['ADMIN', 'MANAGER', 'EMPLOYEE'],
+      requiredPermission: 'MANAGE_CUSTOMERS'
+    }
   },
   {
     path: '/debts',
     name: 'Debts',
     component: DebtsView,
-    meta: { title: 'Sổ Nợ Cần Thu - PolyGas', requiresAuth: true }
+    meta: {
+      title: 'Sổ Nợ Cần Thu - PolyGas',
+      requiresAuth: true,
+      roles: ['ADMIN', 'MANAGER', 'EMPLOYEE']
+    }
   },
   {
     path: '/expenses',
     name: 'Expenses',
     component: ExpensesView,
-    meta: { title: 'Chi Phí Vận Hành - PolyGas', requiresAuth: true }
+    meta: {
+      title: 'Chi Phí Vận Hành - PolyGas',
+      requiresAuth: true,
+      roles: ['ADMIN', 'MANAGER', 'EMPLOYEE']
+    }
   },
 
   // ===== CATCH ALL =====
@@ -122,26 +153,30 @@ const router = createRouter({
 
 // ===== Navigation Guard =====
 router.beforeEach((to, from, next) => {
-  // Cập nhật title tab
   if (to.meta && to.meta.title) {
     document.title = to.meta.title
   }
 
   const loggedIn = isLoggedIn()
 
-  // Route cần đăng nhập mà chưa login → về trang login
   if (to.meta.requiresAuth && !loggedIn) {
     return next({ name: 'Login' })
   }
 
-  // Route chỉ dành cho guest (login/register) mà đã login → điều hướng theo role
   if (to.meta.requiresGuest && loggedIn) {
-    return next(isAdminRole() ? { name: 'Dashboard' } : { name: 'Employment' })
+    return next(getDefaultHomeRoute())
   }
 
-  // Route giới hạn vai trò (ví dụ: chỉ ADMIN)
-  if (to.meta && to.meta.roles && !to.meta.roles.includes(getRole())) {
-    return next(isAdminRole() ? { name: 'Dashboard' } : { name: 'Employment' })
+  const role = getUserRole()
+  if (to.meta && to.meta.roles && !to.meta.roles.includes(role)) {
+    return next(getDefaultHomeRoute())
+  }
+
+  // Kiểm tra quyền giới hạn cho Quản lý (MANAGER); ADMIN luôn có toàn quyền
+  if (role === 'MANAGER' && !isAdminRole() && to.meta?.requiredPermission) {
+    if (!hasPermission(to.meta.requiredPermission)) {
+      return next(getDefaultHomeRoute())
+    }
   }
 
   next()

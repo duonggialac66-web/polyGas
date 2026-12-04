@@ -55,6 +55,24 @@ export const userService = {
   async deleteUser(id) {
     const res = await apiClient.delete(`/users/${id}`)
     return res
+  },
+
+  /**
+   * Lấy danh mục quyền giới hạn hệ thống để Admin phân cho Quản lý
+   * GET /api/v1/users/permissions-catalog
+   */
+  async getPermissionsCatalog() {
+    const res = await apiClient.get('/users/permissions-catalog')
+    return res?.data !== undefined ? res.data : (Array.isArray(res) ? res : [])
+  },
+
+  /**
+   * Admin bổ nhiệm nhân viên làm Quản lý kèm tập quyền giới hạn (hoặc miễn nhiệm về Nhân viên)
+   * PATCH /api/v1/users/{id}/appoint
+   */
+  async appointManager(id, payload) {
+    const res = await apiClient.patch(`/users/${id}/appoint`, payload)
+    return res?.data !== undefined ? res.data : res
   }
 }
 
