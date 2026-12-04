@@ -37,6 +37,7 @@ public class DataInitializer implements CommandLineRunner {
     private final DeliveryReportRepository deliveryReportRepository;
     private final ExpenseRepository expenseRepository;
     private final MonthlySalaryInputRepository monthlySalaryInputRepository;
+    private final SupplierRepository supplierRepository;
     private final PasswordEncoder passwordEncoder;
     private final JdbcTemplate jdbcTemplate;
 
@@ -63,6 +64,7 @@ public class DataInitializer implements CommandLineRunner {
             seedSalaryFormula();
             seedCustomers();
             seedSampleCustomer();
+            seedSuppliers();
             seedDeliveryReports();
             seedExpenses();
 
@@ -473,5 +475,51 @@ public class DataInitializer implements CommandLineRunner {
                 .build());
 
         log.info("-> Đã nạp chi phí vận hành ca trực thật vào CSDL");
+    }
+
+    /**
+     * Seed 3 Nhà cung cấp gas mẫu (Petrolimex, Saigon Petro, TotalEnergies)
+     */
+    private void seedSuppliers() {
+        try {
+            seedSingleSupplier(
+                    "Tổng Công Ty Gas Petrolimex",
+                    "02838291234",
+                    "Số 1 Khâm Thiên, Đống Đa, Hà Nội",
+                    "0101234567",
+                    "Ông Trần Minh Tuấn"
+            );
+            seedSingleSupplier(
+                    "Saigon Petro (SP Gas)",
+                    "02838225566",
+                    "27 Nguyễn Thông, Quận 3, TP.HCM",
+                    "0300588991",
+                    "Bà Nguyễn Thị Lan"
+            );
+            seedSingleSupplier(
+                    "TotalEnergies LPG Việt Nam",
+                    "02838123456",
+                    "Lô A2 Khu Công Nghiệp Cát Lái, TP. Thủ Đức, TP.HCM",
+                    "0302445577",
+                    "Ông Lê Hoàng Nam"
+            );
+        } catch (Exception ex) {
+            log.warn("-> Bỏ qua nạp danh sách Nhà cung cấp mẫu: {}", ex.getMessage());
+        }
+    }
+
+    private void seedSingleSupplier(String name, String phone, String address, String taxCode, String contactPerson) {
+        if (!supplierRepository.existsByNameIgnoreCase(name)) {
+            supplierRepository.save(Supplier.builder()
+                    .name(name)
+                    .phone(phone)
+                    .address(address)
+                    .taxCode(taxCode)
+                    .contactPerson(contactPerson)
+                    .owedEmptyQty(0)
+                    .isActive(true)
+                    .build());
+            log.info("-> Đã seed Nhà cung cấp mẫu: {}", name);
+        }
     }
 }
