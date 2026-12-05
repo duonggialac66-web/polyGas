@@ -98,6 +98,22 @@ public class NotificationController {
         ));
     }
 
+    /**
+     * Đánh dấu tất cả thông báo chưa đọc của người dùng hiện tại là đã đọc
+     * PUT /api/v1/notifications/read-all
+     */
+    @PutMapping("/read-all")
+    @Transactional
+    public ResponseEntity<ApiResponse<Map<String, Integer>>> markAllAsRead(Authentication authentication) {
+        UUID targetRecipientId = resolveRecipientId(null, authentication);
+        int updated = notificationRepository.markAllAsRead(targetRecipientId);
+        log.info("Đã đánh dấu {} thông báo là đã đọc cho người nhận {}", updated, targetRecipientId);
+        return ResponseEntity.ok(ApiResponse.ok(
+                Map.of("updated", updated),
+                "Đã đánh dấu tất cả thông báo là đã đọc"
+        ));
+    }
+
     private UUID resolveRecipientId(UUID recipientId, Authentication authentication) {
         if (recipientId != null) {
             return recipientId;

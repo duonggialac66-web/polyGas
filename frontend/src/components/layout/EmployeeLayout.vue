@@ -17,17 +17,29 @@
           </div>
         </div>
 
-        <!-- Center: Quick Navigation for Desktop/Admin -->
-        <nav class="hidden md:flex items-center gap-1 text-xs font-semibold text-slate-600">
+        <!-- Center: Quick Navigation for Desktop/Admin (cuộn ngang khi màn hình hẹp) -->
+        <nav class="hidden md:flex items-center gap-1 min-w-0 overflow-x-auto whitespace-nowrap text-xs font-semibold text-slate-600">
           <template v-if="isAdmin">
             <router-link to="/dashboard" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
               Tổng Quan
             </router-link>
+            <router-link to="/orders" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
+              Đơn Khách
+            </router-link>
             <router-link to="/inventory" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
               Kho Gas
             </router-link>
+            <router-link to="/suppliers" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
+              Nhà Cung Cấp
+            </router-link>
+            <router-link to="/purchase-orders" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
+              Đặt Hàng NCC
+            </router-link>
+            <router-link to="/stocktakes" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
+              Kiểm Kê
+            </router-link>
             <router-link to="/admin/view_report" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
-              Đối Soát Thu Chi
+              Đối Soát
             </router-link>
             <router-link to="/users" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
               Nhân Sự
@@ -35,16 +47,31 @@
             <router-link to="/employment" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
               Giao Hàng
             </router-link>
+            <router-link to="/locations" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
+              Vị Trí
+            </router-link>
             <router-link to="/customers" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
               Khách Hàng
+            </router-link>
+            <router-link to="/customer-prices" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
+              Giá Riêng
             </router-link>
             <router-link to="/expenses" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
               Chi Phí
             </router-link>
+            <router-link to="/change-logs" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
+              Nhật Ký
+            </router-link>
           </template>
           <template v-else>
+            <router-link to="/orders" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
+              Đơn Khách
+            </router-link>
             <router-link to="/employment" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
               Báo Cáo Giao Gas
+            </router-link>
+            <router-link to="/locations" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
+              Vị Trí
             </router-link>
             <router-link to="/customers" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
               Danh Bạ Khách
@@ -71,9 +98,26 @@
             <span>{{ isBackendConnected ? 'Máy chủ: Đang hoạt động' : 'Máy chủ: Ngoại tuyến' }}</span>
           </div>
 
+          <!-- Notification Bell -->
+          <router-link
+            to="/notifications"
+            class="relative p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors border border-slate-200"
+            title="Thông báo"
+          >
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2c0 .53-.21 1.04-.59 1.41L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+            </svg>
+            <span
+              v-if="notificationState.unreadCount > 0"
+              class="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-600 text-white text-[10px] leading-4 font-bold text-center"
+            >
+              {{ notificationState.unreadCount > 99 ? '99+' : notificationState.unreadCount }}
+            </span>
+          </router-link>
+
           <!-- Refresh Button -->
           <button 
-            @click="$emit('refresh')" 
+            @click="$emit('refresh'); refreshUnreadCount()" 
             class="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors border border-slate-200" 
             title="Tải lại dữ liệu"
           >
@@ -84,13 +128,19 @@
 
           <!-- User Profile & Logout -->
           <div class="flex items-center gap-2.5 pl-3 border-l border-slate-200">
-            <div class="w-7 h-7 rounded-md bg-slate-900 text-white flex items-center justify-center font-bold text-xs">
-              {{ userInitial }}
-            </div>
-            <div class="hidden sm:block text-left">
-              <div class="text-xs font-semibold text-slate-800 leading-tight">{{ userName }}</div>
-              <div class="text-[10px] text-slate-500 font-mono">{{ userRole }}</div>
-            </div>
+            <router-link
+              to="/profile"
+              class="flex items-center gap-2 rounded-lg px-1 py-0.5 hover:bg-slate-100 transition-colors"
+              title="Hồ sơ cá nhân & đổi mật khẩu"
+            >
+              <div class="w-7 h-7 rounded-md bg-slate-900 text-white flex items-center justify-center font-bold text-xs">
+                {{ userInitial }}
+              </div>
+              <div class="hidden sm:block text-left">
+                <div class="text-xs font-semibold text-slate-800 leading-tight">{{ userName }}</div>
+                <div class="text-[10px] text-slate-500 font-mono">{{ userRole }}</div>
+              </div>
+            </router-link>
             <button 
               @click="handleLogout"
               class="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors ml-1"
@@ -116,10 +166,11 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import BottomNav from './BottomNav.vue'
 import { clearAuthStorage } from '../../services/api.js'
+import { notificationState, refreshUnreadCount } from '../../services/notificationService.js'
 
 defineProps({
   isBackendConnected: {
@@ -140,9 +191,14 @@ defineEmits(['refresh'])
 
 const router = useRouter()
 
-const userName = computed(() => localStorage.getItem('name') || 'Nhân viên')
+// Tên hiển thị là ref để cập nhật ngay sau khi người dùng sửa hồ sơ ở /profile
+const userName = ref(localStorage.getItem('name') || 'Nhân viên')
 const userRole = computed(() => localStorage.getItem('role') || 'EMPLOYEE')
 const isAdmin = computed(() => userRole.value === 'ADMIN' || userRole.value === 'ROLE_ADMIN')
+
+function syncProfileName() {
+  userName.value = localStorage.getItem('name') || 'Nhân viên'
+}
 
 const userInitial = computed(() => {
   const name = userName.value.trim()
@@ -155,4 +211,18 @@ function handleLogout() {
   clearAuthStorage()
   router.push('/login')
 }
+
+// Đồng bộ badge thông báo: lúc mở layout + mỗi 60s (nhẹ, không cần websocket)
+let notificationTimer = null
+
+onMounted(() => {
+  refreshUnreadCount()
+  notificationTimer = setInterval(refreshUnreadCount, 60000)
+  window.addEventListener('profile-updated', syncProfileName)
+})
+
+onBeforeUnmount(() => {
+  if (notificationTimer) clearInterval(notificationTimer)
+  window.removeEventListener('profile-updated', syncProfileName)
+})
 </script>

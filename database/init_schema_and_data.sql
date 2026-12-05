@@ -490,8 +490,8 @@ DECLARE @idMini UNIQUEIDENTIFIER = NEWID();
 
 IF NOT EXISTS (SELECT * FROM inventories WHERE container_type = N'Bình 12kg Xám')
 BEGIN
-    INSERT INTO inventories (id, container_type, full_quantity, empty_quantity, warning_threshold, default_min_price)
-    VALUES (@idXam, N'Bình 12kg Xám', 100, 30, 15, 380000);
+    INSERT INTO inventories (id, container_type, full_quantity, empty_quantity, warning_threshold, default_min_price, image_url)
+    VALUES (@idXam, N'Bình 12kg Xám', 100, 30, 15, 380000, N'/products/binh-12kg-xam.jpg');
 
     INSERT INTO salary_configs (id, inventory_id, commission_per_unit, milestone_bonus_threshold, milestone_bonus_amount)
     VALUES (NEWID(), @idXam, 15000, 100, 500000);
@@ -499,8 +499,8 @@ END
 
 IF NOT EXISTS (SELECT * FROM inventories WHERE container_type = N'Bình 12kg Đỏ')
 BEGIN
-    INSERT INTO inventories (id, container_type, full_quantity, empty_quantity, warning_threshold, default_min_price)
-    VALUES (@idDo, N'Bình 12kg Đỏ', 80, 25, 15, 390000);
+    INSERT INTO inventories (id, container_type, full_quantity, empty_quantity, warning_threshold, default_min_price, image_url)
+    VALUES (@idDo, N'Bình 12kg Đỏ', 80, 25, 15, 390000, N'/products/binh-12kg-do.jpg');
 
     INSERT INTO salary_configs (id, inventory_id, commission_per_unit, milestone_bonus_threshold, milestone_bonus_amount)
     VALUES (NEWID(), @idDo, 15000, 100, 500000);
@@ -508,8 +508,8 @@ END
 
 IF NOT EXISTS (SELECT * FROM inventories WHERE container_type = N'Bình 45kg Công Nghiệp')
 BEGIN
-    INSERT INTO inventories (id, container_type, full_quantity, empty_quantity, warning_threshold, default_min_price)
-    VALUES (@id45kg, N'Bình 45kg Công Nghiệp', 30, 10, 5, 1350000);
+    INSERT INTO inventories (id, container_type, full_quantity, empty_quantity, warning_threshold, default_min_price, image_url)
+    VALUES (@id45kg, N'Bình 45kg Công Nghiệp', 30, 10, 5, 1350000, N'/products/binh-45kg-cong-nghiep.jpg');
 
     INSERT INTO salary_configs (id, inventory_id, commission_per_unit, milestone_bonus_threshold, milestone_bonus_amount)
     VALUES (NEWID(), @id45kg, 50000, 30, 1000000);
@@ -517,12 +517,22 @@ END
 
 IF NOT EXISTS (SELECT * FROM inventories WHERE container_type = N'Gas Lon Mini')
 BEGIN
-    INSERT INTO inventories (id, container_type, full_quantity, empty_quantity, warning_threshold, default_min_price)
-    VALUES (@idMini, N'Gas Lon Mini', 200, 50, 30, 25000);
+    INSERT INTO inventories (id, container_type, full_quantity, empty_quantity, warning_threshold, default_min_price, image_url)
+    VALUES (@idMini, N'Gas Lon Mini', 200, 50, 30, 25000, N'/products/gas-lon-mini.jpg');
 
     INSERT INTO salary_configs (id, inventory_id, commission_per_unit)
     VALUES (NEWID(), @idMini, 2000);
 END
+
+-- Bổ sung ảnh hiển thị cho 4 loại bình chuẩn (áp dụng cả với DB đã có sẵn dữ liệu)
+UPDATE inventories SET image_url = N'/products/binh-12kg-xam.jpg'
+    WHERE container_type = N'Bình 12kg Xám' AND (image_url IS NULL OR LTRIM(RTRIM(image_url)) = '');
+UPDATE inventories SET image_url = N'/products/binh-12kg-do.jpg'
+    WHERE container_type = N'Bình 12kg Đỏ' AND (image_url IS NULL OR LTRIM(RTRIM(image_url)) = '');
+UPDATE inventories SET image_url = N'/products/binh-45kg-cong-nghiep.jpg'
+    WHERE container_type = N'Bình 45kg Công Nghiệp' AND (image_url IS NULL OR LTRIM(RTRIM(image_url)) = '');
+UPDATE inventories SET image_url = N'/products/gas-lon-mini.jpg'
+    WHERE container_type = N'Gas Lon Mini' AND (image_url IS NULL OR LTRIM(RTRIM(image_url)) = '');
 
 IF NOT EXISTS (SELECT * FROM salary_formulas WHERE name = N'Công thức lương chuẩn PolyGas 2026')
 BEGIN

@@ -28,6 +28,7 @@ public class FileUploadController {
 
     private static final Set<String> ALLOWED_EXTENSIONS = Set.of("jpg", "jpeg", "png", "webp");
     private static final Set<String> ALLOWED_FOLDERS = Set.of("receipts", "products", "general");
+    private static final long MAX_IMAGE_SIZE_BYTES = 2L * 1024 * 1024; // 2MB
 
     @Value("${app.upload.dir:uploads}")
     private String uploadDir;
@@ -39,6 +40,10 @@ public class FileUploadController {
     ) {
         if (file == null || file.isEmpty()) {
             throw new BadRequestException("Vui lòng chọn tệp ảnh để tải lên");
+        }
+
+        if (file.getSize() > MAX_IMAGE_SIZE_BYTES) {
+            throw new BadRequestException("Ảnh tải lên không được vượt quá 2MB");
         }
 
         String safeFolder = ALLOWED_FOLDERS.contains(folder) ? folder : "receipts";

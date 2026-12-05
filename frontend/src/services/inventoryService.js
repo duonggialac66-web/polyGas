@@ -27,6 +27,41 @@ export const inventoryService = {
   },
 
   /**
+   * Cập nhật cấu hình loại bình (bao gồm ảnh đại diện sản phẩm)
+   * PUT /api/v1/inventories/{id}
+   */
+  async updateInventory(id, payload) {
+    const res = await apiClient.put(`/inventories/${id}`, {
+      containerType: payload.containerType,
+      fullQuantity: Number(payload.fullQuantity) || 0,
+      emptyQuantity: Number(payload.emptyQuantity) || 0,
+      warningThreshold: Number(payload.warningThreshold) || 0,
+      defaultMinPrice: Number(payload.defaultMinPrice) || 0,
+      description: payload.description || null,
+      imageUrl: payload.imageUrl || null
+    })
+    return { data: res?.data !== undefined ? res.data : res }
+  },
+
+  /**
+   * Tải ảnh sản phẩm lên máy chủ
+   * POST /api/v1/files/upload  (multipart: file, folder=products)
+   */
+  async uploadImage(file, folder = 'products') {
+    const formData = new FormData()
+    formData.append('file', file)
+    formData.append('folder', folder)
+    const res = await apiClient.post('/files/upload', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    })
+    const data = res?.data !== undefined ? res.data : res
+    if (!data?.url) {
+      throw new Error('Máy chủ không trả về đường dẫn ảnh')
+    }
+    return data
+  },
+
+  /**
    * Nhập kho linh hoạt: Tự động cộng dồn loại bình cũ hoặc tạo mới nếu là loại bình mới
    * POST /api/v1/inventories/import-flexible
    */

@@ -1,5 +1,6 @@
 package poly.duantn.service;
 
+import poly.duantn.dto.CustomerProfileUpdateRequest;
 import poly.duantn.dto.CustomerRequest;
 import poly.duantn.dto.CustomerResponse;
 
@@ -27,4 +28,14 @@ public interface CustomerService {
      * Lấy thông tin chi tiết một khách hàng theo ID
      */
     CustomerResponse getCustomerById(UUID id);
+
+    /**
+     * Lấy hồ sơ khách hàng đang đăng nhập (theo username trong JWT)
+     */
+    CustomerResponse getMyProfile(String username);
+
+    /**
+     * Khách hàng tự cập nhật hồ sơ (tên, SĐT, địa chỉ giao mặc định, ghi chú)
+     */
+    CustomerResponse updateMyProfile(String username, CustomerProfileUpdateRequest request);
 }

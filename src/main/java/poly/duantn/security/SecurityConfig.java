@@ -19,7 +19,8 @@ import java.util.Collections;
 
 /**
  * Spring Security 6 Configuration — Stateless JWT
- * - Public: /api/v1/auth/** (login, register)
+ * - Public: /api/v1/auth/login, /api/v1/auth/register-customer, /api/v1/public/**
+ * - /api/v1/auth/register (tạo tài khoản nội bộ) tự kiểm tra quyền ADMIN trong controller
  * - Protected: tất cả /api/v1/** khác cần Bearer token hợp lệ
  */
 @Configuration

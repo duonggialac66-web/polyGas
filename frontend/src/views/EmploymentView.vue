@@ -167,6 +167,7 @@
               <th class="py-2.5 px-3 text-right">Thực Thu</th>
               <th class="py-2.5 px-3 text-center">Tiền Mặt</th>
               <th class="py-2.5 px-3 text-center">Vỏ Bình</th>
+              <th class="py-2.5 px-3 text-center">Biên Lai</th>
               <th class="py-2.5 px-3">Ghi Chú</th>
               <th class="py-2.5 px-3 text-right">Thao Tác</th>
             </tr>
@@ -181,9 +182,19 @@
 
               <!-- Loại Gas -->
               <td class="py-3 px-3">
-                <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-700">
-                  {{ item.containerType }}
-                </span>
+                <div class="flex items-center gap-2">
+                  <span class="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
+                    <img
+                      :src="imageForType(item.containerType)"
+                      :alt="item.containerType"
+                      class="h-full w-full object-contain p-0.5"
+                      @error="(e) => (e.target.src = FALLBACK_IMAGE)"
+                    />
+                  </span>
+                  <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-700">
+                    {{ item.containerType }}
+                  </span>
+                </div>
               </td>
 
               <!-- SL Giao / Trả Vỏ -->
@@ -242,6 +253,20 @@
                     Đủ vỏ
                   </span>
                 </div>
+              </td>
+
+              <!-- Biên Lai (ảnh chụp biên lai giao gas) -->
+              <td class="py-3 px-3 text-center">
+                <button
+                  v-if="item.receiptUrl"
+                  @click="openReceipt(item.receiptUrl, item.customerName)"
+                  class="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-1.5 py-1 hover:border-slate-400 transition-colors"
+                  title="Xem ảnh biên lai"
+                >
+                  <img :src="resolveImageUrl(item.receiptUrl)" alt="Biên lai" class="h-8 w-8 rounded object-cover" />
+                  <span class="text-[10px] font-semibold text-slate-600">Xem</span>
+                </button>
+                <span v-else class="text-[10px] text-slate-400">Chưa có</span>
               </td>
 
               <!-- Ghi Chú -->
@@ -387,6 +412,53 @@
             </div>
           </div>
 
+          <!-- Ảnh Biên Lai Giao Gas -->
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Ảnh Biên Lai Giao Gas</label>
+            <div class="flex items-start gap-3">
+              <button
+                type="button"
+                @click="form.receiptUrl ? openReceipt(form.receiptUrl, form.customerName) : triggerReceiptPicker()"
+                class="h-20 w-20 shrink-0 rounded-lg border border-dashed border-slate-300 bg-slate-50 overflow-hidden grid place-items-center hover:border-slate-400 transition-colors"
+                :title="form.receiptUrl ? 'Xem ảnh biên lai' : 'Chọn ảnh biên lai'"
+              >
+                <img v-if="form.receiptUrl" :src="resolveImageUrl(form.receiptUrl)" alt="Biên lai" class="h-full w-full object-cover" />
+                <span v-else class="text-[10px] text-slate-400 text-center leading-tight px-1">Chưa có ảnh</span>
+              </button>
+
+              <div class="flex-1 space-y-1.5">
+                <div class="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    @click="triggerReceiptPicker"
+                    :disabled="uploadingReceipt"
+                    class="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-700 text-[11px] font-semibold rounded-lg transition-colors"
+                  >
+                    <span>{{ uploadingReceipt ? 'Đang tải ảnh...' : 'Chụp / Chọn ảnh' }}</span>
+                  </button>
+                  <button
+                    v-if="form.receiptUrl"
+                    type="button"
+                    @click="form.receiptUrl = ''"
+                    class="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white border border-slate-200 hover:bg-rose-50 hover:text-rose-700 text-slate-600 text-[11px] font-semibold rounded-lg transition-colors"
+                  >
+                    <span>Xoá ảnh</span>
+                  </button>
+                </div>
+                <p class="text-[10px] text-slate-500">JPG / PNG / WEBP · tối đa 2MB. Trên điện thoại nút này mở camera.</p>
+                <p v-if="receiptError" class="text-[10px] text-rose-600">{{ receiptError }}</p>
+              </div>
+            </div>
+            <input
+              ref="receiptInput"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              capture="environment"
+              class="hidden"
+              @change="onReceiptSelected"
+            />
+          </div>
+
           <!-- Ghi Chú -->
           <div>
             <label class="block font-semibold text-slate-700 mb-1">Ghi Chú Đơn Hàng</label>
@@ -416,6 +488,36 @@
             </button>
           </div>
         </form>
+      </div>
+    </div>
+
+    <!-- MODAL 3: XEM ẢNH BIÊN LAI GIAO GAS -->
+    <div
+      v-if="receiptModal.isOpen"
+      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-xs"
+      @click.self="closeReceipt"
+    >
+      <div class="bg-white rounded-xl border border-slate-200 shadow-xl max-w-3xl w-full overflow-hidden">
+        <div class="px-4 py-2.5 bg-slate-900 text-white flex items-center justify-between">
+          <div class="min-w-0">
+            <h3 class="text-xs font-bold">Ảnh Biên Lai Giao Gas</h3>
+            <p class="text-[10px] text-slate-300 truncate">{{ receiptModal.title || 'Phiếu giao gas' }}</p>
+          </div>
+          <div class="flex items-center gap-3 shrink-0">
+            <a
+              :href="resolveImageUrl(receiptModal.url)"
+              target="_blank"
+              rel="noopener"
+              class="text-[11px] text-slate-300 hover:text-white underline"
+            >
+              Mở tab mới
+            </a>
+            <button @click="closeReceipt" class="text-slate-400 hover:text-white text-lg font-bold leading-none">✕</button>
+          </div>
+        </div>
+        <div class="bg-slate-950 grid place-items-center max-h-[75vh] overflow-auto">
+          <img :src="resolveImageUrl(receiptModal.url)" alt="Biên lai giao gas" class="max-h-[75vh] w-auto object-contain" />
+        </div>
       </div>
     </div>
 
@@ -591,6 +693,15 @@
               >
                 {{ h.paymentStatus === 'PAID' ? 'Đã Thanh Toán' : 'Ghi Nợ' }}
               </span>
+              <button
+                v-if="h.receiptUrl"
+                @click="openReceipt(h.receiptUrl, h.customerName)"
+                class="mt-1 flex items-center gap-1 ml-auto text-[10px] font-semibold text-slate-600 hover:text-slate-900"
+                title="Xem ảnh biên lai"
+              >
+                <img :src="resolveImageUrl(h.receiptUrl)" alt="Biên lai" class="h-7 w-7 rounded object-cover border border-slate-200" />
+                <span>Biên lai</span>
+              </button>
             </div>
           </div>
         </div>
@@ -615,6 +726,7 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import EmployeeLayout from '../components/layout/EmployeeLayout.vue'
 import { deliveryReportService, GAS_TYPES } from '../services/deliveryReportService.js'
 import { inventoryService } from '../services/inventoryService.js'
+import { FALLBACK_IMAGE, resolveImageUrl } from '../utils/shop.js'
 
 const selectedDate = ref(new Date().toISOString().split('T')[0])
 const reports = ref([])
@@ -622,6 +734,12 @@ const inventories = ref([])
 const loading = ref(false)
 const submitting = ref(false)
 const formError = ref('')
+
+// ===== Ảnh biên lai giao gas =====
+const receiptInput = ref(null)
+const uploadingReceipt = ref(false)
+const receiptError = ref('')
+const receiptModal = reactive({ isOpen: false, url: '', title: '' })
 
 const searchKeyword = ref('')
 const statusFilter = ref('ALL') // 'ALL', 'PAID', 'DEBT', 'DEBT_SHELLS'
@@ -639,12 +757,19 @@ const form = reactive({
   returnedShells: 1,
   unitPrice: GAS_TYPES[0].defaultPrice,
   actualReceived: GAS_TYPES[0].defaultPrice,
-  notes: ''
+  notes: '',
+  receiptUrl: ''
 })
 
 const computedTotal = computed(() => {
   return (Number(form.quantity) || 0) * (Number(form.unitPrice) || 0)
 })
+
+// Ảnh đại diện loại bình gas (lấy từ danh mục kho, fallback ảnh mặc định)
+function imageForType(containerType) {
+  const inv = inventories.value.find(i => i.containerType === containerType)
+  return resolveImageUrl(inv?.imageUrl)
+}
 
 const gasTypeOptions = computed(() => {
   return GAS_TYPES.map(g => {
@@ -733,6 +858,8 @@ function openCreateModal() {
   form.unitPrice = GAS_TYPES[0].defaultPrice
   form.actualReceived = GAS_TYPES[0].defaultPrice
   form.notes = ''
+  form.receiptUrl = ''
+  receiptError.value = ''
 }
 
 function openEditModal(item) {
@@ -747,11 +874,58 @@ function openEditModal(item) {
   form.unitPrice = item.unitPrice
   form.actualReceived = item.actualReceived !== undefined ? item.actualReceived : item.total
   form.notes = item.notes || ''
+  form.receiptUrl = item.receiptUrl || ''
+  receiptError.value = ''
 }
 
 function closeModal() {
   modal.isOpen = false
   formError.value = ''
+}
+
+function triggerReceiptPicker() {
+  receiptError.value = ''
+  receiptInput.value?.click()
+}
+
+async function onReceiptSelected(event) {
+  const input = event.target
+  const file = input.files && input.files[0]
+  if (!file) return
+
+  receiptError.value = ''
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+    receiptError.value = 'Chỉ hỗ trợ ảnh JPG, PNG hoặc WEBP.'
+    input.value = ''
+    return
+  }
+  if (file.size > 2 * 1024 * 1024) {
+    receiptError.value = 'Ảnh vượt quá 2MB, vui lòng chọn ảnh nhỏ hơn.'
+    input.value = ''
+    return
+  }
+
+  uploadingReceipt.value = true
+  try {
+    const data = await inventoryService.uploadImage(file, 'receipts')
+    form.receiptUrl = data.url
+  } catch (err) {
+    receiptError.value = err.message || 'Tải ảnh biên lai thất bại.'
+  } finally {
+    uploadingReceipt.value = false
+    input.value = ''
+  }
+}
+
+function openReceipt(url, title) {
+  if (!url) return
+  receiptModal.url = url
+  receiptModal.title = title || ''
+  receiptModal.isOpen = true
+}
+
+function closeReceipt() {
+  receiptModal.isOpen = false
 }
 
 async function submitForm() {
@@ -766,6 +940,7 @@ async function submitForm() {
       unitPrice: form.unitPrice,
       actualReceived: form.actualReceived !== undefined ? form.actualReceived : computedTotal.value,
       notes: form.notes,
+      receiptUrl: form.receiptUrl || '',
       reportDate: selectedDate.value
     }
 

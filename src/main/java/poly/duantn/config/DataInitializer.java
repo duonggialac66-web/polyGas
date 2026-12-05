@@ -9,6 +9,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import poly.duantn.entity.*;
+import poly.duantn.entity.enums.CustomerOrderStatus;
 import poly.duantn.entity.enums.PaymentStatus;
 import poly.duantn.entity.enums.Role;
 import poly.duantn.entity.enums.UserStatus;
@@ -16,6 +17,7 @@ import poly.duantn.repository.*;
 import poly.duantn.util.NameHashUtil;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -34,10 +36,15 @@ public class DataInitializer implements CommandLineRunner {
     private final SalaryConfigRepository salaryConfigRepository;
     private final SalaryFormulaRepository salaryFormulaRepository;
     private final CustomerRepository customerRepository;
+    private final CustomerPriceRepository customerPriceRepository;
     private final DeliveryReportRepository deliveryReportRepository;
     private final ExpenseRepository expenseRepository;
     private final MonthlySalaryInputRepository monthlySalaryInputRepository;
     private final SupplierRepository supplierRepository;
+    private final NotificationRepository notificationRepository;
+    private final CustomerOrderRepository customerOrderRepository;
+    private final DocumentChangeLogRepository documentChangeLogRepository;
+    private final EmployeeLocationRepository employeeLocationRepository;
     private final PasswordEncoder passwordEncoder;
     private final JdbcTemplate jdbcTemplate;
 
@@ -60,13 +67,19 @@ public class DataInitializer implements CommandLineRunner {
             seedUsers();
             seedInventories();
             backfillInventoryDefaultMinPrices();
+            backfillInventoryImages();
             seedSalaryConfigs();
             seedSalaryFormula();
             seedCustomers();
             seedSampleCustomer();
+            seedCustomerPrices();
             seedSuppliers();
             seedDeliveryReports();
             seedExpenses();
+            seedNotifications();
+            seedCustomerOrders();
+            seedChangeLogs();
+            seedEmployeeLocations();
 
             log.info(">>> [PolyGas Enterprise] Hoàn tất nạp 100% dữ liệu mới tiếng Việt có dấu chuẩn NVARCHAR vào SQL Server!");
         } catch (Exception e) {
@@ -121,9 +134,22 @@ public class DataInitializer implements CommandLineRunner {
      */
     private void cleanOldData() {
         try {
+            // Xoá các bảng nghiệp vụ tham chiếu users/customers/inventories trước để tránh lỗi khoá ngoại
+            deleteRowsIfExists(
+                    "notifications",
+                    "document_change_logs",
+                    "customer_order_items",
+                    "customer_orders",
+                    "purchase_order_items",
+                    "purchase_orders",
+                    "stocktake_items",
+                    "stocktakes",
+                    "employee_locations"
+            );
             monthlySalaryInputRepository.deleteAllInBatch();
             deliveryReportRepository.deleteAllInBatch();
             expenseRepository.deleteAllInBatch();
+            customerPriceRepository.deleteAllInBatch();
             salaryConfigRepository.deleteAllInBatch();
             salaryFormulaRepository.deleteAllInBatch();
             customerRepository.deleteAllInBatch();
@@ -133,6 +159,238 @@ public class DataInitializer implements CommandLineRunner {
         } catch (Exception ex) {
             log.warn("-> Cảnh báo khi dọn dẹp dữ liệu cũ: {}", ex.getMessage());
         }
+    }
+
+    /**
+     * Xoá dữ liệu các bảng phụ (nếu tồn tại) bằng SQL thuần để tránh lỗi khoá ngoại khi reset
+     */
+    private void deleteRowsIfExists(String... tables) {
+        for (String table : tables) {
+            try {
+                jdbcTemplate.update("DELETE FROM " + table);
+            } catch (Exception ex) {
+                log.debug("-> Bỏ qua bảng {} khi dọn dữ liệu: {}", table, ex.getMessage());
+            }
+        }
+    }
+
+    /**
+     * Tạo vài thông báo mẫu để chuông thông báo có dữ liệu ngay sau khi reset
+     */
+    private void seedNotifications() {
+        try {
+            if (notificationRepository.count() > 0) {
+                return;
+            }
+            userRepository.findByUsername("admin").ifPresent(admin -> {
+                notificationRepository.save(Notification.builder()
+                        .recipient(admin)
+                        .title("Chào mừng đến PolyGas Enterprise")
+                        .message("Hệ thống đã sẵn sàng. Theo dõi đơn đặt hàng nhà cung cấp, phiếu kiểm kê kho và đơn gas từ cổng khách hàng.")
+                        .type("SYSTEM")
+                        .build());
+                notificationRepository.save(Notification.builder()
+                        .recipient(admin)
+                        .title("Hướng dẫn: xử lý đơn gas của khách")
+                        .message("Vào màn Đơn Khách Hàng để xác nhận đơn, phân công shipper và chuyển trạng thái giao hàng.")
+                        .type("ORDER")
+                        .build());
+            });
+            customerRepository.findByUserUsername("customer01").ifPresent(customer -> {
+                if (customer.getUser() == null) {
+                    return;
+                }
+                notificationRepository.save(Notification.builder()
+                        .recipient(customer.getUser())
+                        .title("Giá riêng cho tài khoản của bạn đã được thiết lập")
+                        .message("Bạn được hưởng giá ưu đãi riêng cho bình 12kg. Giá ưu đãi áp dụng ngay khi đặt gas online.")
+                        .type("PRICE")
+                        .build());
+            });
+        } catch (Exception ex) {
+            log.warn("-> Cảnh báo khi tạo thông báo mẫu: {}", ex.getMessage());
+        }
+    }
+
+    /**
+     * Tạo vài đơn đặt gas mẫu ở nhiều trạng thái để màn "Đơn Khách" có dữ liệu ngay sau khi reset:
+     * PENDING → CONFIRMED → ASSIGNED → DELIVERING → COMPLETED và một đơn CANCELLED kèm lý do.
+     * Có 1 đơn thuộc tài khoản customer01 để kiểm chứng luồng "Đơn của tôi" bên cổng khách.
+     */
+    private void seedCustomerOrders() {
+        try {
+            if (customerOrderRepository.count() > 0) {
+                return;
+            }
+            List<Customer> customers = customerRepository.findAll();
+            if (customers.isEmpty()) {
+                return;
+            }
+            User shipper1 = userRepository.findByUsername("shipper01").orElse(null);
+            User shipper2 = userRepository.findByUsername("shipper02").orElse(null);
+
+            Customer online = customerRepository.findByUserUsername("customer01").orElse(customers.get(0));
+            Customer other1 = customers.get(0);
+            Customer other2 = customers.size() > 1 ? customers.get(1) : other1;
+
+            seedCustomerOrder("ORD-DEMO-0001", online, null, CustomerOrderStatus.PENDING, 25,
+                    "Giao trước 17h, gọi điện trước khi tới", null);
+            seedCustomerOrder("ORD-DEMO-0002", other1, null, CustomerOrderStatus.CONFIRMED, 90,
+                    "Xuất hoá đơn công ty giúp em", null);
+            seedCustomerOrder("ORD-DEMO-0003", other2, shipper1, CustomerOrderStatus.ASSIGNED, 180,
+                    "Giao vào cửa sau khu bếp", null);
+            seedCustomerOrder("ORD-DEMO-0004", online, shipper2, CustomerOrderStatus.DELIVERING, 240,
+                    null, null);
+            seedCustomerOrder("ORD-DEMO-0005", other1, shipper1, CustomerOrderStatus.COMPLETED, 1500,
+                    null, null);
+            seedCustomerOrder("ORD-DEMO-0006", other2, null, CustomerOrderStatus.CANCELLED, 2880,
+                    null, "Khách đổi sang bình 45kg nên huỷ đơn 12kg");
+        } catch (Exception ex) {
+            log.warn("-> Bỏ qua nạp đơn đặt gas mẫu: {}", ex.getMessage());
+        }
+    }
+
+    private void seedCustomerOrder(String orderCode, Customer customer, User shipper, CustomerOrderStatus status,
+                                   int minutesAgo, String notes, String cancelReason) {
+        if (customerOrderRepository.existsByOrderCode(orderCode)) {
+            return;
+        }
+
+        CustomerOrderEntity order = CustomerOrderEntity.builder()
+                .orderCode(orderCode)
+                .customer(customer)
+                .assignedEmployee(shipper)
+                .deliveryAddress(customer.getAddress() != null ? customer.getAddress() : "Chưa cập nhật địa chỉ")
+                .latitude(customer.getLatitude())
+                .longitude(customer.getLongitude())
+                .status(status)
+                .notes(notes)
+                .cancelReason(cancelReason)
+                .build();
+
+        seedCustomerOrderItem(order, customer, "Bình 12kg Xám", 2);
+        seedCustomerOrderItem(order, customer, "Gas Lon Mini", 6);
+        if (status == CustomerOrderStatus.COMPLETED) {
+            seedCustomerOrderItem(order, customer, "Bình 45kg Công Nghiệp", 1);
+        }
+
+        order.recalculateTotalAmount();
+        CustomerOrderEntity saved = customerOrderRepository.save(order);
+
+        // @PrePersist luôn gán created_at = now(); lùi lại để danh sách có thứ tự thời gian thực tế
+        if (minutesAgo > 0) {
+            try {
+                jdbcTemplate.update(
+                        "UPDATE customer_orders SET created_at = DATEADD(minute, ?, created_at), "
+                                + "updated_at = DATEADD(minute, ?, updated_at) WHERE id = ?",
+                        -minutesAgo, -minutesAgo, saved.getId().toString());
+            } catch (Exception ex) {
+                log.debug("-> Không lùi được thời gian đơn {}: {}", orderCode, ex.getMessage());
+            }
+        }
+        log.info("-> Đã nạp đơn đặt gas mẫu {} ({}, {} ₫)", orderCode, status, saved.getTotalAmount());
+    }
+
+    /** Thêm dòng bình gas vào đơn mẫu, ưu tiên giá riêng của khách nếu đã cấu hình */
+    private void seedCustomerOrderItem(CustomerOrderEntity order, Customer customer, String containerType, int quantity) {
+        inventoryRepository.findByContainerType(containerType).ifPresent(inventory -> {
+            double unitPrice = customerPriceRepository
+                    .findByCustomerIdAndInventoryId(customer.getId(), inventory.getId())
+                    .map(CustomerPriceEntity::getCurrentPrice)
+                    .orElse(inventory.getDefaultMinPrice() != null ? inventory.getDefaultMinPrice() : 0.0);
+
+            CustomerOrderItemEntity item = CustomerOrderItemEntity.builder()
+                    .inventory(inventory)
+                    .quantity(quantity)
+                    .unitPrice(unitPrice)
+                    .build();
+            item.calculateSubtotal();
+            order.addItem(item);
+        });
+    }
+
+    /**
+     * Tạo vài bản ghi nhật ký thay đổi mẫu (audit trail) cho màn "Nhật Ký Thay Đổi"
+     * để có dữ liệu đối chiếu ngay sau khi reset.
+     */
+    private void seedChangeLogs() {
+        try {
+            if (documentChangeLogRepository.count() > 0) {
+                return;
+            }
+            Optional<User> adminOpt = userRepository.findByUsername("admin");
+            if (adminOpt.isEmpty()) {
+                return;
+            }
+            User admin = adminOpt.get();
+
+            inventoryRepository.findByContainerType("Bình 12kg Xám").ifPresent(inv ->
+                    saveChangeLog(admin, inv, "ADJUST",
+                            "Nhập kho đầu kỳ 20 bình 12kg Xám từ nhà cung cấp",
+                            "{\"containerType\":\"Bình 12kg Xám\",\"fullQuantity\":80,\"emptyQuantity\":30}",
+                            "{\"containerType\":\"Bình 12kg Xám\",\"fullQuantity\":100,\"emptyQuantity\":30}"));
+
+            inventoryRepository.findByContainerType("Bình 45kg Công Nghiệp").ifPresent(inv ->
+                    saveChangeLog(admin, inv, "ADJUST",
+                            "Cân bằng tồn kho sau khi kiểm kê ca sáng",
+                            "{\"containerType\":\"Bình 45kg Công Nghiệp\",\"fullQuantity\":28,\"emptyQuantity\":10}",
+                            "{\"containerType\":\"Bình 45kg Công Nghiệp\",\"fullQuantity\":30,\"emptyQuantity\":10}"));
+
+            inventoryRepository.findByContainerType("Bình 12kg Đỏ").ifPresent(inv ->
+                    saveChangeLog(admin, inv, "UPDATE",
+                            "Điều chỉnh giá chuẩn theo bảng giá nhà cung cấp",
+                            "{\"containerType\":\"Bình 12kg Đỏ\",\"defaultMinPrice\":385000.0,\"warningThreshold\":15}",
+                            "{\"containerType\":\"Bình 12kg Đỏ\",\"defaultMinPrice\":390000.0,\"warningThreshold\":15}"));
+        } catch (Exception ex) {
+            log.warn("-> Bỏ qua nạp nhật ký thay đổi mẫu: {}", ex.getMessage());
+        }
+    }
+
+    private void saveChangeLog(User actor, Inventory inventory, String actionType, String reason,
+                               String oldDataJson, String newDataJson) {
+        documentChangeLogRepository.save(DocumentChangeLog.builder()
+                .performedBy(actor)
+                .documentType("INVENTORY")
+                .documentId(inventory.getId())
+                .documentCode(inventory.getContainerType())
+                .actionType(actionType)
+                .reason(reason)
+                .oldDataJson(oldDataJson)
+                .newDataJson(newDataJson)
+                .build());
+        log.info("-> Đã nạp nhật ký thay đổi mẫu cho {} ({})", inventory.getContainerType(), actionType);
+    }
+
+    /**
+     * Ghim sẵn vị trí GPS của 2 shipper quanh TP.HCM để màn "Vị Trí Shipper" có marker ngay sau reset.
+     * Bản ghi thật do shipper tạo khi bấm "Ghim vị trí của tôi" (POST /employee/location).
+     */
+    private void seedEmployeeLocations() {
+        try {
+            if (employeeLocationRepository.count() > 0) {
+                return;
+            }
+            seedEmployeeLocation("shipper01", 10.7769, 106.7009, "ONLINE");
+            seedEmployeeLocation("shipper02", 10.8031, 106.7135, "BUSY");
+        } catch (Exception ex) {
+            log.warn("-> Bỏ qua nạp vị trí GPS mẫu: {}", ex.getMessage());
+        }
+    }
+
+    private void seedEmployeeLocation(String username, double latitude, double longitude, String status) {
+        userRepository.findByUsername(username).ifPresent(user -> {
+            if (employeeLocationRepository.findByEmployeeId(user.getId()).isPresent()) {
+                return;
+            }
+            employeeLocationRepository.save(EmployeeLocation.builder()
+                    .employee(user)
+                    .latitude(latitude)
+                    .longitude(longitude)
+                    .availabilityStatus(status)
+                    .activeOrdersCount(0)
+                    .build());
+            log.info("-> Đã ghim vị trí GPS mẫu cho {} ({}, {}) - {}", username, latitude, longitude, status);
+        });
     }
 
     private void seedUsers() {
@@ -246,18 +504,51 @@ public class DataInitializer implements CommandLineRunner {
         }
     }
 
+    /**
+     * Seed bảng giá bán riêng cho tài khoản khách hàng mẫu customer01
+     * (để cổng đặt gas online hiển thị đúng nhãn "Giá riêng" thay vì giá niêm yết)
+     */
+    private void seedCustomerPrices() {
+        try {
+            Optional<Customer> customerOpt = customerRepository.findByUserUsername("customer01");
+            if (customerOpt.isEmpty() || customerPriceRepository.count() > 0) {
+                return;
+            }
+            Customer customer = customerOpt.get();
+            seedCustomerPriceItem(customer, "Bình 12kg Xám", 365000.0, 380000.0);
+            seedCustomerPriceItem(customer, "Bình 12kg Đỏ", 375000.0, 390000.0);
+            seedCustomerPriceItem(customer, "Bình 45kg Công Nghiệp", 1320000.0, 1350000.0);
+        } catch (Exception ex) {
+            log.warn("-> Bỏ qua nạp bảng giá riêng cho khách hàng mẫu: {}", ex.getMessage());
+        }
+    }
+
+    private void seedCustomerPriceItem(Customer customer, String containerType, double price, double previousPrice) {
+        inventoryRepository.findByContainerType(containerType).ifPresent(inventory -> {
+            if (!customerPriceRepository.existsByCustomerIdAndInventoryId(customer.getId(), inventory.getId())) {
+                customerPriceRepository.save(CustomerPriceEntity.builder()
+                        .customer(customer)
+                        .inventory(inventory)
+                        .currentPrice(price)
+                        .previousPrice(previousPrice)
+                        .build());
+                log.info("-> Đã nạp giá riêng cho {} - {}: {} ₫", customer.getName(), containerType, price);
+            }
+        });
+    }
+
     private void seedInventories() {
         if (inventoryRepository.count() > 0) {
             return;
         }
 
-        seedInventoryItem("Bình 12kg Xám", 100, 30, 15, 380000.0, "Bình gas dân dụng 12kg van chụp/ngang tiêu chuẩn");
-        seedInventoryItem("Bình 12kg Đỏ", 80, 25, 15, 390000.0, "Bình gas 12kg vỏ đỏ an toàn cao cấp");
-        seedInventoryItem("Bình 45kg Công Nghiệp", 30, 10, 5, 1350000.0, "Bình gas công nghiệp 45kg dành cho quán ăn, nhà hàng");
-        seedInventoryItem("Gas Lon Mini", 200, 50, 30, 25000.0, "Lon gas mini du lịch tiện lợi");
+        seedInventoryItem("Bình 12kg Xám", 100, 30, 15, 380000.0, "Bình gas dân dụng 12kg van chụp/ngang tiêu chuẩn", "/products/binh-12kg-xam.jpg");
+        seedInventoryItem("Bình 12kg Đỏ", 80, 25, 15, 390000.0, "Bình gas 12kg vỏ đỏ an toàn cao cấp", "/products/binh-12kg-do.jpg");
+        seedInventoryItem("Bình 45kg Công Nghiệp", 30, 10, 5, 1350000.0, "Bình gas công nghiệp 45kg dành cho quán ăn, nhà hàng", "/products/binh-45kg-cong-nghiep.jpg");
+        seedInventoryItem("Gas Lon Mini", 200, 50, 30, 25000.0, "Lon gas mini du lịch tiện lợi", "/products/gas-lon-mini.jpg");
     }
 
-    private void seedInventoryItem(String type, int full, int empty, int warning, double defaultMinPrice, String description) {
+    private void seedInventoryItem(String type, int full, int empty, int warning, double defaultMinPrice, String description, String imageUrl) {
         try {
             if (inventoryRepository.findByContainerType(type).isEmpty() && !inventoryRepository.existsByContainerType(type)) {
                 Inventory item = Inventory.builder()
@@ -267,12 +558,40 @@ public class DataInitializer implements CommandLineRunner {
                         .warningThreshold(warning)
                         .defaultMinPrice(defaultMinPrice)
                         .description(description)
+                        .imageUrl(imageUrl)
                         .build();
                 inventoryRepository.save(item);
                 log.info("-> Đã nạp kho gas chuẩn: {} (Đầy: {}, Vỏ: {})", type, full, empty);
             }
         } catch (Exception ex) {
             log.warn("-> Lỗi tạo kho cho '{}': {}", type, ex.getMessage());
+        }
+    }
+
+    /**
+     * Gán ảnh đại diện cho từng loại bình gas khi cột image_url còn trống
+     * (ảnh tĩnh được phục vụ từ frontend/public/products)
+     */
+    private void backfillInventoryImages() {
+        Map<String, String> images = Map.of(
+                "Bình 12kg Xám", "/products/binh-12kg-xam.jpg",
+                "Bình 12kg Đỏ", "/products/binh-12kg-do.jpg",
+                "Bình 45kg Công Nghiệp", "/products/binh-45kg-cong-nghiep.jpg",
+                "Gas Lon Mini", "/products/gas-lon-mini.jpg"
+        );
+        try {
+            inventoryRepository.findAll().forEach(inv -> {
+                if (inv.getImageUrl() == null || inv.getImageUrl().isBlank()) {
+                    String image = images.get(inv.getContainerType());
+                    if (image != null) {
+                        inv.setImageUrl(image);
+                        inventoryRepository.save(inv);
+                        log.info("-> Đã cập nhật ảnh sản phẩm cho {}: {}", inv.getContainerType(), image);
+                    }
+                }
+            });
+        } catch (Exception ex) {
+            log.warn("-> Không thể cập nhật ảnh sản phẩm mặc định: {}", ex.getMessage());
         }
     }
 
@@ -411,6 +730,7 @@ public class DataInitializer implements CommandLineRunner {
                     .paymentStatus(PaymentStatus.PAID)
                     .reportDate(LocalDate.now())
                     .notes("Giao tại bếp tầng trệt, khách trả tiền mặt đủ")
+                    .receiptUrl("/receipts/phieu-giao-gas-mau.png")
                     .build());
         }
 
