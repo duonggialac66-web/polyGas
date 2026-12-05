@@ -5,8 +5,10 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import poly.duantn.dto.ApiResponse;
+import poly.duantn.dto.CustomerProfileUpdateRequest;
 import poly.duantn.dto.CustomerRequest;
 import poly.duantn.dto.CustomerResponse;
 import poly.duantn.service.CustomerService;
@@ -61,6 +63,33 @@ public class CustomerController {
         CustomerResponse created = customerService.createCustomer(request);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.ok(created, "Thêm khách hàng mới thành công"));
+    }
+
+    /**
+     * Khách hàng xem hồ sơ của chính mình (định danh từ JWT)
+     * GET /api/v1/customers/me
+     */
+    @GetMapping("/me")
+    public ResponseEntity<ApiResponse<CustomerResponse>> getMyProfile(Authentication authentication) {
+        String username = authentication != null ? authentication.getName() : null;
+        log.info("API GET /api/v1/customers/me - user={}", username);
+        CustomerResponse customer = customerService.getMyProfile(username);
+        return ResponseEntity.ok(ApiResponse.ok(customer, "Lấy hồ sơ khách hàng thành công"));
+    }
+
+    /**
+     * Khách hàng tự cập nhật hồ sơ (địa chỉ giao mặc định, SĐT, ghi chú)
+     * PUT /api/v1/customers/me
+     */
+    @PutMapping("/me")
+    public ResponseEntity<ApiResponse<CustomerResponse>> updateMyProfile(
+            @Valid @RequestBody CustomerProfileUpdateRequest request,
+            Authentication authentication
+    ) {
+        String username = authentication != null ? authentication.getName() : null;
+        log.info("API PUT /api/v1/customers/me - user={}", username);
+        CustomerResponse updated = customerService.updateMyProfile(username, request);
+        return ResponseEntity.ok(ApiResponse.ok(updated, "Cập nhật hồ sơ khách hàng thành công"));
     }
 
     /**

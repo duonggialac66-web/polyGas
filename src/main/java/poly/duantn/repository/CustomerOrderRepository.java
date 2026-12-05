@@ -5,6 +5,7 @@ import org.springframework.stereotype.Repository;
 import poly.duantn.entity.CustomerOrderEntity;
 import poly.duantn.entity.enums.CustomerOrderStatus;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -41,4 +42,9 @@ public interface CustomerOrderRepository extends JpaRepository<CustomerOrderEnti
      * Lọc danh sách đơn hàng theo trạng thái
      */
     List<CustomerOrderEntity> findByStatusOrderByCreatedAtDesc(CustomerOrderStatus status);
+
+    /**
+     * Đếm số đơn đang trong tay shipper (ASSIGNED / DELIVERING) — dùng cho màn bản đồ GPS
+     */
+    long countByAssignedEmployeeIdAndStatusIn(UUID employeeId, Collection<CustomerOrderStatus> statuses);
 }

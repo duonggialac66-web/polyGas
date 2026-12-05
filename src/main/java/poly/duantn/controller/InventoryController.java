@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import poly.duantn.dto.ApiResponse;
@@ -15,8 +16,11 @@ import poly.duantn.entity.Inventory;
 import poly.duantn.exception.BadRequestException;
 import poly.duantn.exception.ResourceNotFoundException;
 import poly.duantn.repository.InventoryRepository;
+import poly.duantn.repository.UserRepository;
+import poly.duantn.service.DocumentChangeLogService;
 
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -33,7 +37,11 @@ import java.util.stream.Collectors;
 @Transactional(readOnly = true)
 public class InventoryController {
 
+    private static final String DOC_TYPE_INVENTORY = "INVENTORY";
+
     private final InventoryRepository inventoryRepository;
+    private final UserRepository userRepository;
+    private final DocumentChangeLogService documentChangeLogService;
 
     /**
      * Lấy toàn bộ danh sách tồn kho bình gas kèm trạng thái cảnh báo thiếu hàng
@@ -100,7 +108,8 @@ public class InventoryController {
     @Transactional
     public ResponseEntity<ApiResponse<InventoryResponse>> updateInventory(
             @PathVariable UUID id,
-            @Valid @RequestBody InventoryRequest request
+            @Valid @RequestBody InventoryRequest request,
+            Authentication authentication
     ) {
         Inventory inventory = inventoryRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Tồn kho bình gas", "id", id));
@@ -110,6 +119,8 @@ public class InventoryController {
                 && inventoryRepository.existsByContainerType(newType)) {
             throw new BadRequestException("Loại bình '" + newType + "' đã tồn tại trong kho");
         }
+
+        Map<String, Object> before = inventorySnapshot(inventory);
 
         inventory.setContainerType(newType);
         if (request.getFullQuantity() != null) inventory.setFullQuantity(request.getFullQuantity());
@@ -121,6 +132,8 @@ public class InventoryController {
 
         Inventory updated = inventoryRepository.save(inventory);
         log.info("Đã cập nhật tồn kho / cấu hình loại bình: {}", updated.getContainerType());
+        recordInventoryChange(authentication, updated, "UPDATE",
+                "Cập nhật thông tin/cấu hình loại bình " + updated.getContainerType(), before);
         return ResponseEntity.ok(ApiResponse.ok(InventoryResponse.fromEntity(updated), "Cập nhật kho thành công"));
     }
 
@@ -132,7 +145,8 @@ public class InventoryController {
     @Transactional
     public ResponseEntity<ApiResponse<InventoryResponse>> updateStock(
             @PathVariable UUID id,
-            @Valid @RequestBody InventoryStockRequest request
+            @Valid @RequestBody InventoryStockRequest request,
+            Authentication authentication
     ) {
         log.info("Điều chỉnh tồn kho ID: {}, SL: {}, Loại: {}", id, request.getQuantity(), request.getType());
 
@@ -141,6 +155,7 @@ public class InventoryController {
 
         int qty = request.getQuantity();
         String type = request.getType().toUpperCase().trim();
+        Map<String, Object> before = inventorySnapshot(inventory);
 
         switch (type) {
             case "IMPORT_FULL":
@@ -172,6 +187,8 @@ public class InventoryController {
         inventory.setUpdatedAt(LocalDateTime.now());
         Inventory saved = inventoryRepository.save(inventory);
 
+        recordInventoryChange(authentication, saved, "ADJUST",
+                "Điều chỉnh kho " + type + " " + qty + " bình " + saved.getContainerType(), before);
         return ResponseEntity.ok(ApiResponse.ok(InventoryResponse.fromEntity(saved), "Cập nhật tồn kho thành công"));
     }
 
@@ -181,7 +198,10 @@ public class InventoryController {
      */
     @PostMapping("/import-flexible")
     @Transactional
-    public ResponseEntity<ApiResponse<InventoryResponse>> importFlexible(@RequestBody Map<String, Object> body) {
+    public ResponseEntity<ApiResponse<InventoryResponse>> importFlexible(
+            @RequestBody Map<String, Object> body,
+            Authentication authentication
+    ) {
         String containerType = (String) body.get("containerType");
         if (containerType == null || containerType.trim().isEmpty()) {
             throw new BadRequestException("Tên loại bình gas không được để trống");
@@ -211,6 +231,43 @@ public class InventoryController {
         inventory.setUpdatedAt(LocalDateTime.now());
         Inventory saved = inventoryRepository.save(inventory);
 
+        recordInventoryChange(authentication, saved, "ADJUST",
+                "Nhập kho linh hoạt " + type + " " + qty + " bình " + saved.getContainerType(), before);
         return ResponseEntity.ok(ApiResponse.ok(InventoryResponse.fromEntity(saved), "Nhập kho linh hoạt thành công"));
+    }
+
+    /** Ảnh chụp nhanh các trường tồn kho để ghi nhật ký thay đổi (old/new) */
+    private Map<String, Object> inventorySnapshot(Inventory inventory) {
+        Map<String, Object> snapshot = new LinkedHashMap<>();
+        snapshot.put("containerType", inventory.getContainerType());
+        snapshot.put("fullQuantity", inventory.getFullQuantity());
+        snapshot.put("emptyQuantity", inventory.getEmptyQuantity());
+        snapshot.put("warningThreshold", inventory.getWarningThreshold());
+        snapshot.put("defaultMinPrice", inventory.getDefaultMinPrice());
+        return snapshot;
+    }
+
+    /**
+     * Ghi nhật ký thay đổi kho (best-effort): lỗi ghi log không được làm hỏng nghiệp vụ chính.
+     */
+    private void recordInventoryChange(Authentication authentication, Inventory inventory,
+                                       String actionType, String reason, Map<String, Object> before) {
+        if (authentication == null || authentication.getName() == null) {
+            return;
+        }
+        try {
+            userRepository.findByUsername(authentication.getName()).ifPresent(actor ->
+                    documentChangeLogService.logChange(
+                            actor,
+                            DOC_TYPE_INVENTORY,
+                            inventory.getId(),
+                            inventory.getContainerType(),
+                            actionType,
+                            reason,
+                            before,
+                            inventorySnapshot(inventory)));
+        } catch (Exception ex) {
+            log.warn("Không ghi được nhật ký thay đổi kho: {}", ex.getMessage());
+        }
     }
 }

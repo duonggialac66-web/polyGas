@@ -23,6 +23,7 @@ import poly.duantn.repository.UserRepository;
 import poly.duantn.service.PurchaseOrderService;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.UUID;
@@ -185,6 +186,11 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             throw new BadRequestException("Đơn đặt hàng đã ở trạng thái kết thúc (" + po.getStatus().getLabel() + ")");
         }
 
+        // Nhận hàng: cộng tồn kho bình đầy, trừ vỏ đổi trả và ghi nhận vỏ còn nợ NCC
+        if (status == PurchaseOrderStatus.RECEIVED) {
+            applyReceiptToInventory(po);
+        }
+
         po.setStatus(status);
         PurchaseOrder updated = purchaseOrderRepository.save(po);
         log.info("Đã chuyển trạng thái đơn đặt hàng NCC {} -> {}", updated.getOrderCode(), status);
@@ -203,6 +209,49 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
 
         purchaseOrderRepository.delete(po);
         log.info("Đã xóa đơn đặt hàng NCC {}", po.getOrderCode());
+    }
+
+    /**
+     * Đồng bộ tồn kho khi đơn đặt hàng NCC được chuyển sang RECEIVED:
+     * - Cộng số bình đầy nhập về kho
+     * - Trừ số vỏ đã đổi trả NCC (không xuống dưới 0)
+     * - Cộng dồn số vỏ còn nợ vào hồ sơ nhà cung cấp
+     */
+    private void applyReceiptToInventory(PurchaseOrder po) {
+        if (po.getItems() == null || po.getItems().isEmpty()) {
+            return;
+        }
+
+        Supplier supplier = po.getSupplier();
+        int totalOwedToSupplier = 0;
+
+        for (PurchaseOrderItem item : po.getItems()) {
+            Inventory inventory = item.getInventory();
+            if (inventory == null) {
+                continue;
+            }
+
+            int quantity = item.getQuantity() != null ? item.getQuantity() : 0;
+            int exchanged = item.getEmptyExchangedQty() != null ? item.getEmptyExchangedQty() : 0;
+            int owed = item.getEmptyOwedQty() != null ? item.getEmptyOwedQty() : 0;
+
+            inventory.setFullQuantity(inventory.getFullQuantity() + quantity);
+            if (exchanged > 0) {
+                inventory.setEmptyQuantity(Math.max(0, inventory.getEmptyQuantity() - exchanged));
+            }
+            inventory.setUpdatedAt(LocalDateTime.now());
+            inventoryRepository.save(inventory);
+
+            totalOwedToSupplier += owed;
+
+            log.info("Nhập kho {}: +{} bình đầy, -{} vỏ đổi", inventory.getContainerType(), quantity, exchanged);
+        }
+
+        if (supplier != null && totalOwedToSupplier > 0) {
+            supplier.setOwedEmptyQty(supplier.getOwedEmptyQty() + totalOwedToSupplier);
+            supplierRepository.save(supplier);
+            log.info("Ghi nhận nợ vỏ NCC {}: +{}", supplier.getName(), totalOwedToSupplier);
+        }
     }
 
     private void populateOrderItems(PurchaseOrder po, List<PurchaseOrderItemRequest> itemRequests, boolean allowEmptyDebt) {

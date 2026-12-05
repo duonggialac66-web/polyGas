@@ -91,11 +91,15 @@
         </form>
 
         <!-- Register Link -->
-        <div class="mt-5 pt-4 border-t border-slate-100 text-center">
+        <div class="mt-5 pt-4 border-t border-slate-100 text-center space-y-2">
           <p class="text-slate-500 text-xs">
-            Chưa có tài khoản nội bộ?
-            <router-link to="/register" class="text-slate-800 hover:underline font-semibold ml-1">
-              Đăng ký tài khoản
+            Tài khoản nhân viên do quản trị viên cấp.
+            <span class="text-slate-700 font-semibold">Liên hệ quản trị viên để được cấp quyền</span>
+          </p>
+          <p class="text-slate-500 text-xs">
+            Khách hàng muốn đặt gas online?
+            <router-link to="/shop/register" class="text-sky-700 hover:underline font-semibold ml-1">
+              Tạo tài khoản khách hàng
             </router-link>
           </p>
         </div>
@@ -145,8 +149,10 @@ async function handleLogin() {
     saveAuthData(res.data)
 
     const role = res.data.role
-    if (role === 'ADMIN') {
+    if (role === 'ADMIN' || role === 'ROLE_ADMIN') {
       await router.push('/dashboard')
+    } else if (role === 'CUSTOMER' || role === 'ROLE_CUSTOMER') {
+      await router.push('/shop')
     } else {
       await router.push('/employment')
     }

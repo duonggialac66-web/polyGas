@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 import poly.duantn.dto.ApiResponse;
@@ -14,6 +15,7 @@ import poly.duantn.entity.enums.Role;
 import poly.duantn.entity.enums.UserStatus;
 import poly.duantn.repository.UserRepository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -36,6 +38,7 @@ public class UserController {
      * GET /api/v1/users hoặc GET /api/v1/employees
      */
     @GetMapping
+    @PreAuthorize("hasAnyRole('ADMIN','EMPLOYEE')")
     public ResponseEntity<ApiResponse<List<UserResponse>>> getAllUsers(
             @RequestParam(required = false) Role role,
             @RequestParam(required = false) UserStatus status,
@@ -80,6 +83,7 @@ public class UserController {
      * GET /api/v1/users/{id}
      */
     @GetMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN','EMPLOYEE')")
     public ResponseEntity<ApiResponse<UserResponse>> getUserById(@PathVariable UUID id) {
         return userRepository.findById(id)
                 .map(u -> ResponseEntity.ok(ApiResponse.ok(UserResponse.fromEntity(u))))
@@ -92,6 +96,7 @@ public class UserController {
      * POST /api/v1/users
      */
     @PostMapping
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<UserResponse>> createUser(@RequestBody UserRequest request) {
         if (request.getUsername() == null || request.getUsername().trim().isEmpty()) {
             return ResponseEntity.badRequest().body(ApiResponse.error("Tên đăng nhập không được để trống"));
@@ -128,6 +133,7 @@ public class UserController {
      * PUT /api/v1/users/{id}
      */
     @PutMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<UserResponse>> updateUser(
             @PathVariable UUID id,
             @RequestBody UserRequest request
@@ -143,6 +149,8 @@ public class UserController {
 
             if (request.getPassword() != null && !request.getPassword().trim().isEmpty()) {
                 user.setPassword(passwordEncoder.encode(request.getPassword()));
+                // Admin đổi mật khẩu hộ → vô hiệu hoá mọi phiên đăng nhập cũ của tài khoản này
+                user.setPasswordChangedAt(LocalDateTime.now());
             }
 
             User updated = userRepository.save(user);
@@ -157,6 +165,7 @@ public class UserController {
      * PATCH /api/v1/users/{id}/toggle-status
      */
     @PatchMapping("/{id}/toggle-status")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<UserResponse>> toggleStatus(@PathVariable UUID id) {
         return userRepository.findById(id).map(user -> {
             user.setStatus(user.getStatus() == UserStatus.ACTIVE ? UserStatus.INACTIVE : UserStatus.ACTIVE);
@@ -174,6 +183,7 @@ public class UserController {
      * DELETE /api/v1/users/{id}
      */
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<Void>> deleteUser(@PathVariable UUID id) {
         return userRepository.findById(id).map(user -> {
             userRepository.delete(user);

@@ -5,13 +5,17 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 import poly.duantn.dto.ApiResponse;
+import poly.duantn.dto.ChangePasswordRequest;
 import poly.duantn.dto.CustomerRegisterRequest;
 import poly.duantn.dto.CustomerRegisterResponse;
 import poly.duantn.dto.LoginRequest;
 import poly.duantn.dto.LoginResponse;
+import poly.duantn.dto.ProfileUpdateRequest;
 import poly.duantn.dto.RegisterRequest;
 import poly.duantn.dto.UserResponse;
 import poly.duantn.entity.User;
@@ -21,6 +25,7 @@ import poly.duantn.repository.UserRepository;
 import poly.duantn.security.JwtUtil;
 import poly.duantn.service.CustomerRegistrationService;
 
+import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -101,11 +106,25 @@ public class AuthController {
         }
 
         /**
-         * Đăng ký tài khoản mới
+         * Đăng ký tài khoản nội bộ mới (CHỈ ADMIN)
          * POST /api/v1/auth/register
+         * Lưu ý bảo mật: endpoint nằm trong vùng permitAll nên phải tự kiểm tra quyền ADMIN
+         * để tránh việc người dùng ẩn danh tự tạo tài khoản quản trị.
          */
         @PostMapping("/register")
-        public ResponseEntity<ApiResponse<UserResponse>> register(@RequestBody RegisterRequest request) {
+        public ResponseEntity<ApiResponse<UserResponse>> register(
+                        @RequestBody RegisterRequest request,
+                        Authentication authentication) {
+                if (!isAdmin(authentication)) {
+                        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                                        .body(ApiResponse.error(
+                                                        "Chỉ quản trị viên mới được tạo tài khoản nội bộ. Vui lòng liên hệ quản trị viên"));
+                }
+                if (request.getRole() == Role.CUSTOMER) {
+                        return ResponseEntity.badRequest()
+                                        .body(ApiResponse.error(
+                                                        "Tài khoản khách hàng vui lòng đăng ký tại /api/v1/auth/register-customer"));
+                }
                 if (request.getUsername() == null || request.getUsername().isBlank()) {
                         return ResponseEntity.badRequest()
                                         .body(ApiResponse.error("Tên đăng nhập không được để trống"));
@@ -131,7 +150,8 @@ public class AuthController {
                                 .build();
 
                 User saved = userRepository.save(user);
-                log.info("Đã đăng ký tài khoản mới: {} ({})", saved.getUsername(), saved.getRole());
+                log.info("Admin {} đã tạo tài khoản nội bộ: {} ({})",
+                                authentication.getName(), saved.getUsername(), saved.getRole());
                 return ResponseEntity.status(HttpStatus.CREATED)
                                 .body(ApiResponse.ok(UserResponse.fromEntity(saved), "Đăng ký tài khoản thành công"));
         }
@@ -150,34 +170,132 @@ public class AuthController {
         }
 
         /**
-         * Lấy thông tin người dùng hiện tại từ JWT trong Authorization header
+         * Lấy thông tin người dùng hiện tại (JWT đã được JwtAuthenticationFilter xác thực)
          * GET /api/v1/auth/me
          * Header: Authorization: Bearer <token>
          */
         @GetMapping("/me")
-        public ResponseEntity<ApiResponse<UserResponse>> getMe(
-                        @RequestHeader(value = "Authorization", required = false) String authHeader) {
-                if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+        public ResponseEntity<ApiResponse<UserResponse>> getMe(Authentication authentication) {
+                User user = currentUser(authentication);
+                if (user == null) {
                         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                                        .body(ApiResponse.error("Không tìm thấy token xác thực"));
+                                        .body(ApiResponse.error("Phiên đăng nhập không hợp lệ hoặc đã hết hạn"));
+                }
+                return ResponseEntity.ok(ApiResponse.ok(UserResponse.fromEntity(user), "OK"));
+        }
+
+        /**
+         * Cập nhật hồ sơ cá nhân — chỉ các field an toàn (họ tên, số điện thoại, ảnh đại diện)
+         * PUT /api/v1/auth/me
+         */
+        @PutMapping("/me")
+        public ResponseEntity<ApiResponse<UserResponse>> updateMe(
+                        @RequestBody ProfileUpdateRequest request,
+                        Authentication authentication) {
+                User user = currentUser(authentication);
+                if (user == null) {
+                        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                                        .body(ApiResponse.error("Phiên đăng nhập không hợp lệ hoặc đã hết hạn"));
                 }
 
-                String token = authHeader.substring(7);
-                try {
-                        if (!jwtUtil.isTokenValid(token)) {
-                                return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                                                .body(ApiResponse.error("Token không hợp lệ hoặc đã hết hạn"));
+                if (request.getName() != null) {
+                        String name = request.getName().trim();
+                        if (name.isEmpty()) {
+                                return ResponseEntity.badRequest()
+                                                .body(ApiResponse.error("Họ tên không được để trống"));
                         }
-
-                        String username = jwtUtil.extractUsername(token);
-                        return userRepository.findByUsername(username)
-                                        .map(u -> ResponseEntity.ok(ApiResponse.ok(UserResponse.fromEntity(u), "OK")))
-                                        .orElseGet(() -> ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                                                        .body(ApiResponse.error("Tài khoản không tồn tại")));
-                } catch (Exception e) {
-                        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                                        .body(ApiResponse.error("Token không hợp lệ: " + e.getMessage()));
+                        if (name.length() > 255) {
+                                return ResponseEntity.badRequest()
+                                                .body(ApiResponse.error("Họ tên tối đa 255 ký tự"));
+                        }
+                        user.setName(name);
                 }
+
+                if (request.getPhone() != null) {
+                        String phone = request.getPhone().trim();
+                        if (phone.length() > 20) {
+                                return ResponseEntity.badRequest()
+                                                .body(ApiResponse.error("Số điện thoại tối đa 20 ký tự"));
+                        }
+                        user.setPhone(phone.isEmpty() ? null : phone);
+                }
+
+                if (request.getAvatarUrl() != null) {
+                        String avatarUrl = request.getAvatarUrl().trim();
+                        if (avatarUrl.length() > 500) {
+                                return ResponseEntity.badRequest()
+                                                .body(ApiResponse.error("Đường dẫn ảnh đại diện quá dài"));
+                        }
+                        user.setAvatarUrl(avatarUrl.isEmpty() ? null : avatarUrl);
+                }
+
+                User saved = userRepository.save(user);
+                log.info("Người dùng {} đã cập nhật hồ sơ cá nhân", saved.getUsername());
+                return ResponseEntity.ok(
+                                ApiResponse.ok(UserResponse.fromEntity(saved), "Cập nhật hồ sơ thành công"));
+        }
+
+        /**
+         * Đổi mật khẩu tự phục vụ (bắt buộc xác nhận mật khẩu hiện tại).
+         * Mọi JWT phát hành trước thời điểm này sẽ bị từ chối ở request kế tiếp.
+         * POST /api/v1/auth/change-password
+         */
+        @PostMapping("/change-password")
+        public ResponseEntity<ApiResponse<Void>> changePassword(
+                        @RequestBody ChangePasswordRequest request,
+                        Authentication authentication) {
+                User user = currentUser(authentication);
+                if (user == null) {
+                        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                                        .body(ApiResponse.error("Phiên đăng nhập không hợp lệ hoặc đã hết hạn"));
+                }
+
+                if (request.getCurrentPassword() == null || request.getCurrentPassword().isBlank()) {
+                        return ResponseEntity.badRequest()
+                                        .body(ApiResponse.error("Vui lòng nhập mật khẩu hiện tại"));
+                }
+                if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPassword())) {
+                        return ResponseEntity.badRequest()
+                                        .body(ApiResponse.error("Mật khẩu hiện tại không chính xác"));
+                }
+                if (request.getNewPassword() == null || request.getNewPassword().length() < 6) {
+                        return ResponseEntity.badRequest()
+                                        .body(ApiResponse.error("Mật khẩu mới phải có ít nhất 6 ký tự"));
+                }
+                if (passwordEncoder.matches(request.getNewPassword(), user.getPassword())) {
+                        return ResponseEntity.badRequest()
+                                        .body(ApiResponse.error("Mật khẩu mới phải khác mật khẩu hiện tại"));
+                }
+
+                user.setPassword(passwordEncoder.encode(request.getNewPassword()));
+                user.setPasswordChangedAt(LocalDateTime.now());
+                userRepository.save(user);
+
+                log.info("Người dùng {} đã đổi mật khẩu — các token cũ bị vô hiệu hoá", user.getUsername());
+                return ResponseEntity.ok(ApiResponse.<Void>ok(null,
+                                "Đổi mật khẩu thành công. Vui lòng đăng nhập lại bằng mật khẩu mới."));
+        }
+
+        /**
+         * Lấy User đang đăng nhập từ SecurityContext (JwtAuthenticationFilter gắn sau khi xác thực JWT)
+         */
+        private User currentUser(Authentication authentication) {
+                if (authentication == null || !authentication.isAuthenticated()) {
+                        return null;
+                }
+                return userRepository.findByUsername(authentication.getName()).orElse(null);
+        }
+
+        /**
+         * Kiểm tra người gọi có quyền ADMIN hay không (JWT filter gắn authority dạng ROLE_ADMIN)
+         */
+        private boolean isAdmin(Authentication authentication) {
+                if (authentication == null || !authentication.isAuthenticated()) {
+                        return false;
+                }
+                return authentication.getAuthorities().stream()
+                                .map(GrantedAuthority::getAuthority)
+                                .anyMatch(authority -> "ROLE_ADMIN".equals(authority) || "ADMIN".equals(authority));
         }
 
 }

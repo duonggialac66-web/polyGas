@@ -115,8 +115,18 @@
             </thead>
             <tbody class="divide-y divide-slate-100">
               <tr v-for="inv in inventoryList" :key="inv.id" class="hover:bg-slate-50/70 transition-colors">
-                <td class="py-3 px-4 font-bold text-slate-800">
-                  {{ inv.containerType }}
+                <td class="py-2.5 px-4">
+                  <div class="flex items-center gap-2.5">
+                    <span class="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
+                      <img
+                        :src="resolveImageUrl(inv.imageUrl)"
+                        :alt="inv.containerType"
+                        class="h-full w-full object-contain p-0.5"
+                        @error="(e) => (e.target.src = FALLBACK_IMAGE)"
+                      />
+                    </span>
+                    <span class="font-bold text-slate-800">{{ inv.containerType }}</span>
+                  </div>
                 </td>
                 <td class="py-3 px-4 text-center font-mono font-bold text-slate-900 text-sm">
                   {{ inv.fullQuantity }} <span class="text-[10px] font-normal text-slate-500">bình</span>
@@ -304,6 +314,7 @@ import { ref, computed, onMounted } from 'vue'
 import EmployeeLayout from '../components/layout/EmployeeLayout.vue'
 import { deliveryReportService } from '../services/deliveryReportService.js'
 import { inventoryService } from '../services/inventoryService.js'
+import { FALLBACK_IMAGE, resolveImageUrl } from '../utils/shop.js'
 import { expenseService } from '../services/expenseService.js'
 
 const currentDate = ref(new Date().toISOString().split('T')[0])

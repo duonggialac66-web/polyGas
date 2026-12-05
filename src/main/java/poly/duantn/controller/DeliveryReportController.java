@@ -248,7 +248,7 @@ public class DeliveryReportController {
                 if (request.getUnitPrice() != null)
                         report.setUnitPrice(request.getUnitPrice());
                 if (request.getReceiptUrl() != null)
-                        report.setReceiptUrl(request.getReceiptUrl());
+                        report.setReceiptUrl(request.getReceiptUrl().isBlank() ? null : request.getReceiptUrl().trim());
                 if (request.getCustomerOrderId() != null)
                         report.setCustomerOrderId(request.getCustomerOrderId());
                 if (request.getNotes() != null)

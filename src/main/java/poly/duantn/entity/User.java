@@ -31,6 +31,13 @@ public class User {
     @Column(name = "password", nullable = false)
     private String password;
 
+    /**
+     * Thời điểm đổi mật khẩu gần nhất — dùng để vô hiệu hoá JWT cũ.
+     * Token phát hành trước mốc này sẽ bị JwtAuthenticationFilter từ chối.
+     */
+    @Column(name = "password_changed_at")
+    private LocalDateTime passwordChangedAt;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "role", nullable = false, length = 50)
     @Builder.Default

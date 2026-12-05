@@ -34,6 +34,15 @@
       </div>
     </div>
 
+    <!-- Thông báo lỗi tải ảnh sản phẩm -->
+    <div
+      v-if="imageUpload.error"
+      class="mb-4 flex items-start justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-700"
+    >
+      <span>{{ imageUpload.error }}</span>
+      <button class="font-bold text-rose-700 hover:text-rose-900" @click="imageUpload.error = ''">Đóng</button>
+    </div>
+
     <!-- 4 KPI Summary Cards (Clean Corporate) -->
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5 mb-6">
       <!-- 1. Bình Đầy Sẵn Có -->
@@ -107,8 +116,18 @@
           </thead>
           <tbody class="divide-y divide-slate-100">
             <tr v-for="item in inventories" :key="item.id" class="hover:bg-slate-50/70 transition-colors">
-              <td class="py-3.5 px-4 font-bold text-slate-900">
-                {{ item.containerType }}
+              <td class="py-2.5 px-4">
+                <div class="flex items-center gap-3">
+                  <span class="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
+                    <img
+                      :src="resolveImageUrl(item.imageUrl)"
+                      :alt="item.containerType"
+                      class="h-full w-full object-contain p-1"
+                      @error="(e) => (e.target.src = FALLBACK_IMAGE)"
+                    />
+                  </span>
+                  <span class="font-bold text-slate-900">{{ item.containerType }}</span>
+                </div>
               </td>
 
               <td class="py-3.5 px-4 text-center font-mono font-bold text-emerald-700 text-sm">
@@ -143,6 +162,13 @@
               </td>
 
               <td class="py-3.5 px-4 text-right whitespace-nowrap">
+                <button 
+                  @click="triggerImagePick(item)"
+                  :disabled="imageUpload.uploadingId === item.id"
+                  class="px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 border border-slate-200 rounded transition-colors mr-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {{ imageUpload.uploadingId === item.id ? 'Đang tải...' : 'Đổi ảnh' }}
+                </button>
                 <button 
                   @click="openStockModalWithMode('IMPORT', item)"
                   class="px-2 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 border border-emerald-200 rounded transition-colors mr-1.5"
@@ -254,6 +280,13 @@
         </form>
       </div>
     </div>
+    <input
+      ref="imageInputRef"
+      type="file"
+      accept="image/jpeg,image/png,image/webp"
+      class="hidden"
+      @change="handleImageSelected"
+    />
   </EmployeeLayout>
 </template>
 
@@ -261,8 +294,17 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import EmployeeLayout from '../components/layout/EmployeeLayout.vue'
 import { inventoryService } from '../services/inventoryService.js'
+import { FALLBACK_IMAGE, resolveImageUrl } from '../utils/shop.js'
 
 const inventories = ref([])
+const imageInputRef = ref(null)
+
+// Trạng thái tải ảnh đại diện sản phẩm theo từng dòng kho
+const imageUpload = reactive({
+  targetId: '',
+  uploadingId: '',
+  error: ''
+})
 
 const stockModal = reactive({
   isOpen: false,
@@ -318,6 +360,41 @@ async function submitStockAdjustment() {
     stockModal.error = err.message || 'Thao tác kho thất bại!'
   } finally {
     stockModal.submitting = false
+  }
+}
+
+function triggerImagePick(item) {
+  imageUpload.error = ''
+  imageUpload.targetId = item.id
+  imageInputRef.value?.click()
+}
+
+async function handleImageSelected(event) {
+  const file = event.target.files?.[0]
+  event.target.value = ''
+  if (!file) return
+
+  const item = inventories.value.find(i => i.id === imageUpload.targetId)
+  if (!item) return
+
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+    imageUpload.error = 'Chỉ hỗ trợ ảnh JPG, PNG hoặc WEBP'
+    return
+  }
+  if (file.size > 2 * 1024 * 1024) {
+    imageUpload.error = 'Ảnh tải lên không được vượt quá 2MB'
+    return
+  }
+
+  imageUpload.uploadingId = item.id
+  try {
+    const uploaded = await inventoryService.uploadImage(file, 'products')
+    await inventoryService.updateInventory(item.id, { ...item, imageUrl: uploaded.url })
+    await fetchInventories()
+  } catch (err) {
+    imageUpload.error = err.message || 'Tải ảnh sản phẩm thất bại'
+  } finally {
+    imageUpload.uploadingId = ''
   }
 }
 

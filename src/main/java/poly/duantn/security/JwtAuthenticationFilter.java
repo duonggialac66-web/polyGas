@@ -14,10 +14,13 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import poly.duantn.entity.User;
 import poly.duantn.repository.UserRepository;
 
 import java.io.IOException;
+import java.time.ZoneId;
 import java.util.Arrays;
+import java.util.Date;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -72,9 +75,18 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                                 .collect(Collectors.toList())
                         : List.of();
 
-                // Nạp UserDetails để kiểm tra trạng thái tài khoản (INACTIVE / LOCKED)
-                UserDetails userDetails = userRepository.findByUsername(username)
-                        .map(user -> org.springframework.security.core.userdetails.User.builder()
+                // Nạp User để kiểm tra trạng thái tài khoản (INACTIVE / LOCKED) và mốc đổi mật khẩu
+                User user = userRepository.findByUsername(username).orElse(null);
+
+                // Token phát hành trước lần đổi mật khẩu gần nhất → coi như hết hiệu lực
+                if (user != null && isIssuedBeforePasswordChange(token, user)) {
+                    log.warn("JWT phát hành trước lần đổi mật khẩu gần nhất → từ chối: {}", username);
+                    filterChain.doFilter(request, response);
+                    return;
+                }
+
+                UserDetails userDetails = user != null
+                        ? org.springframework.security.core.userdetails.User.builder()
                                 .username(user.getUsername())
                                 .password(user.getPassword())
                                 .authorities(authorities)
@@ -83,8 +95,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                                         poly.duantn.entity.enums.UserStatus.INACTIVE)
                                 .credentialsExpired(false)
                                 .disabled(false)
-                                .build())
-                        .orElse(null);
+                                .build()
+                        : null;
 
                 // Trong Spring Security UserDetails: isAccountNonLocked() trả về true nếu tài khoản KHÔNG bị khóa
                 if (userDetails != null && userDetails.isAccountNonLocked()) {
@@ -106,11 +118,32 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     }
 
     /**
-     * Bỏ qua filter cho các endpoint public (login, register)
+     * So sánh claim "iat" của token với mốc đổi mật khẩu gần nhất của tài khoản.
+     * Cho phép lệch 1 giây vì iat của JWT chỉ có độ chính xác tới giây.
+     */
+    private boolean isIssuedBeforePasswordChange(String token, User user) {
+        if (user.getPasswordChangedAt() == null) {
+            return false;
+        }
+        Date issuedAt = jwtUtil.extractIssuedAt(token);
+        if (issuedAt == null) {
+            return true;
+        }
+        long changedAtMs = user.getPasswordChangedAt()
+                .atZone(ZoneId.systemDefault())
+                .toInstant()
+                .toEpochMilli();
+        return issuedAt.getTime() + 1000L < changedAtMs;
+    }
+
+    /**
+     * Bỏ qua filter cho các endpoint công khai (login, đăng ký khách hàng).
+     * Các endpoint còn lại của /api/v1/auth (ví dụ /auth/me, đổi mật khẩu) vẫn cần xác thực JWT.
      */
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getServletPath();
-        return path.startsWith("/api/v1/auth/");
+        return path.startsWith("/api/v1/auth/login")
+                || path.startsWith("/api/v1/auth/register-customer");
     }
 }

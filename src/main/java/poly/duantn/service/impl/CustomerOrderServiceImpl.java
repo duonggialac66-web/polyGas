@@ -16,6 +16,7 @@ import poly.duantn.exception.BadRequestException;
 import poly.duantn.exception.ResourceNotFoundException;
 import poly.duantn.repository.*;
 import poly.duantn.service.CustomerOrderService;
+import poly.duantn.service.NotificationService;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -33,6 +34,7 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
     private final InventoryRepository inventoryRepository;
     private final CustomerPriceRepository customerPriceRepository;
     private final UserRepository userRepository;
+    private final NotificationService notificationService;
 
     @Override
     public List<CustomerOrderResponse> getOrders(
@@ -185,6 +187,7 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
         order.setStatus(nextStatus);
         CustomerOrderEntity saved = customerOrderRepository.save(order);
         log.info("Đã chuyển trạng thái đơn {} từ {} -> {}", saved.getOrderCode(), currentStatus, nextStatus);
+        notifyStatusChange(saved, nextStatus);
         return CustomerOrderResponse.fromEntity(saved);
     }
 
@@ -317,5 +320,67 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
             }
         }
         return "ORD-" + System.currentTimeMillis();
+    }
+
+    /**
+     * Gửi thông báo cho khách hàng (và shipper nếu có) khi đơn đổi trạng thái.
+     * Lỗi gửi thông báo không được làm hỏng luồng đổi trạng thái.
+     */
+    private void notifyStatusChange(CustomerOrderEntity order, CustomerOrderStatus status) {
+        if (order == null || status == null) {
+            return;
+        }
+        notifyCustomer(order, status);
+        notifyAssignedEmployee(order, status);
+    }
+
+    private void notifyCustomer(CustomerOrderEntity order, CustomerOrderStatus status) {
+        try {
+            if (order.getCustomer() == null || order.getCustomer().getUser() == null) {
+                return;
+            }
+            String code = order.getOrderCode();
+            String title = "Đơn " + code + ": " + status.getLabel();
+            String message = switch (status) {
+                case CONFIRMED -> "PolyGas đã xác nhận đơn hàng " + code + ". Chúng tôi sẽ sớm phân công nhân viên giao gas.";
+                case ASSIGNED -> "Đơn " + code + " đã được phân công cho nhân viên giao hàng. Vui lòng chú ý điện thoại.";
+                case DELIVERING -> "Nhân viên đang trên đường giao gas cho đơn " + code + ". Vui lòng giữ liên lạc.";
+                case COMPLETED -> "Đơn " + code + " đã giao thành công. Cảm ơn bạn đã sử dụng PolyGas!";
+                case CANCELLED -> "Đơn " + code + " đã bị hủy"
+                        + (order.getCancelReason() != null && !order.getCancelReason().isBlank()
+                            ? ". Lý do: " + order.getCancelReason()
+                            : ".");
+                default -> "Đơn " + code + " đã chuyển sang trạng thái: " + status.getLabel();
+            };
+            notificationService.notifyUser(
+                    order.getCustomer().getUser().getId(),
+                    title,
+                    message,
+                    "ORDER",
+                    order.getId() != null ? order.getId().toString() : null
+            );
+        } catch (Exception ex) {
+            log.warn("Không gửi được thông báo cho khách của đơn {}: {}", order.getOrderCode(), ex.getMessage());
+        }
+    }
+
+    private void notifyAssignedEmployee(CustomerOrderEntity order, CustomerOrderStatus status) {
+        try {
+            if (status != CustomerOrderStatus.ASSIGNED || order.getAssignedEmployee() == null) {
+                return;
+            }
+            String code = order.getOrderCode();
+            String customerName = order.getCustomer() != null ? order.getCustomer().getName() : "khách hàng";
+            String address = order.getDeliveryAddress() != null ? order.getDeliveryAddress() : "địa chỉ ghi trong đơn";
+            notificationService.notifyUser(
+                    order.getAssignedEmployee().getId(),
+                    "Bạn được phân công đơn " + code,
+                    "Giao gas cho " + customerName + " tại " + address + ". Mở màn Giao Hàng để xem chi tiết.",
+                    "ORDER",
+                    order.getId() != null ? order.getId().toString() : null
+            );
+        } catch (Exception ex) {
+            log.warn("Không gửi được thông báo cho shipper của đơn {}: {}", order.getOrderCode(), ex.getMessage());
+        }
     }
 }

@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import poly.duantn.dto.CustomerProfileUpdateRequest;
 import poly.duantn.dto.CustomerRequest;
 import poly.duantn.dto.CustomerResponse;
 import poly.duantn.entity.Customer;
@@ -116,6 +117,56 @@ public class CustomerServiceImpl implements CustomerService {
         Customer customer = customerRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Customer", "id", id));
         return mapToResponse(customer);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public CustomerResponse getMyProfile(String username) {
+        Customer customer = findByUsernameOrThrow(username);
+        return mapToResponse(customer);
+    }
+
+    @Override
+    @Transactional
+    public CustomerResponse updateMyProfile(String username, CustomerProfileUpdateRequest request) {
+        Customer customer = findByUsernameOrThrow(username);
+
+        String newName = request.getName().trim();
+        if (!newName.equalsIgnoreCase(customer.getName())) {
+            String newHash = NameHashUtil.generateNameHash(newName);
+            customerRepository.findByNameHash(newHash)
+                    .filter(other -> !other.getId().equals(customer.getId()))
+                    .ifPresent(other -> {
+                        throw new BadRequestException(
+                                "Tên khách hàng này đã được dùng cho hồ sơ khác. Vui lòng chọn tên khác.");
+                    });
+            customer.setNameHash(newHash);
+        }
+
+        customer.setName(newName);
+        customer.setPhone(request.getPhone() != null ? request.getPhone().trim() : customer.getPhone());
+        customer.setAddress(request.getAddress() != null ? request.getAddress().trim() : customer.getAddress());
+        if (request.getLatitude() != null) {
+            customer.setLatitude(request.getLatitude());
+        }
+        if (request.getLongitude() != null) {
+            customer.setLongitude(request.getLongitude());
+        }
+        if (request.getNotes() != null) {
+            customer.setNotes(request.getNotes());
+        }
+
+        Customer saved = customerRepository.save(customer);
+        log.info("Customer self-updated profile id={}, username={}", saved.getId(), username);
+        return mapToResponse(saved);
+    }
+
+    private Customer findByUsernameOrThrow(String username) {
+        if (username == null || username.isBlank()) {
+            throw new BadRequestException("Không xác định được tài khoản đang đăng nhập");
+        }
+        return customerRepository.findByUserUsername(username)
+                .orElseThrow(() -> new ResourceNotFoundException("Hồ sơ khách hàng", "username", username));
     }
 
     private CustomerResponse mapToResponse(Customer customer) {

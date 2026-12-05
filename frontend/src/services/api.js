@@ -55,9 +55,10 @@ apiClient.interceptors.response.use(
     if (error.response?.status === 401) {
       clearAuthStorage()
       console.warn('[JWT] Token hết hạn hoặc không hợp lệ → đã xóa, chuyển về /login')
-      // Chỉ redirect nếu không đang ở trang login/register
+      // Chỉ redirect nếu không đang ở các trang công khai (login / đăng ký khách hàng)
       if (!window.location.pathname.startsWith('/login') &&
-          !window.location.pathname.startsWith('/register')) {
+          !window.location.pathname.startsWith('/register') &&
+          !window.location.pathname.startsWith('/shop/register')) {
         window.location.href = '/login'
       }
     }

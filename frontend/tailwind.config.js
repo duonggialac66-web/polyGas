@@ -22,6 +22,25 @@ export default {
           amber: '#f59e0b',
           emerald: '#10b981',
           rose: '#f43f5e',
+        },
+        // ===== Token semantic cho cổng khách hàng (storefront) =====
+        // Nguồn: design skill ui-ux-pro-max - palette "Logistics/Delivery"
+        // (tracking blue + delivery orange), map về màu thương hiệu hiện có.
+        shop: {
+          primary: '#0284c7',
+          'primary-dark': '#0369a1',
+          'primary-soft': '#e0f2fe',
+          accent: '#ea580c',
+          'accent-dark': '#c2410c',
+          'accent-soft': '#ffedd5',
+          canvas: '#f8fafc',
+          surface: '#eff6ff',
+          ink: '#0f172a',
+          muted: '#64748b',
+          line: '#e2e8f0',
+          'line-strong': '#bfdbfe',
+          danger: '#dc2626',
+          success: '#10b981',
         }
       },
       fontFamily: {
