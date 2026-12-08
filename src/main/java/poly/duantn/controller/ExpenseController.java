@@ -44,17 +44,23 @@ public class ExpenseController {
     }
 
     /**
-     * Xem các khoản chi trong ngày của shipper
+     * Xem các khoản chi trong ngày hoặc theo khoảng ngày của shipper
      * GET /api/v1/expenses hoặc GET /api/v1/expenses/daily
      */
     @GetMapping({"", "/daily"})
     public ResponseEntity<ApiResponse<List<ExpenseResponse>>> getDailyExpenses(
             @RequestParam(required = false) UUID employeeId,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate
     ) {
-        log.info("API GET /api/v1/expenses - employeeId: {}, date: {}", employeeId, date);
+        log.info("API GET /api/v1/expenses - employeeId: {}, date: {}, fromDate: {}, toDate: {}", employeeId, date, fromDate, toDate);
+        if (fromDate != null || toDate != null) {
+            List<ExpenseResponse> rangeExpenses = expenseService.getExpensesByDateRange(fromDate, toDate, employeeId);
+            return ResponseEntity.ok(ApiResponse.ok(rangeExpenses, "Lấy danh sách chi phí theo khoảng ngày thành công"));
+        }
         LocalDate queryDate = date != null ? date : LocalDate.now();
-        List<ExpenseResponse> expenses = (employeeId != null) 
+        List<ExpenseResponse> expenses = (employeeId != null)
                 ? expenseService.getDailyExpenses(employeeId, queryDate)
                 : expenseService.getExpensesByDate(queryDate);
         return ResponseEntity.ok(ApiResponse.ok(expenses, "Lấy danh sách chi phí trong ngày thành công"));

@@ -10,6 +10,16 @@ export const GAS_TYPES = [
 
 export const deliveryReportService = {
   /**
+   * Lấy danh sách báo cáo giao gas có hỗ trợ lọc (status, customerId, employeeId, fromDate, toDate, keyword)
+   * GET /api/v1/delivery-reports
+   */
+  async getReports(params = {}) {
+    const res = await apiClient.get('/delivery-reports', { params })
+    const list = res?.data !== undefined ? res.data : (Array.isArray(res) ? res : [])
+    return { data: list }
+  },
+
+  /**
    * Lấy danh sách phiếu giao gas trong ngày của nhân viên (100% dữ liệu thật từ Backend)
    * GET /api/v1/delivery-reports/today
    */

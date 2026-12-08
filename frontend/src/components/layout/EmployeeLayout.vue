@@ -29,8 +29,13 @@
             <router-link to="/inventory" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
               Kho Gas
             </router-link>
-            <router-link to="/suppliers" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
-              Nhà Cung Cấp
+            <router-link to="/suppliers" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors inline-flex items-center gap-1" active-class="text-slate-900 bg-slate-100 font-bold">
+              <span>Nhà Cung Cấp</span>
+              <span
+                v-if="cylinderDebtState.supplierDebtsCount > 0"
+                class="px-1.5 py-0.2 rounded-full bg-rose-100 text-rose-700 text-[10px] font-bold"
+                title="Số nhà cung cấp đang nợ vỏ"
+              >{{ cylinderDebtState.supplierDebtsCount }}</span>
             </router-link>
             <router-link to="/purchase-orders" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
               Đặt Hàng NCC
@@ -53,8 +58,13 @@
             <router-link to="/locations" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
               Vị Trí
             </router-link>
-            <router-link to="/customers" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
-              Khách Hàng
+            <router-link to="/customers" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors inline-flex items-center gap-1" active-class="text-slate-900 bg-slate-100 font-bold">
+              <span>Khách Hàng</span>
+              <span
+                v-if="cylinderDebtState.customerDebtsCount > 0"
+                class="px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold"
+                title="Số khách hàng đang giữ vỏ"
+              >{{ cylinderDebtState.customerDebtsCount }}</span>
             </router-link>
             <router-link to="/customer-prices" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
               Giá Riêng
@@ -76,8 +86,12 @@
             <router-link to="/locations" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
               Vị Trí
             </router-link>
-            <router-link to="/customers" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
-              Danh Bạ Khách
+            <router-link to="/customers" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors inline-flex items-center gap-1" active-class="text-slate-900 bg-slate-100 font-bold">
+              <span>Danh Bạ Khách</span>
+              <span
+                v-if="cylinderDebtState.customerDebtsCount > 0"
+                class="px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold"
+              >{{ cylinderDebtState.customerDebtsCount }}</span>
             </router-link>
             <router-link to="/debts" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
               Sổ Nợ Cần Thu
@@ -120,7 +134,7 @@
 
           <!-- Refresh Button -->
           <button 
-            @click="$emit('refresh'); refreshUnreadCount()" 
+            @click="$emit('refresh'); refreshUnreadCount(); refreshCylinderDebtCounts()" 
             class="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors border border-slate-200" 
             title="Tải lại dữ liệu"
           >
@@ -174,6 +188,7 @@ import { useRouter } from 'vue-router'
 import BottomNav from './BottomNav.vue'
 import { clearAuthStorage } from '../../services/api.js'
 import { notificationState, refreshUnreadCount } from '../../services/notificationService.js'
+import { cylinderDebtState, refreshCylinderDebtCounts } from '../../services/reportService.js'
 
 defineProps({
   isBackendConnected: {
@@ -220,7 +235,11 @@ let notificationTimer = null
 
 onMounted(() => {
   refreshUnreadCount()
-  notificationTimer = setInterval(refreshUnreadCount, 60000)
+  refreshCylinderDebtCounts()
+  notificationTimer = setInterval(() => {
+    refreshUnreadCount()
+    refreshCylinderDebtCounts()
+  }, 60000)
   window.addEventListener('profile-updated', syncProfileName)
 })
 

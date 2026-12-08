@@ -35,4 +35,9 @@ public interface SupplierRepository extends JpaRepository<Supplier, UUID> {
      * Tìm nhà cung cấp theo mã số thuế
      */
     Optional<Supplier> findByTaxCode(String taxCode);
+
+    /**
+     * Lấy danh sách nhà cung cấp đang nợ vỏ rỗng (> 0), sắp giảm dần theo số vỏ nợ
+     */
+    List<Supplier> findByOwedEmptyQtyGreaterThanOrderByOwedEmptyQtyDesc(Integer minQty);
 }

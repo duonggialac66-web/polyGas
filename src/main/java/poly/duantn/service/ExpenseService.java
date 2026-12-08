@@ -23,4 +23,9 @@ public interface ExpenseService {
      * Lấy toàn bộ chi phí theo ngày (hỗ trợ lọc khi không truyền employeeId)
      */
     List<ExpenseResponse> getExpensesByDate(LocalDate date);
+
+    /**
+     * Lấy chi phí theo khoảng ngày và tùy chọn lọc theo nhân viên
+     */
+    List<ExpenseResponse> getExpensesByDateRange(LocalDate fromDate, LocalDate toDate, UUID employeeId);
 }

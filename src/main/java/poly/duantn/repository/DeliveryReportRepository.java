@@ -63,6 +63,28 @@ public interface DeliveryReportRepository extends JpaRepository<DeliveryReport, 
     List<DeliveryReport> findByReportDateBetween(LocalDate startDate, LocalDate endDate);
 
     /**
+     * Lọc báo cáo giao hàng trong khoảng thời gian kèm JOIN FETCH đầy đủ chi tiết
+     */
+    @EntityGraph(attributePaths = {"employee", "inventory", "customer"})
+    @Query("SELECT d FROM DeliveryReport d WHERE d.reportDate BETWEEN :startDate AND :endDate ORDER BY d.reportDate DESC, d.createdAt DESC")
+    List<DeliveryReport> findByReportDateBetweenWithDetails(@Param("startDate") LocalDate startDate,
+                                                            @Param("endDate") LocalDate endDate);
+
+    /**
+     * Lấy lịch sử giao hàng của một khách hàng cụ thể kèm JOIN FETCH (mới nhất trước)
+     */
+    @EntityGraph(attributePaths = {"employee", "inventory", "customer"})
+    @Query("SELECT d FROM DeliveryReport d WHERE d.customer.id = :customerId ORDER BY d.reportDate DESC, d.createdAt DESC")
+    List<DeliveryReport> findByCustomerIdWithDetails(@Param("customerId") UUID customerId);
+
+    /**
+     * Lấy danh sách phiếu theo trạng thái thanh toán kèm JOIN FETCH (tính tổng nợ Dashboard)
+     */
+    @EntityGraph(attributePaths = {"employee", "inventory", "customer"})
+    @Query("SELECT d FROM DeliveryReport d WHERE d.paymentStatus = :paymentStatus ORDER BY d.reportDate DESC, d.createdAt DESC")
+    List<DeliveryReport> findByPaymentStatusWithDetails(@Param("paymentStatus") PaymentStatus paymentStatus);
+
+    /**
      * Lọc báo cáo của nhân viên trong khoảng thời gian (dùng tổng hợp tháng)
      */
     List<DeliveryReport> findByEmployeeIdAndReportDateBetween(UUID employeeId, LocalDate startDate, LocalDate endDate);

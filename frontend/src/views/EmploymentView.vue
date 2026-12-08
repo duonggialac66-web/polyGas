@@ -153,6 +153,43 @@
       </div>
     </div>
 
+    <!-- T3.4: Thẻ Hiệu Suất Tháng Cá Nhân -->
+    <div class="bg-white border border-slate-200 rounded-xl p-4 mb-5 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div class="flex flex-wrap items-center gap-3">
+        <div>
+          <div class="text-xs font-bold text-slate-900 uppercase tracking-tight">Hiệu Suất Tháng Của Tôi</div>
+          <div class="text-[11px] text-slate-500">Tổng hợp bình đã giao, doanh thu & phiếu nợ trong tháng</div>
+        </div>
+        <input
+          type="month"
+          v-model="myPerfMonth"
+          @change="fetchMyPerformance"
+          class="text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 cursor-pointer"
+        />
+      </div>
+
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+        <div class="px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200">
+          <div class="text-[10px] text-slate-500 font-semibold uppercase">Bình Trong Tháng</div>
+          <div class="font-bold font-mono text-slate-900">{{ myPerformance.totalCylinders }} bình</div>
+        </div>
+        <div class="px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200">
+          <div class="text-[10px] text-slate-500 font-semibold uppercase">Doanh Thu Tháng</div>
+          <div class="font-bold font-mono text-slate-900">{{ formatCurrency(myPerformance.totalRevenue) }}</div>
+        </div>
+        <div class="px-3 py-1.5 rounded-lg bg-rose-50/40 border border-rose-200">
+          <div class="text-[10px] text-rose-700 font-semibold uppercase">Phiếu Ghi Nợ</div>
+          <div class="font-bold font-mono text-rose-700">{{ myPerformance.debtBillsCount }} phiếu</div>
+        </div>
+        <div class="px-3 py-1.5 rounded-lg bg-amber-50/50 border border-amber-200">
+          <div class="text-[10px] text-amber-800 font-semibold uppercase">Hoa Hồng Tích Lũy</div>
+          <div class="font-semibold text-amber-800">
+            {{ myCommission && myCommission.totalCylinders > 0 ? formatCurrency(myCommission.commissionTotal) : 'Chưa có hoa hồng' }}
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- Search & Filter Bar -->
     <div class="bg-white p-3 border border-slate-200 rounded-xl mb-4 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
       <!-- Search -->
@@ -784,8 +821,16 @@ import { deliveryReportService, GAS_TYPES } from '../services/deliveryReportServ
 import { inventoryService } from '../services/inventoryService.js'
 import { salaryService } from '../services/salaryService.js'
 import { FALLBACK_IMAGE, resolveImageUrl } from '../utils/shop.js'
+import { reportService } from '../services/reportService.js'
 
 const selectedDate = ref(new Date().toISOString().split('T')[0])
+const myPerfMonth = ref(new Date().toISOString().slice(0, 7))
+const myPerformance = reactive({
+  totalCylinders: 0,
+  totalRevenue: 0,
+  debtBillsCount: 0,
+  commissionStatus: 'Chưa có hoa hồng (chờ T4.1)'
+})
 const reports = ref([])
 const inventories = ref([])
 const myCommission = ref(null)
@@ -1104,7 +1149,29 @@ function printReconciliation() {
   window.print()
 }
 
+async function fetchMyPerformance() {
+  try {
+    const res = await reportService.getEmployeePerformance(myPerfMonth.value)
+    const list = Array.isArray(res?.employees) ? res.employees : []
+    const myUsername = localStorage.getItem('username') || ''
+    const selfRow = list.find(e => e.username === myUsername) || (list.length === 1 ? list[0] : null)
+    if (selfRow) {
+      myPerformance.totalCylinders = Number(selfRow.totalCylinders) || 0
+      myPerformance.totalRevenue = Number(selfRow.totalRevenue) || 0
+      myPerformance.debtBillsCount = Number(selfRow.debtBillsCount) || 0
+      myPerformance.commissionStatus = selfRow.commissionStatus || 'Chưa có hoa hồng (chờ T4.1)'
+    } else {
+      myPerformance.totalCylinders = Number(res?.totalCylinders) || 0
+      myPerformance.totalRevenue = Number(res?.totalRevenue) || 0
+      myPerformance.debtBillsCount = Number(res?.totalDebtBills) || 0
+    }
+  } catch (err) {
+    console.warn('Không tải được hiệu suất tháng:', err)
+  }
+}
+
 onMounted(() => {
   fetchReports()
+  fetchMyPerformance()
 })
 </script>

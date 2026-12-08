@@ -89,6 +89,24 @@ public class ExpenseServiceImpl implements ExpenseService {
                 .collect(Collectors.toList());
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<ExpenseResponse> getExpensesByDateRange(LocalDate fromDate, LocalDate toDate, UUID employeeId) {
+        LocalDate end = toDate != null ? toDate : LocalDate.now();
+        LocalDate start = fromDate != null ? fromDate : end;
+        if (start.isAfter(end)) {
+            LocalDate tmp = start;
+            start = end;
+            end = tmp;
+        }
+        List<Expense> list = (employeeId != null)
+                ? expenseRepository.findByEmployeeIdAndExpenseDateBetween(employeeId, start, end)
+                : expenseRepository.findByExpenseDateBetween(start, end);
+        return list.stream()
+                .map(this::mapToResponse)
+                .collect(Collectors.toList());
+    }
+
     private ExpenseResponse mapToResponse(Expense expense) {
         return ExpenseResponse.builder()
                 .id(expense.getId())

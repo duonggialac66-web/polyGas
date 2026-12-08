@@ -96,14 +96,43 @@ public class DeliveryReportController {
         }
 
         /**
-         * Lấy tất cả báo cáo giao hàng (có thể lọc theo trạng thái PAID/DEBT)
+         * Lấy báo cáo giao hàng (hỗ trợ lọc theo status, customerId, employeeId, khoảng ngày và keyword)
          * GET /api/v1/delivery-reports
          */
         @GetMapping
         public ResponseEntity<ApiResponse<List<DeliveryReportResponse>>> getAllReports(
                         @RequestParam(required = false) PaymentStatus status,
+                        @RequestParam(required = false) UUID customerId,
+                        @RequestParam(required = false) UUID employeeId,
+                        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+                        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate,
                         @RequestParam(required = false) String keyword) {
-                List<DeliveryReport> reports = deliveryReportRepository.findAllWithDetails();
+                List<DeliveryReport> reports;
+                if (customerId != null) {
+                        reports = deliveryReportRepository.findByCustomerIdWithDetails(customerId);
+                } else if (fromDate != null && toDate != null) {
+                        reports = deliveryReportRepository.findByReportDateBetweenWithDetails(fromDate, toDate);
+                } else {
+                        reports = deliveryReportRepository.findAllWithDetails();
+                }
+
+                if (employeeId != null) {
+                        reports = reports.stream()
+                                        .filter(r -> r.getEmployee() != null && employeeId.equals(r.getEmployee().getId()))
+                                        .collect(Collectors.toList());
+                }
+
+                if (fromDate != null) {
+                        reports = reports.stream()
+                                        .filter(r -> r.getReportDate() != null && !r.getReportDate().isBefore(fromDate))
+                                        .collect(Collectors.toList());
+                }
+
+                if (toDate != null) {
+                        reports = reports.stream()
+                                        .filter(r -> r.getReportDate() != null && !r.getReportDate().isAfter(toDate))
+                                        .collect(Collectors.toList());
+                }
 
                 if (status != null) {
                         reports = reports.stream()

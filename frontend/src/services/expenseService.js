@@ -21,6 +21,20 @@ export const expenseService = {
     return apiClient.get('/expenses/daily', {
       params: { employeeId, date }
     })
+  },
+
+  /**
+   * Lấy danh sách chi phí theo ngày hoặc khoảng ngày
+   * GET /api/v1/expenses
+   */
+  async getExpenses(params = {}) {
+    const res = await apiClient.get('/expenses', { params })
+    const list = res?.data !== undefined ? res.data : (Array.isArray(res) ? res : [])
+    return { data: list }
+  },
+
+  async getTodayExpenses(date) {
+    return this.getExpenses({ date })
   }
 }
 

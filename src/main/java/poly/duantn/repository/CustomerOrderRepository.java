@@ -1,10 +1,14 @@
 package poly.duantn.repository;
 
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import poly.duantn.entity.CustomerOrderEntity;
 import poly.duantn.entity.enums.CustomerOrderStatus;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -42,6 +46,18 @@ public interface CustomerOrderRepository extends JpaRepository<CustomerOrderEnti
      * Lọc danh sách đơn hàng theo trạng thái
      */
     List<CustomerOrderEntity> findByStatusOrderByCreatedAtDesc(CustomerOrderStatus status);
+
+    /**
+     * Lấy danh sách đơn hàng theo trạng thái kèm JOIN FETCH items.inventory
+     */
+    @EntityGraph(attributePaths = {"customer", "items", "items.inventory"})
+    @Query("SELECT o FROM CustomerOrderEntity o WHERE o.status = :status ORDER BY o.createdAt DESC")
+    List<CustomerOrderEntity> findByStatusWithDetails(@Param("status") CustomerOrderStatus status);
+
+    /**
+     * Đếm số đơn hàng được tạo trong khoảng thời gian (Dashboard hôm nay)
+     */
+    long countByCreatedAtBetween(LocalDateTime start, LocalDateTime end);
 
     /**
      * Đếm số đơn đang trong tay shipper (ASSIGNED / DELIVERING) — dùng cho màn bản đồ GPS

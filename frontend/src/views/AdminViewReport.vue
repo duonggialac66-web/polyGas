@@ -182,6 +182,7 @@
           <input 
             type="date" 
             v-model="filters.startDate"
+            @change="quickDatePreset = 'CUSTOM'; loadAllReports()"
             class="w-full px-3 py-1.5 text-xs text-slate-800 bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:border-slate-800 transition-colors cursor-pointer"
           />
         </div>
@@ -194,6 +195,7 @@
           <input 
             type="date" 
             v-model="filters.endDate"
+            @change="quickDatePreset = 'CUSTOM'; loadAllReports()"
             class="w-full px-3 py-1.5 text-xs text-slate-800 bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:border-slate-800 transition-colors cursor-pointer"
           />
         </div>
@@ -287,10 +289,39 @@
           >
             Bảng Đối Soát Từng Nhân Sự
           </button>
+
+          <button 
+            @click="activeTab = 'PROFIT'; loadGrossProfit()"
+            class="px-3 py-1.5 rounded-md text-xs font-semibold transition-colors"
+            :class="activeTab === 'PROFIT' 
+              ? 'bg-slate-900 text-white' 
+              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200'"
+          >
+            Lợi Nhuận ({{ grossProfitReport.items.length }})
+          </button>
+
+          <button 
+            @click="activeTab = 'EMPLOYEE_MONTH'; loadEmployeePerformance()"
+            class="px-3 py-1.5 rounded-md text-xs font-semibold transition-colors"
+            :class="activeTab === 'EMPLOYEE_MONTH' 
+              ? 'bg-slate-900 text-white' 
+              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200'"
+          >
+            Tổng Hợp Nhân Viên ({{ employeeReport.employees.length }})
+          </button>
         </div>
 
         <div class="text-xs text-slate-500 font-medium">
-          Đang xem: <strong class="text-slate-900">{{ activeTab === 'DELIVERY' ? filteredDeliveries.length + ' chuyến giao' : (activeTab === 'EXPENSES' ? filteredExpenses.length + ' khoản chi' : employeeSummaryList.length + ' nhân sự') }}</strong>
+          Đang xem:
+          <strong class="text-slate-900">
+            {{
+              activeTab === 'DELIVERY' ? filteredDeliveries.length + ' chuyến giao'
+              : activeTab === 'EXPENSES' ? filteredExpenses.length + ' khoản chi'
+              : activeTab === 'PROFIT' ? sortedGrossProfitItems.length + ' loại sản phẩm'
+              : activeTab === 'EMPLOYEE_MONTH' ? employeeReport.employees.length + ' nhân sự tháng ' + employeeReportMonth
+              : employeeSummaryList.length + ' nhân sự'
+            }}
+          </strong>
         </div>
       </div>
 
@@ -519,6 +550,196 @@
           </tbody>
         </table>
       </div>
+
+      <!-- TAB 4: BÁO CÁO LỢI NHUẬN GỘP THEO SẢN PHẨM (T3.1) -->
+      <div v-else-if="activeTab === 'PROFIT'" class="p-4 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900">Lợi Nhuận Gộp Theo Loại Bình Gas</h3>
+            <p class="text-xs text-slate-500">
+              Kỳ báo cáo: <strong class="font-mono text-slate-800">{{ grossProfitReport.fromDate || filters.startDate || 'Đầu tháng' }}</strong>
+              &rarr; <strong class="font-mono text-slate-800">{{ grossProfitReport.toDate || filters.endDate || 'Hôm nay' }}</strong>
+              · Tổng doanh thu khớp với danh sách giao hàng cùng kỳ.
+            </p>
+          </div>
+          <div class="flex items-center gap-2 text-xs">
+            <label class="font-semibold text-slate-600">Sắp xếp theo:</label>
+            <select
+              v-model="profitSortBy"
+              class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 font-semibold text-slate-800"
+            >
+              <option value="profit_desc">Lãi gộp cao &rarr; thấp</option>
+              <option value="profit_asc">Lãi gộp thấp &rarr; cao</option>
+              <option value="margin_desc">Biên lãi % cao nhất</option>
+              <option value="revenue_desc">Doanh thu cao nhất</option>
+              <option value="qty_desc">Sản lượng bán cao nhất</option>
+            </select>
+          </div>
+        </div>
+
+        <div
+          v-if="grossProfitReport.warningMessage"
+          class="p-3 rounded-lg border text-xs flex items-start gap-2"
+          :class="grossProfitReport.missingCostProductsCount > 0 ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-amber-50 border-amber-200 text-amber-800'"
+        >
+          <span class="font-bold uppercase tracking-wider shrink-0">Lưu ý giá vốn:</span>
+          <span>{{ grossProfitReport.warningMessage }}</span>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+          <div class="p-3 rounded-lg bg-slate-50 border border-slate-200">
+            <div class="text-[10px] font-semibold uppercase text-slate-500">Tổng Bình Bán</div>
+            <div class="text-base font-bold font-mono text-slate-900 mt-0.5">{{ grossProfitReport.totalQuantity }} bình</div>
+          </div>
+          <div class="p-3 rounded-lg bg-slate-50 border border-slate-200">
+            <div class="text-[10px] font-semibold uppercase text-slate-500">Tổng Doanh Thu</div>
+            <div class="text-base font-bold font-mono text-slate-900 mt-0.5">{{ formatCurrency(grossProfitReport.totalRevenue) }}</div>
+          </div>
+          <div class="p-3 rounded-lg bg-slate-50 border border-slate-200">
+            <div class="text-[10px] font-semibold uppercase text-slate-500">Tổng Giá Vốn</div>
+            <div class="text-base font-bold font-mono text-slate-700 mt-0.5">
+              {{ grossProfitReport.totalCost !== null ? formatCurrency(grossProfitReport.totalCost) : 'Chưa xác định' }}
+            </div>
+          </div>
+          <div class="p-3 rounded-lg bg-emerald-50 border border-emerald-200">
+            <div class="text-[10px] font-semibold uppercase text-emerald-700">Tổng Lãi Gộp</div>
+            <div class="text-base font-bold font-mono text-emerald-700 mt-0.5">
+              {{ grossProfitReport.totalGrossProfit !== null ? formatCurrency(grossProfitReport.totalGrossProfit) : 'Chưa xác định' }}
+            </div>
+          </div>
+          <div class="p-3 rounded-lg bg-slate-900 text-white border border-slate-800">
+            <div class="text-[10px] font-semibold uppercase text-slate-300">Biên Lãi Gộp</div>
+            <div class="text-base font-bold font-mono text-emerald-400 mt-0.5">
+              {{ grossProfitReport.grossMarginPercent !== null ? grossProfitReport.grossMarginPercent.toFixed(2) + '%' : 'Chưa xác định' }}
+            </div>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto border border-slate-200 rounded-lg">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
+                <th class="py-2.5 px-3">Loại Bình Gas</th>
+                <th class="py-2.5 px-3 text-center">Bình Bán</th>
+                <th class="py-2.5 px-3 text-right">Doanh Thu</th>
+                <th class="py-2.5 px-3 text-right">Giá Vốn / Bình</th>
+                <th class="py-2.5 px-3 text-right">Tổng Giá Vốn</th>
+                <th class="py-2.5 px-3 text-right">Lãi Gộp</th>
+                <th class="py-2.5 px-3 text-right">Biên Lãi %</th>
+                <th class="py-2.5 px-3">Nguồn Giá Vốn / Cảnh Báo</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 font-medium">
+              <tr v-if="loadingGrossProfit">
+                <td colspan="8" class="py-10 text-center text-slate-400">Đang tính toán lợi nhuận gộp...</td>
+              </tr>
+              <tr v-else-if="sortedGrossProfitItems.length === 0">
+                <td colspan="8" class="py-10 text-center text-slate-400">Chưa có doanh thu bán hàng trong khoảng ngày đã chọn.</td>
+              </tr>
+              <tr v-for="item in sortedGrossProfitItems" :key="item.inventoryId" class="hover:bg-slate-50/70">
+                <td class="py-3 px-3 font-bold text-slate-900">{{ item.containerType }}</td>
+                <td class="py-3 px-3 text-center font-mono">{{ item.quantitySold }}</td>
+                <td class="py-3 px-3 text-right font-mono font-semibold text-slate-900">{{ formatCurrency(item.revenue) }}</td>
+                <td class="py-3 px-3 text-right font-mono text-slate-600">
+                  {{ item.unitCost !== null ? formatCurrency(item.unitCost) : '—' }}
+                </td>
+                <td class="py-3 px-3 text-right font-mono text-slate-600">
+                  {{ item.totalCost !== null ? formatCurrency(item.totalCost) : '—' }}
+                </td>
+                <td class="py-3 px-3 text-right font-mono font-bold" :class="item.grossProfit !== null && item.grossProfit >= 0 ? 'text-emerald-700' : 'text-rose-600'">
+                  {{ item.grossProfit !== null ? formatCurrency(item.grossProfit) : 'Thiếu giá vốn' }}
+                </td>
+                <td class="py-3 px-3 text-right font-mono">
+                  <span v-if="item.marginPercent !== null" class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">
+                    {{ item.marginPercent.toFixed(2) }}%
+                  </span>
+                  <span v-else class="text-rose-600 font-semibold">N/A</span>
+                </td>
+                <td class="py-3 px-3 text-[11px]">
+                  <span
+                    class="inline-block px-2 py-0.5 rounded font-semibold border mr-1"
+                    :class="item.missingCost ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-amber-50 text-amber-700 border-amber-200'"
+                  >
+                    {{ item.missingCost ? 'Thiếu giá vốn' : 'Fallback giá nhập PO' }}
+                  </span>
+                  <span class="text-slate-500">{{ item.warningMessage }}</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- TAB 5: BÁO CÁO TỔNG HỢP THEO NHÂN VIÊN THEO THÁNG (T3.4) -->
+      <div v-else-if="activeTab === 'EMPLOYEE_MONTH'" class="p-4 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900">Báo Cáo Hiệu Suất Nhân Viên Theo Tháng</h3>
+            <p class="text-xs text-slate-500">Tổng hợp bình đã giao, doanh thu, phiếu nợ theo từng nhân sự trong tháng</p>
+          </div>
+          <div class="flex items-center gap-2 text-xs">
+            <label class="font-semibold text-slate-600">Chọn tháng:</label>
+            <input
+              type="month"
+              v-model="employeeReportMonth"
+              @change="loadEmployeePerformance"
+              class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 font-semibold text-slate-800 cursor-pointer"
+            />
+          </div>
+        </div>
+
+        <div class="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800 flex items-center justify-between gap-2">
+          <span><strong>Ghi chú hoa hồng:</strong> {{ employeeReport.commissionNote || 'Chưa có hoa hồng — chờ hoàn thiện công thức lương SpEL ở T4.1.' }}</span>
+          <span class="font-mono font-bold">Tổng: {{ employeeReport.totalCylinders }} bình · {{ formatCurrency(employeeReport.totalRevenue) }}</span>
+        </div>
+
+        <div class="overflow-x-auto border border-slate-200 rounded-lg">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
+                <th class="py-2.5 px-3">Nhân Viên</th>
+                <th class="py-2.5 px-3 text-center">Phiếu Giao</th>
+                <th class="py-2.5 px-3 text-center">Bình Đã Giao</th>
+                <th class="py-2.5 px-3 text-right">Doanh Thu</th>
+                <th class="py-2.5 px-3 text-right">Thực Thu</th>
+                <th class="py-2.5 px-3 text-center">Số Phiếu Nợ</th>
+                <th class="py-2.5 px-3 text-right">Tiền Còn Nợ</th>
+                <th class="py-2.5 px-3 text-center">Hoa Hồng Tích Lũy</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 font-medium">
+              <tr v-if="loadingEmployeeReport">
+                <td colspan="8" class="py-10 text-center text-slate-400">Đang tải báo cáo nhân viên...</td>
+              </tr>
+              <tr v-else-if="employeeReport.employees.length === 0">
+                <td colspan="8" class="py-10 text-center text-slate-400">Chưa có dữ liệu giao hàng trong tháng {{ employeeReportMonth }}.</td>
+              </tr>
+              <tr v-for="emp in employeeReport.employees" :key="emp.employeeId" class="hover:bg-slate-50/70">
+                <td class="py-3 px-3">
+                  <div class="font-bold text-slate-900">{{ emp.employeeName }}</div>
+                  <div class="text-[11px] font-mono text-slate-400">@{{ emp.username }}</div>
+                </td>
+                <td class="py-3 px-3 text-center font-mono">{{ emp.deliveriesCount }}</td>
+                <td class="py-3 px-3 text-center font-mono font-bold text-slate-900">{{ emp.totalCylinders }} bình</td>
+                <td class="py-3 px-3 text-right font-mono font-semibold text-slate-900">{{ formatCurrency(emp.totalRevenue) }}</td>
+                <td class="py-3 px-3 text-right font-mono text-emerald-700">{{ formatCurrency(emp.actualReceived) }}</td>
+                <td class="py-3 px-3 text-center font-mono">
+                  <span v-if="emp.debtBillsCount > 0" class="px-2 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 font-bold">
+                    {{ emp.debtBillsCount }} phiếu
+                  </span>
+                  <span v-else class="text-slate-400">0</span>
+                </td>
+                <td class="py-3 px-3 text-right font-mono text-rose-600">{{ formatCurrency(emp.debtAmount) }}</td>
+                <td class="py-3 px-3 text-center">
+                  <span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+                    {{ emp.commissionStatus || 'Chưa có hoa hồng' }}
+                  </span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
 
     <!-- Modal Kê Khai Chi Phí Ca Trực (Corporate Clean) -->
@@ -617,89 +838,52 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import EmployeeLayout from '../components/layout/EmployeeLayout.vue'
 import { deliveryReportService } from '../services/deliveryReportService.js'
 import { expenseService } from '../services/expenseService.js'
+import { userService } from '../services/userService.js'
+import { reportService } from '../services/reportService.js'
 
-const activeTab = ref('DELIVERY') // 'DELIVERY', 'EXPENSES', 'SUMMARY'
-const quickDatePreset = ref('TODAY')
+const activeTab = ref('DELIVERY') // 'DELIVERY', 'EXPENSES', 'SUMMARY', 'PROFIT', 'EMPLOYEE_MONTH'
+const quickDatePreset = ref('MONTH')
 
-const employeeList = ref([
-  { id: 'emp-01', name: 'Nguyễn Văn Giao (Shipper 01)', role: 'Tài xế giao gas' },
-  { id: 'emp-02', name: 'Trần Văn Tốc (Shipper 02)', role: 'Tài xế giao gas' },
-  { id: 'emp-03', name: 'Lê Hoàng Nam (Shipper 03)', role: 'Tài xế giao gas' }
-])
+const employeeList = ref([])
+const deliveries = ref([])
+const expenses = ref([])
 
-const deliveries = ref([
-  {
-    id: 'rep-001',
-    reportDate: new Date().toISOString().split('T')[0],
-    employeeName: 'Nguyễn Văn Giao (Shipper 01)',
-    customerName: 'Quán Ăn Cô Ba',
-    containerType: 'Bình 12kg Xám',
-    quantity: 2,
-    returnedShells: 2,
-    debtShells: 0,
-    unitPrice: 350000,
-    total: 700000,
-    actualReceived: 700000,
-    paymentStatus: 'PAID',
-    notes: 'Giao trực tiếp tại bếp'
-  },
-  {
-    id: 'rep-002',
-    reportDate: new Date().toISOString().split('T')[0],
-    employeeName: 'Nguyễn Văn Giao (Shipper 01)',
-    customerName: 'Bún Bò Huế 36',
-    containerType: 'Bình 45kg Công Nghiệp',
-    quantity: 1,
-    returnedShells: 0,
-    debtShells: 1,
-    unitPrice: 1250000,
-    total: 1250000,
-    actualReceived: 0,
-    paymentStatus: 'DEBT',
-    notes: 'Khách hẹn chiều lấy tiền, nợ 1 vỏ 45kg'
-  },
-  {
-    id: 'rep-003',
-    reportDate: new Date().toISOString().split('T')[0],
-    employeeName: 'Trần Văn Tốc (Shipper 02)',
-    customerName: 'Anh Nam - Chung cư Flora',
-    containerType: 'Bình 12kg Đỏ',
-    quantity: 1,
-    returnedShells: 1,
-    debtShells: 0,
-    unitPrice: 360000,
-    total: 360000,
-    actualReceived: 360000,
-    paymentStatus: 'PAID',
-    notes: 'Chuyển khoản QR'
-  }
-])
+const loadingGrossProfit = ref(false)
+const profitSortBy = ref('profit_desc')
+const grossProfitReport = reactive({
+  fromDate: '',
+  toDate: '',
+  totalQuantity: 0,
+  totalRevenue: 0,
+  totalCost: null,
+  totalGrossProfit: null,
+  grossMarginPercent: null,
+  missingCostProductsCount: 0,
+  fallbackCostProductsCount: 0,
+  warningMessage: '',
+  items: []
+})
 
-const expenses = ref([
-  {
-    id: 'exp-01',
-    expenseDate: new Date().toISOString().split('T')[0],
-    employeeName: 'Nguyễn Văn Giao (Shipper 01)',
-    category: 'Xăng xe máy giao hàng',
-    amount: 50000,
-    status: 'APPROVED',
-    notes: 'Đổ xăng ca sáng'
-  },
-  {
-    id: 'exp-02',
-    expenseDate: new Date().toISOString().split('T')[0],
-    employeeName: 'Trần Văn Tốc (Shipper 02)',
-    category: 'Vá xe / Sửa chữa xe khẩn cấp',
-    amount: 30000,
-    status: 'APPROVED',
-    notes: 'Cán đinh đường Nguyễn Thị Thập'
-  }
-])
+const loadingEmployeeReport = ref(false)
+const employeeReportMonth = ref(new Date().toISOString().slice(0, 7))
+const employeeReport = reactive({
+  month: '',
+  commissionAvailable: false,
+  commissionNote: 'Chưa có hoa hồng — chờ hoàn thiện công thức lương SpEL ở T4.1.',
+  totalCylinders: 0,
+  totalRevenue: 0,
+  totalDebtBills: 0,
+  employees: []
+})
+
+const todayNow = new Date()
+const firstOfMonthStr = new Date(todayNow.getFullYear(), todayNow.getMonth(), 1).toISOString().split('T')[0]
+const todayDefaultStr = todayNow.toISOString().split('T')[0]
 
 const filters = reactive({
   employee: 'ALL',
-  startDate: new Date().toISOString().split('T')[0],
-  endDate: new Date().toISOString().split('T')[0],
+  startDate: firstOfMonthStr,
+  endDate: todayDefaultStr,
   paymentStatus: 'ALL',
   shellStatus: 'ALL',
   keyword: ''
@@ -712,7 +896,7 @@ const expenseModal = reactive({
 })
 
 const expenseForm = reactive({
-  employeeName: employeeList.value[0].name,
+  employeeName: '',
   category: 'Xăng xe máy giao hàng',
   amount: 50000,
   notes: ''
@@ -750,6 +934,7 @@ function setQuickDate(preset) {
     filters.startDate = ''
     filters.endDate = ''
   }
+  loadAllReports()
 }
 
 function resetFilters() {
@@ -757,7 +942,7 @@ function resetFilters() {
   filters.paymentStatus = 'ALL'
   filters.shellStatus = 'ALL'
   filters.keyword = ''
-  setQuickDate('TODAY')
+  setQuickDate('MONTH')
 }
 
 const filteredDeliveries = computed(() => {
@@ -857,7 +1042,7 @@ const employeeSummaryList = computed(() => {
 function openExpenseModal() {
   expenseModal.error = ''
   expenseModal.isOpen = true
-  expenseForm.employeeName = employeeList.value[0].name
+  expenseForm.employeeName = employeeList.value[0]?.name || ''
   expenseForm.category = 'Xăng xe máy giao hàng'
   expenseForm.amount = 50000
   expenseForm.notes = ''
@@ -924,11 +1109,112 @@ function handleExportCSV() {
   URL.revokeObjectURL(url)
 }
 
-async function loadData() {
+const sortedGrossProfitItems = computed(() => {
+  const list = [...grossProfitReport.items]
+  list.sort((a, b) => {
+    if (profitSortBy.value === 'profit_asc') {
+      if (a.grossProfit === null && b.grossProfit === null) return 0
+      if (a.grossProfit === null) return 1
+      if (b.grossProfit === null) return -1
+      return a.grossProfit - b.grossProfit
+    }
+    if (profitSortBy.value === 'margin_desc') {
+      if (a.marginPercent === null && b.marginPercent === null) return 0
+      if (a.marginPercent === null) return 1
+      if (b.marginPercent === null) return -1
+      return b.marginPercent - a.marginPercent
+    }
+    if (profitSortBy.value === 'revenue_desc') {
+      return (b.revenue || 0) - (a.revenue || 0)
+    }
+    if (profitSortBy.value === 'qty_desc') {
+      return (b.quantitySold || 0) - (a.quantitySold || 0)
+    }
+    if (a.grossProfit === null && b.grossProfit === null) return (b.revenue || 0) - (a.revenue || 0)
+    if (a.grossProfit === null) return 1
+    if (b.grossProfit === null) return -1
+    return b.grossProfit - a.grossProfit
+  })
+  return list
+})
+
+async function loadGrossProfit() {
+  loadingGrossProfit.value = true
   try {
-    const repRes = await deliveryReportService.getTodayReports()
-    if (repRes && repRes.data && repRes.data.length > 0) {
-      deliveries.value = repRes.data
+    const res = await reportService.getGrossProfit({
+      from: filters.startDate || undefined,
+      to: filters.endDate || undefined
+    })
+    if (res) {
+      grossProfitReport.fromDate = res.fromDate || ''
+      grossProfitReport.toDate = res.toDate || ''
+      grossProfitReport.totalQuantity = Number(res.totalQuantity) || 0
+      grossProfitReport.totalRevenue = Number(res.totalRevenue) || 0
+      grossProfitReport.totalCost = res.totalCost !== null && res.totalCost !== undefined ? Number(res.totalCost) : null
+      grossProfitReport.totalGrossProfit = res.totalGrossProfit !== null && res.totalGrossProfit !== undefined ? Number(res.totalGrossProfit) : null
+      grossProfitReport.grossMarginPercent = res.grossMarginPercent !== null && res.grossMarginPercent !== undefined ? Number(res.grossMarginPercent) : null
+      grossProfitReport.missingCostProductsCount = Number(res.missingCostProductsCount) || 0
+      grossProfitReport.fallbackCostProductsCount = Number(res.fallbackCostProductsCount) || 0
+      grossProfitReport.warningMessage = res.warningMessage || ''
+      grossProfitReport.items = Array.isArray(res.items) ? res.items : []
+    }
+  } catch (err) {
+    console.warn('Lỗi tải báo cáo lợi nhuận gộp:', err)
+  } finally {
+    loadingGrossProfit.value = false
+  }
+}
+
+async function loadEmployeePerformance() {
+  loadingEmployeeReport.value = true
+  try {
+    const res = await reportService.getEmployeePerformance(employeeReportMonth.value)
+    if (res) {
+      employeeReport.month = res.month || employeeReportMonth.value
+      employeeReport.commissionAvailable = Boolean(res.commissionAvailable)
+      employeeReport.commissionNote = res.commissionNote || 'Chưa có hoa hồng — chờ hoàn thiện công thức lương SpEL ở T4.1.'
+      employeeReport.totalCylinders = Number(res.totalCylinders) || 0
+      employeeReport.totalRevenue = Number(res.totalRevenue) || 0
+      employeeReport.totalDebtBills = Number(res.totalDebtBills) || 0
+      employeeReport.employees = Array.isArray(res.employees) ? res.employees : []
+    }
+  } catch (err) {
+    console.warn('Lỗi tải báo cáo hiệu suất nhân viên:', err)
+  } finally {
+    loadingEmployeeReport.value = false
+  }
+}
+
+async function loadAllReports() {
+  try {
+    const repParams = {}
+    if (filters.startDate) repParams.fromDate = filters.startDate
+    if (filters.endDate) repParams.toDate = filters.endDate
+
+    const expParams = {}
+    if (filters.startDate) expParams.fromDate = filters.startDate
+    if (filters.endDate) expParams.toDate = filters.endDate
+
+    const [repRes, expRes, userRes] = await Promise.all([
+      deliveryReportService.getReports(repParams).catch(() => ({ data: [] })),
+      expenseService.getExpenses(expParams).catch(() => ({ data: [] })),
+      userService.getUsers().catch(() => ({ data: [] }))
+    ])
+
+    deliveries.value = repRes?.data || []
+    expenses.value = (expRes?.data || []).map(e => ({
+      ...e,
+      category: e.description || e.category || 'Chi phí ca trực',
+      status: 'APPROVED'
+    }))
+
+    const staffUsers = (userRes?.data || []).filter(u => u.role === 'EMPLOYEE' || u.role === 'ADMIN')
+    if (staffUsers.length > 0) {
+      employeeList.value = staffUsers
+    }
+
+    if (activeTab.value === 'PROFIT') {
+      await loadGrossProfit()
     }
   } catch (err) {
     console.warn('Lỗi nạp báo cáo:', err)
@@ -936,6 +1222,8 @@ async function loadData() {
 }
 
 onMounted(() => {
-  loadData()
+  loadAllReports()
+  loadGrossProfit()
+  loadEmployeePerformance()
 })
 </script>

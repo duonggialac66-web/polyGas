@@ -50,5 +50,10 @@ public interface CustomerRepository extends JpaRepository<Customer, UUID> {
      * Tìm hồ sơ khách hàng theo username tài khoản đăng nhập
      */
     Optional<Customer> findByUserUsername(String username);
+
+    /**
+     * Lấy danh sách khách hàng đang nợ vỏ rỗng (> 0), sắp giảm dần theo số vỏ nợ
+     */
+    List<Customer> findByOwedEmptyQtyGreaterThanOrderByOwedEmptyQtyDesc(Integer minQty);
 }
 
