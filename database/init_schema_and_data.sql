@@ -185,11 +185,26 @@ BEGIN
         work_days FLOAT NOT NULL DEFAULT 26.0,
         overtime FLOAT NOT NULL DEFAULT 1.0,
         bonus FLOAT NOT NULL DEFAULT 0,
+        commission_total FLOAT NOT NULL DEFAULT 0,
         calculated_salary FLOAT NOT NULL DEFAULT 0,
+        is_finalized BIT NOT NULL DEFAULT 0,
+        finalized_at DATETIME2 NULL,
+        finalized_by NVARCHAR(100) NULL,
         updated_at DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
         CONSTRAINT UK_Salary_Employee_Month UNIQUE (employee_id, month)
     );
     CREATE NONCLUSTERED INDEX IX_Salary_Formula ON monthly_salary_inputs(salary_formula_id);
+END
+ELSE
+BEGIN
+    IF COL_LENGTH('monthly_salary_inputs', 'commission_total') IS NULL
+        ALTER TABLE monthly_salary_inputs ADD commission_total FLOAT NOT NULL DEFAULT 0;
+    IF COL_LENGTH('monthly_salary_inputs', 'is_finalized') IS NULL
+        ALTER TABLE monthly_salary_inputs ADD is_finalized BIT NOT NULL DEFAULT 0;
+    IF COL_LENGTH('monthly_salary_inputs', 'finalized_at') IS NULL
+        ALTER TABLE monthly_salary_inputs ADD finalized_at DATETIME2 NULL;
+    IF COL_LENGTH('monthly_salary_inputs', 'finalized_by') IS NULL
+        ALTER TABLE monthly_salary_inputs ADD finalized_by NVARCHAR(100) NULL;
 END
 GO
 

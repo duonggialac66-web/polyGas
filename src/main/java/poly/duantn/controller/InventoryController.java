@@ -219,6 +219,7 @@ public class InventoryController {
                         .emptyQuantity(0)
                         .warningThreshold(threshold)
                         .build()));
+        Map<String, Object> before = inventorySnapshot(inventory);
 
         if ("IMPORT_EMPTY".equalsIgnoreCase(type)) {
             inventory.setEmptyQuantity(inventory.getEmptyQuantity() + qty);

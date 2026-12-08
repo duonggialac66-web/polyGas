@@ -2,9 +2,9 @@
   <div class="min-h-screen bg-slate-50 text-slate-800 flex flex-col font-sans selection:bg-slate-800 selection:text-white">
     <!-- Corporate Top Navigation Bar -->
     <header class="sticky top-0 z-30 bg-white border-b border-slate-200 px-4 sm:px-8 py-3">
-      <div class="max-w-7xl mx-auto flex items-center justify-between">
+      <div class="max-w-7xl mx-auto flex items-center justify-between gap-3">
         <!-- Logo & Enterprise Brand -->
-        <div class="flex items-center gap-3">
+        <div class="flex items-center gap-3 shrink-0">
           <div class="w-8 h-8 rounded-lg bg-slate-900 flex items-center justify-center text-white font-black text-sm tracking-wider">
             PG
           </div>
@@ -18,7 +18,7 @@
         </div>
 
         <!-- Center: Quick Navigation for Desktop/Admin (cuộn ngang khi màn hình hẹp) -->
-        <nav class="hidden md:flex items-center gap-1 min-w-0 overflow-x-auto whitespace-nowrap text-xs font-semibold text-slate-600">
+        <nav class="hidden md:flex flex-1 mx-2 items-center gap-1 min-w-0 overflow-x-auto whitespace-nowrap text-xs font-semibold text-slate-600">
           <template v-if="isAdmin">
             <router-link to="/dashboard" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
               Tổng Quan
@@ -41,8 +41,11 @@
             <router-link to="/admin/view_report" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
               Đối Soát
             </router-link>
-            <router-link to="/users" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
+            <router-link to="/users" class="px-2.5 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
               Nhân Sự
+            </router-link>
+            <router-link to="/salary" class="px-2.5 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
+              Lương
             </router-link>
             <router-link to="/employment" class="px-3 py-1.5 rounded-md hover:text-slate-900 hover:bg-slate-100 transition-colors" active-class="text-slate-900 bg-slate-100 font-bold">
               Giao Hàng
@@ -86,7 +89,7 @@
         </nav>
 
         <!-- Right: Status & User Info -->
-        <div class="flex items-center gap-4">
+        <div class="flex items-center gap-3 shrink-0">
           <!-- Backend Connection Badge -->
           <div 
             class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border"

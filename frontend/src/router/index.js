@@ -21,6 +21,7 @@ const DebtsView = () => import('../views/DebtsView.vue')
 const ExpensesView = () => import('../views/ExpensesView.vue')
 const AdminViewReport = () => import('../views/AdminViewReport.vue')
 const UsersView = () => import('../views/UsersView.vue')
+const SalaryView = () => import('../views/SalaryView.vue')
 const ShopHomeView = () => import('../views/shop/ShopHomeView.vue')
 const ShopProductView = () => import('../views/shop/ShopProductView.vue')
 const ShopCartView = () => import('../views/shop/ShopCartView.vue')
@@ -173,6 +174,16 @@ const routes = [
     component: UsersView,
     meta: {
       title: 'Quản Lý Nhân Sự & Phân Quyền - PolyGas Enterprise',
+      requiresAuth: true,
+      roles: ['ADMIN', 'ROLE_ADMIN']
+    }
+  },
+  {
+    path: '/salary',
+    name: 'Salary',
+    component: SalaryView,
+    meta: {
+      title: 'Quản Lý Lương & Hoa Hồng - PolyGas Enterprise',
       requiresAuth: true,
       roles: ['ADMIN', 'ROLE_ADMIN']
     }

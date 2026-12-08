@@ -87,7 +87,7 @@ Get-ChildItem frontend\src -Recurse -Include *.vue,*.js | Select-String 'stockta
 | 1 | UI cho các endpoint đang chết | 10 | 10 | ✅ |
 | 2 | Tầng dữ liệu còn thiếu (lô, nhật ký kho, kiểm định) | 5 | 0 | ⬜ |
 | 3 | Báo cáo & Dashboard thực | 6 | 0 | ⬜ |
-| 4 | Module lương (SpEL) | 4 | 0 | ⬜ |
+| 4 | Module lương (SpEL) | 4 | 4 | ✅ |
 | 5 | Chất lượng & triển khai | 6 | 0 | ⬜ |
 | 6 | Nâng cao P2/P3 | 4 | 0 | ⬜ |
 | | **Tổng** | **42** | **17** | **~83%** |
@@ -317,23 +317,23 @@ Get-ChildItem frontend\src -Recurse -Include *.vue,*.js | Select-String 'stockta
 
 ---
 
-## 8. PHASE 4 — Module lương đang trống (≈5 ngày)
+## 8. PHASE 4 — Module lương (SpEL) — ✅ HOÀN THÀNH 07/12/2026
 
-### [ ] T4.1 — SalaryService + SpEL engine · L
-- `SpelExpressionParser` đọc `SalaryFormula.formulaExpression`; biến: `#baseSalary`, `#workDays`, `#commissionTotal`, `#overtime`, `#bonus`; cộng hoa hồng từ `SalaryConfig` × sản lượng `delivery_reports`.
-- **DoD:** unit test: 26 ngày công, 100 bình 12kg, hệ số 1.2 → đúng số kỳ vọng; công thức sai trả lỗi rõ ràng.
+### [x] T4.1 — SalaryService + SpEL engine · L · 07/12
+- `SalaryService` + `SalaryServiceImpl`: `SpelExpressionParser` với `SimpleEvaluationContext` đọc `SalaryFormula.formulaExpression`; hỗ trợ 5 biến `#baseSalary`, `#workDays`, `#commissionTotal`, `#overtime`, `#bonus`; validate cú pháp/biến hợp lệ và chặn injection.
+- Hoa hồng tính từ `SalaryConfig` × sản lượng `delivery_reports` trong tháng (kèm thưởng mốc `milestoneBonusThreshold`/`milestoneBonusAmount`).
+- **Test:** `SalaryServiceTest` (6 test cases, gồm 26 ngày công · 100 bình 12kg · hệ số 1.2 → 9.400.000đ và kiểm tra lỗi công thức sai).
 
-### [ ] T4.2 — API lương · M
-- `GET/PUT /api/v1/salary/configs`, `GET/PUT /api/v1/salary/formulas`, `POST /api/v1/salary/inputs`, `POST /api/v1/salary/calculate`, `POST /api/v1/salary/finalize`.
-- **DoD:** tính lương 1 tháng cho tất cả nhân viên trong 1 request, trả breakdown từng khoản.
+### [x] T4.2 — API lương · M · 07/12
+- `SalaryController` (`/api/v1/salary`): `GET/PUT /configs`, `GET/PUT /formulas`, `GET /payroll`, `POST /inputs`, `POST /calculate`, `POST /finalize`, `GET /my-commission` (phân quyền `ADMIN`, riêng `my-commission` mở cho `ADMIN` & `EMPLOYEE`).
+- Bổ sung cột `commission_total`, `is_finalized`, `finalized_at`, `finalized_by` vào `MonthlySalaryInput` và `database/init_schema_and_data.sql`; chặn tính lại/sửa/chốt lần 2 khi kỳ đã khóa.
 
-### [ ] T4.3 — SalaryView (Admin) · L
-- Cấu hình hoa hồng theo loại bình, sửa công thức, nhập ngày công/hệ số/thưởng, bảng lương tháng, chốt lương, in/xuất phiếu.
-- **DoD:** chốt lương tháng 11 cho 3 nhân viên; tháng đã chốt không tính lại được.
+### [x] T4.3 — SalaryView (Admin) · L · 07/12
+- `services/salaryService.js` + `views/SalaryView.vue`, route `/salary` (`ADMIN`), link "Lương" trên nav admin `EmployeeLayout.vue` (đã tối ưu layout flex-1 + shrink-0 cho 1366px).
+- Đủ tab Bảng Lương Tháng (nhập ngày công/tăng ca/thưởng, tính lương, chốt kỳ, xuất CSV, modal Phiếu Lương in được), Cấu Hình Hoa Hồng, và Công Thức Lương SpEL.
 
-### [ ] T4.4 — Hoa hồng cá nhân trong EmploymentView · S
-- Thẻ "Hoa hồng tháng này" cho shipper.
-- **DoD:** số khớp bảng lương của chính nhân viên đó.
+### [x] T4.4 — Hoa hồng cá nhân trong EmploymentView · S · 07/12
+- Thẻ "Hoa Hồng Tháng Này" trong `EmploymentView.vue` gọi `GET /api/v1/salary/my-commission`, hiển thị badge "Tạm tính" / "Đã chốt" và breakdown theo từng loại bình (chỉ hiện khi có sản lượng trong tháng).
 
 ---
 
@@ -409,6 +409,7 @@ Get-ChildItem frontend\src -Recurse -Include *.vue,*.js | Select-String 'stockta
 | 05/12/2026 | T1.8 | EmployeeLocationView + employeeLocationService (614 dòng), `components/map/OsmMap.vue` (slippy map OSM tự dựng, không thêm dependency), route `/locations`, nav "Vị Trí" (admin + nhân viên). Panel ghim GPS (`navigator.geolocation` + nhấp bản đồ), poll 20s, danh sách đội giao hàng (khoảng cách/cách đây/tín hiệu cũ). BE: `@PreAuthorize` 2 endpoint, chặn ghim hộ ngoài ADMIN, `activeOrdersCount` đếm thật từ `customer_orders`; `seedEmployeeLocations()` 2 shipper. Build 136 modules / EmployeeLocationView 26.42 kB. |
 | 05/12/2026 | T1.9 | EmploymentView: khối upload ảnh biên lai (input `capture` camera + preview + xoá ảnh), tải ngay qua `/files/upload`, cột "Biên Lai" trong bảng, modal xem ảnh dùng chung với modal Lịch Sử. BE vá `updateReport` để xoá được ảnh (chuỗi rỗng → null). Ảnh mẫu `public/receipts/phieu-giao-gas-mau.png` + seed vào phiếu Cơm Niêu. Build 136 modules / EmploymentView 32.97 kB, CSS 44.87 kB. |
 | 05/12/2026 | T1.10 | ProfileView (419 dòng) + profileService, route `/profile`, avatar/tên trên header thành link hồ sơ. BE: `PUT /auth/me`, `POST /auth/change-password`, `GET /auth/me` dùng `SecurityContext`; cột `users.password_changed_at` + `JwtUtil.extractIssuedAt()` + `JwtAuthenticationFilter` từ chối token phát hành trước lần đổi mật khẩu; `shouldNotFilter` chỉ còn login/register-customer; vá lỗ hổng `UserController` (trước đó ai đăng nhập cũng tạo/sửa/xoá user được) bằng `@PreAuthorize`. Build 138 modules / entry 174.53 kB (gzip 66.21 kB) / ProfileView 16.76 kB. |
+| 07/12/2026 | T4.1–T4.4 | Xong Phase 4 (Module lương SpEL): `SalaryService`/`Impl` + `SimpleEvaluationContext`, `SalaryController` (`/api/v1/salary/**`), bổ sung `is_finalized`/`commission_total` vào `MonthlySalaryInput` & `init_schema_and_data.sql`, `SalaryView.vue` (`/salary`), `salaryService.js`, thẻ hoa hồng cá nhân ở `EmploymentView.vue`, `SalaryServiceTest` (6 test cases). Vá kèm lỗi thiếu biến `before` ở `InventoryController.importFlexible`. |
 
 ---
 
