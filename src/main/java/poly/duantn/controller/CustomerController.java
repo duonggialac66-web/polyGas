@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import poly.duantn.dto.ApiResponse;
@@ -32,6 +33,7 @@ public class CustomerController {
      * GET /api/v1/customers
      */
     @GetMapping
+    @PreAuthorize("hasAnyRole('ADMIN', 'EMPLOYEE')")
     public ResponseEntity<ApiResponse<List<CustomerResponse>>> getAllCustomers() {
         log.info("API GET /api/v1/customers - Lấy toàn bộ danh bạ khách hàng");
         List<CustomerResponse> customers = customerService.getAllCustomers();
@@ -43,6 +45,7 @@ public class CustomerController {
      * GET /api/v1/customers/search?keyword=...
      */
     @GetMapping("/search")
+    @PreAuthorize("hasAnyRole('ADMIN', 'EMPLOYEE')")
     public ResponseEntity<ApiResponse<List<CustomerResponse>>> searchCustomers(
             @RequestParam(required = false) String keyword
     ) {
@@ -56,6 +59,7 @@ public class CustomerController {
      * POST /api/v1/customers
      */
     @PostMapping
+    @PreAuthorize("hasAnyRole('ADMIN', 'EMPLOYEE')")
     public ResponseEntity<ApiResponse<CustomerResponse>> createCustomer(
             @Valid @RequestBody CustomerRequest request
     ) {
@@ -97,6 +101,7 @@ public class CustomerController {
      * GET /api/v1/customers/{id}
      */
     @GetMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'EMPLOYEE')")
     public ResponseEntity<ApiResponse<CustomerResponse>> getCustomerById(@PathVariable UUID id) {
         log.info("API GET /api/v1/customers/{}", id);
         CustomerResponse customer = customerService.getCustomerById(id);
@@ -108,6 +113,7 @@ public class CustomerController {
      * PUT /api/v1/customers/{id}
      */
     @PutMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'EMPLOYEE')")
     public ResponseEntity<ApiResponse<CustomerResponse>> updateCustomer(
             @PathVariable UUID id,
             @Valid @RequestBody CustomerRequest request

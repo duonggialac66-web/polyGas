@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -40,6 +41,7 @@ import java.util.stream.Collectors;
  */
 @RestController
 @RequestMapping("/api/v1/inventories")
+@PreAuthorize("hasAnyRole('ADMIN', 'EMPLOYEE')")
 @RequiredArgsConstructor
 @Slf4j
 @Transactional(readOnly = true)
@@ -256,8 +258,6 @@ public class InventoryController {
                         .emptyQuantity(0)
                         .warningThreshold(threshold)
                         .build()));
-        Map<String, Object> before = inventorySnapshot(inventory);
-
         Map<String, Object> before = inventorySnapshot(inventory);
         int fullBefore = inventory.getFullQuantity() != null ? inventory.getFullQuantity() : 0;
         int emptyBefore = inventory.getEmptyQuantity() != null ? inventory.getEmptyQuantity() : 0;

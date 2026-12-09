@@ -81,8 +81,8 @@
           class="px-2.5 py-1.5 text-xs text-slate-800 bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:border-slate-800 transition-colors"
         >
           <option value="">Tất cả vai trò</option>
-          <option value="ROLE_ADMIN">Quản Trị Viên (ADMIN)</option>
-          <option value="ROLE_EMPLOYEE">Nhân Viên Giao Gas (EMPLOYEE)</option>
+          <option value="ADMIN">Quản Trị Viên (ADMIN)</option>
+          <option value="EMPLOYEE">Nhân Viên Giao Gas (EMPLOYEE)</option>
         </select>
 
         <select 
@@ -99,7 +99,11 @@
 
     <!-- Data Table -->
     <div class="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs mb-6">
-      <div v-if="loading" class="p-8 text-center text-xs text-slate-500">
+      <div v-if="loadError" class="p-4 m-4 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700">
+        {{ loadError }}
+      </div>
+
+      <div v-else-if="loading" class="p-8 text-center text-xs text-slate-500">
         Đang tải danh sách nhân sự...
       </div>
 
@@ -135,9 +139,9 @@
               <td class="py-3 px-4 text-center">
                 <span 
                   class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold"
-                  :class="u.role === 'ROLE_ADMIN' || u.role === 'ADMIN' ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-slate-100 text-slate-700 border border-slate-200'"
+                  :class="roleBadgeClass(u.role)"
                 >
-                  {{ u.role === 'ROLE_ADMIN' || u.role === 'ADMIN' ? 'ADMIN' : 'SHIPPER' }}
+                  {{ roleLabel(u.role) }}
                 </span>
               </td>
               <td class="py-3 px-4 text-right font-mono font-semibold text-slate-800">
@@ -154,7 +158,9 @@
                 </button>
               </td>
               <td class="py-3 px-4 text-right whitespace-nowrap">
+                <span v-if="isCustomerUser(u.role)" class="text-[11px] text-slate-400 italic">Quản lý ở Danh bạ KH</span>
                 <button 
+                  v-else
                   @click="openEditModal(u)"
                   class="text-slate-600 hover:text-slate-900 font-semibold px-2 py-1 rounded hover:bg-slate-100 transition-colors mr-1"
                 >
@@ -286,6 +292,7 @@ import apiClient from '../services/api.js'
 
 const users = ref([])
 const loading = ref(false)
+const loadError = ref('')
 const keyword = ref('')
 const selectedRole = ref('')
 const selectedStatus = ref('')
@@ -307,9 +314,32 @@ const form = reactive({
   baseSalary: 7000000
 })
 
+function normalizeRole(role) {
+  return String(role || '').trim().toUpperCase().replace(/^ROLE_/, '')
+}
+
+function isCustomerUser(role) {
+  return normalizeRole(role) === 'CUSTOMER'
+}
+
+function roleLabel(role) {
+  const r = normalizeRole(role)
+  if (r === 'ADMIN') return 'ADMIN'
+  if (r === 'EMPLOYEE') return 'SHIPPER'
+  if (r === 'CUSTOMER') return 'KHÁCH HÀNG'
+  return r || 'KHÔNG RÕ'
+}
+
+function roleBadgeClass(role) {
+  const r = normalizeRole(role)
+  if (r === 'ADMIN') return 'bg-indigo-50 text-indigo-700 border border-indigo-200'
+  if (r === 'CUSTOMER') return 'bg-amber-50 text-amber-700 border border-amber-200'
+  return 'bg-slate-100 text-slate-700 border border-slate-200'
+}
+
 const activeCount = computed(() => users.value.filter(u => u.status === 'ACTIVE').length)
 const inactiveCount = computed(() => users.value.filter(u => u.status === 'INACTIVE').length)
-const shipperCount = computed(() => users.value.filter(u => u.role === 'ROLE_EMPLOYEE' || u.role === 'EMPLOYEE').length)
+const shipperCount = computed(() => users.value.filter(u => normalizeRole(u.role) === 'EMPLOYEE').length)
 
 function formatCurrency(amount) {
   if (amount === undefined || amount === null) return '0 ₫'
@@ -318,6 +348,7 @@ function formatCurrency(amount) {
 
 async function fetchUsers() {
   loading.value = true
+  loadError.value = ''
   try {
     const params = {}
     if (keyword.value) params.keyword = keyword.value
@@ -328,6 +359,7 @@ async function fetchUsers() {
     users.value = res.data || res || []
   } catch (err) {
     console.error('Lỗi tải danh sách người dùng:', err)
+    loadError.value = err?.message || 'Không thể tải danh sách nhân sự.'
   } finally {
     loading.value = false
   }
@@ -347,6 +379,10 @@ function openCreateModal() {
 }
 
 function openEditModal(u) {
+  if (isCustomerUser(u.role)) {
+    alert('Tài khoản khách hàng được quản lý riêng tại mục Khách Hàng, không sửa vai trò tại màn Nhân sự.')
+    return
+  }
   modal.isOpen = true
   modal.isEdit = true
   modal.editId = u.id
@@ -355,8 +391,10 @@ function openEditModal(u) {
   form.username = u.username
   form.password = ''
   form.phone = u.phone || ''
-  form.role = (u.role === 'ROLE_ADMIN' || u.role === 'ADMIN') ? 'ADMIN' : 'EMPLOYEE'
-  form.baseSalary = u.baseSalary || 7000000
+  const normalized = normalizeRole(u.role)
+  form.role = normalized === 'ADMIN' ? 'ADMIN' : 'EMPLOYEE'
+  const salaryNum = Number(u.baseSalary)
+  form.baseSalary = Number.isFinite(salaryNum) ? salaryNum : 0
 }
 
 function closeModal() {
