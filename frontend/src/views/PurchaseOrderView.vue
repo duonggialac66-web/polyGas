@@ -534,6 +534,7 @@
             <h3 class="text-sm font-bold text-slate-900 uppercase tracking-tight">Nhập Kho Đối Soát</h3>
             <p class="text-[11px] text-slate-600 mt-0.5">
               Đơn {{ receiveModal.order?.orderCode || '—' }} · NCC: {{ receiveModal.order?.supplierName || '—' }}
+              <span v-if="receiveForm.supplierDebt > 0" class="ml-1 text-amber-600 font-semibold">· Đang nợ: {{ receiveForm.supplierDebt }} vỏ</span>
             </p>
           </div>
           <button @click="closeReceiveModal" class="text-slate-400 hover:text-slate-600" aria-label="Đóng">
@@ -550,7 +551,7 @@
             <p class="font-semibold">Hướng dẫn đối soát:</p>
             <ul class="list-disc list-inside mt-1 space-y-0.5 text-[11px]">
               <li><strong>Số bình nhận:</strong> Số bình đầy thực tế nhận từ NCC (mặc định = số lượng đặt)</li>
-              <li><strong>Vỏ đổi trả:</strong> Số vỏ bình rỗng trả lại NCC (mặc định = số bình nhận)</li>
+              <li><strong>Vỏ đổi trả:</strong> Số vỏ bình rỗng trả lại NCC (mặc định = số bình nhận). Có thể trả vượt để trừ nợ NCC.</li>
               <li><strong>Vỏ nợ:</strong> Số vỏ còn thiếu. Nếu bỏ trống = trả đủ vỏ. Hệ thống tự tính nếu chưa nhập.</li>
             </ul>
           </div>
@@ -662,7 +663,7 @@ const detail = reactive({ isOpen: false, loading: false, order: null })
 
 // Receive modal state
 const receiveModal = reactive({ isOpen: false, loading: false, order: null })
-const receiveForm = reactive({ items: [] })
+const receiveForm = reactive({ items: [], supplierDebt: 0 })
 
 const form = reactive({
   supplierId: '',
@@ -876,7 +877,9 @@ function validateForm() {
     if (item.unitPrice === null || item.unitPrice === '' || Number(item.unitPrice) < 0) itemsValid = false
     const exchanged = Number(item.emptyExchangedQty) || 0
     const owed = Number(item.emptyOwedQty) || 0
-    if (exchanged + owed > (Number(item.quantity) || 0)) itemsValid = false
+    const qty = Number(item.quantity) || 0
+    if (exchanged > qty && owed > 0) itemsValid = false
+    else if (exchanged <= qty && exchanged + owed > qty) itemsValid = false
     if (owed > 0 && !form.allowEmptyDebt) itemsValid = false
   })
   if (!itemsValid) {
@@ -923,6 +926,8 @@ async function submitForm() {
     }
 
     closeModal()
+    // Reset bộ lọc để thấy đơn mới
+    filters.status = ''
     await fetchOrders()
   } catch (err) {
     if (err.fieldErrors && Object.keys(err.fieldErrors).length > 0) {
@@ -941,6 +946,12 @@ async function changeStatus(po, status) {
 
   try {
     await purchaseOrderService.updateStatus(po.id, status)
+    // Đóng mọi modal đang mở
+    modal.isOpen = false
+    detail.isOpen = false
+    receiveModal.isOpen = false
+    // Reset bộ lọc về "Tất cả" để thấy đơn ở trạng thái mới
+    filters.status = ''
     showToast(`Đã chuyển đơn ${po.orderCode} sang trạng thái ${poStatusMeta(status).label}`)
     await fetchOrders()
   } catch (err) {
@@ -956,6 +967,9 @@ async function receiveOrder(po) {
   try {
     const full = await purchaseOrderService.getPurchaseOrderById(po.id)
     receiveModal.order = full
+    // Lấy số vỏ đang nợ NCC để hiển thị và validate
+    const supplier = suppliers.value.find(s => s.id === full.supplierId)
+    receiveForm.supplierDebt = supplier?.owedEmptyQty || 0
     receiveForm.items = (full.items || []).map(item => ({
       gasTypeName: item.gasTypeName,
       containerType: item.containerType || item.gasTypeName,
@@ -979,12 +993,13 @@ function closeReceiveModal() {
 }
 
 function calcReceiveOwed(item) {
-  // Nếu bỏ trống vỏ nợ => tự tính = receivedQty - emptyExchangedQty
   const received = Number(item.receivedQty) || 0
   const exchanged = Number(item.emptyExchangedQty) || 0
   if (exchanged >= received) {
+    // Trả vượt hoặc trả đủ: không nợ thêm, phần vượt trừ nợ NCC
     item.emptyOwedQty = 0
   } else {
+    // Trả thiếu: còn nợ thêm
     item.emptyOwedQty = received - exchanged
   }
 }
@@ -1004,14 +1019,18 @@ async function submitReceive() {
       return
     }
     if (item.emptyExchangedQty > item.receivedQty) {
-      showToast('Số vỏ đổi trả không được vượt quá số bình nhận', 'error')
-      return
+      const excess = item.emptyExchangedQty - item.receivedQty
+      const debt = receiveForm.supplierDebt || 0
+      if (excess > debt) {
+        showToast(`Số vỏ trả vượt (${excess}) không được vượt quá nợ NCC hiện tại (${debt})`, 'error')
+        return
+      }
     }
     calcReceiveOwed(item)
   }
 
   try {
-    // Cập nhật lại đơn với số lượng thực nhận rồi chuyển RECEIVED
+    // Cập nhật lại đơn với số lượng thực nhận (KHÔNG đổi trạng thái ở đây)
     const payload = {
       supplierId: po.supplierId,
       orderCode: po.orderCode,
@@ -1019,7 +1038,6 @@ async function submitReceive() {
       expectedDate: po.expectedDate,
       allowEmptyDebt: true,
       notes: po.notes,
-      status: 'RECEIVED',
       items: receiveForm.items.map(item => ({
         gasTypeName: item.gasTypeName,
         inventoryId: null,
@@ -1030,9 +1048,12 @@ async function submitReceive() {
       }))
     }
     await purchaseOrderService.updatePurchaseOrder(po.id, payload)
+    // Chuyển trạng thái sang RECEIVED (backend sẽ tự động cập nhật tồn kho)
     await purchaseOrderService.updateStatus(po.id, 'RECEIVED')
     showToast(`Đã nhập kho đơn ${po.orderCode}`)
     closeReceiveModal()
+    // Reset bộ lọc để thấy đơn đã nhập kho
+    filters.status = ''
     await fetchOrders()
   } catch (err) {
     showToast(err.message || 'Nhập kho thất bại', 'error')
@@ -1045,6 +1066,7 @@ async function deleteOrder(po) {
   try {
     await purchaseOrderService.deletePurchaseOrder(po.id)
     showToast(`Đã xoá đơn ${po.orderCode}`)
+    filters.status = ''
     await fetchOrders()
   } catch (err) {
     showToast(err.message || 'Xoá đơn thất bại', 'error')

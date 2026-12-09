@@ -271,25 +271,6 @@
           </router-link>
         </div>
 
-        <!-- Nhập hàng từ Nhà Cung Cấp trong ngày -->
-        <div class="bg-white border border-slate-200 rounded-xl p-5 shadow-2xs">
-          <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-3">
-            <h3 class="text-sm font-bold text-slate-900 uppercase tracking-tight">Nhập Hàng NCC Trong Ngày</h3>
-            <router-link to="/purchase-report" class="text-[11px] font-semibold text-sky-700 hover:underline">
-              Chi tiết
-            </router-link>
-          </div>
-          <div class="space-y-2.5 text-xs">
-            <div class="flex justify-between">
-              <span class="text-slate-500">Số đơn đặt hàng NCC:</span>
-              <span class="font-mono font-bold text-slate-900">{{ purchaseMetrics.orderCount }} đơn</span>
-            </div>
-            <div class="flex justify-between">
-              <span class="text-slate-500">Tổng giá trị nhập ngày {{ currentDate }}:</span>
-              <span class="font-mono font-bold text-slate-900">{{ formatCurrency(purchaseMetrics.totalAmount) }}</span>
-            </div>
-          </div>
-        </div>
       </div>
     </div>
 
@@ -386,7 +367,6 @@ import debtService from '../services/debtService.js'
 import { deliveryReportService } from '../services/deliveryReportService.js'
 import { expenseService } from '../services/expenseService.js'
 import { inventoryService } from '../services/inventoryService.js'
-import reportService from '../services/reportService.js'
 import { FALLBACK_IMAGE, formatDateTime, resolveImageUrl } from '../utils/shop.js'
 
 const currentDate = ref(new Date().toISOString().split('T')[0])
@@ -396,7 +376,6 @@ const expensesList = ref([])
 const customerOrders = ref([])
 const debtsList = ref([])
 const customersList = ref([])
-const purchaseReport = ref(null)
 const loading = ref(true)
 const loadError = ref('')
 const lastUpdatedAt = ref('')
@@ -460,14 +439,6 @@ const orderMetrics = computed(() => {
 
 const recentOnlineOrders = computed(() => customerOrders.value.slice(0, 5))
 
-const purchaseMetrics = computed(() => {
-  const pr = purchaseReport.value
-  return {
-    orderCount: Number(pr?.totalOrders ?? pr?.items?.length ?? 0),
-    totalAmount: Number(pr?.totalAmount ?? 0)
-  }
-})
-
 const expensesMetrics = computed(() => {
   const totalAmount = expensesList.value.reduce((sum, e) => sum + (Number(e.amount) || 0), 0)
   return { totalAmount }
@@ -501,14 +472,13 @@ async function loadAllData() {
     })
 
   try {
-    const [repRes, invRes, expRes, ordersRes, debtsRes, custRes, poRes] = await Promise.all([
+    const [repRes, invRes, expRes, ordersRes, debtsRes, custRes] = await Promise.all([
       track(deliveryReportService.getTodayReports(currentDate.value), { data: [] }),
       track(inventoryService.getInventories(), { data: [] }),
       track(expenseService.getTodayExpenses(currentDate.value), { data: [] }),
       track(customerOrderService.getOrders(), []),
       track(debtService.getDebts(), []),
-      track(customerService.getAll(), { data: [] }),
-      track(reportService.getPurchaseReport({ from: currentDate.value, to: currentDate.value, includeUnreceived: true }), null)
+      track(customerService.getAll(), { data: [] })
     ])
 
     reports.value = repRes?.data || []
@@ -517,7 +487,6 @@ async function loadAllData() {
     customerOrders.value = Array.isArray(ordersRes) ? ordersRes : []
     debtsList.value = Array.isArray(debtsRes) ? debtsRes : []
     customersList.value = Array.isArray(custRes?.data) ? custRes.data : (Array.isArray(custRes) ? custRes : [])
-    purchaseReport.value = poRes
     lastUpdatedAt.value = new Date().toLocaleTimeString('vi-VN', { hour12: false })
 
     if (failedEndpoints > 0) {

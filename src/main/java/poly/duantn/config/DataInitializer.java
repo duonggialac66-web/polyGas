@@ -13,8 +13,6 @@ import poly.duantn.entity.enums.CustomerOrderStatus;
 import poly.duantn.entity.enums.PaymentStatus;
 import poly.duantn.entity.enums.PurchaseOrderStatus;
 import poly.duantn.entity.enums.Role;
-import poly.duantn.entity.enums.StockQuantityType;
-import poly.duantn.entity.enums.StockTransactionType;
 import poly.duantn.entity.enums.SupplierCylinderTransactionType;
 import poly.duantn.entity.enums.UserStatus;
 import poly.duantn.repository.*;
@@ -48,12 +46,12 @@ public class DataInitializer implements CommandLineRunner {
     private final SupplierRepository supplierRepository;
     private final PurchaseOrderRepository purchaseOrderRepository;
     private final SupplierCylinderTransactionRepository supplierCylinderTransactionRepository;
-    private final StockTransactionRepository stockTransactionRepository;
     private final NotificationRepository notificationRepository;
     private final CustomerOrderRepository customerOrderRepository;
     private final DocumentChangeLogRepository documentChangeLogRepository;
     private final EmployeeLocationRepository employeeLocationRepository;
     private final SupplierItemRepository supplierItemRepository;
+    private final PurchaseOrderItemRepository purchaseOrderItemRepository;
     private final PasswordEncoder passwordEncoder;
     private final JdbcTemplate jdbcTemplate;
 
@@ -67,14 +65,20 @@ public class DataInitializer implements CommandLineRunner {
             // Bước 0: Migration mat_hang_ncc - thay ton_kho_id bằng ten_loai_gas
             migrateMatHangNcc();
 
+            // Bước 0.5: Sửa dữ liệu đơn nhập kho cũ không có inventory reference
+            fixReceivedPOInventory();
+
+            // Bước 0.6: Sửa sổ công nợ vỏ NCC cho các đơn đã nhập kho nhưng chưa ghi nợ
+            fixSupplierCylinderDebt();
+
             // Bước 1: Ép SQL Server chuyển đổi các cột còn là VARCHAR sang NVARCHAR
             alterColumnsToNvarchar();
 
-            // Bước 2: Kiểm tra cờ resetOnStartup hoặc dữ liệu cũ bị lỗi font để dọn dẹp
-            if (resetOnStartup || isOldDataCorrupted()) {
-                log.info(">>> [PolyGas] Phát hiện dữ liệu cũ bị lỗi font hoặc cờ reset=true. Bắt đầu xóa sạch dữ liệu cũ...");
-                cleanOldData();
-            }
+            // Bước 2: Bỏ qua cleanOldData - seed methods tự kiểm tra count() > 0 để không ghi đè dữ liệu người dùng
+            // if (resetOnStartup || isOldDataCorrupted()) {
+            //     log.info(">>> [PolyGas] Phát hiện dữ liệu cũ bị lỗi font hoặc cờ reset=true. Bắt đầu xóa sạch dữ liệu cũ...");
+            //     cleanOldData();
+            // }
 
             seedUsers();
             seedInventories();
@@ -89,7 +93,6 @@ public class DataInitializer implements CommandLineRunner {
             seedSupplierItems();
             seedSupplierCylinderTransactions();
             seedPurchaseOrders();
-            seedStockTransactions();
             seedDeliveryReports();
             seedExpenses();
             seedNotifications();
@@ -177,6 +180,133 @@ public class DataInitializer implements CommandLineRunner {
     }
 
     /**
+     * Migration: Sửa các đơn đặt hàng NCC đã RECEIVED nhưng items không có inventory reference
+     * (do gasTypeName không khớp containerType trong kho tại thời điểm nhập)
+     */
+    private void fixReceivedPOInventory() {
+        try {
+            List<PurchaseOrder> receivedPOs = purchaseOrderRepository.findAll().stream()
+                    .filter(po -> po.getStatus() == PurchaseOrderStatus.RECEIVED)
+                    .collect(java.util.stream.Collectors.toList());
+
+            int fixedCount = 0;
+            for (PurchaseOrder po : receivedPOs) {
+                if (po.getItems() == null || po.getItems().isEmpty()) continue;
+
+                for (PurchaseOrderItem item : po.getItems()) {
+                    if (item.getInventory() != null) continue; // Đã có inventory, bỏ qua
+
+                    String gasTypeName = item.getGasTypeName();
+                    if (gasTypeName == null || gasTypeName.isBlank()) continue;
+
+                    // Tìm hoặc tạo mới inventory
+                    Inventory inventory = inventoryRepository.findByContainerType(gasTypeName.trim()).orElse(null);
+                    if (inventory == null) {
+                        inventory = inventoryRepository.save(Inventory.builder()
+                                .containerType(gasTypeName.trim())
+                                .fullQuantity(0)
+                                .emptyQuantity(0)
+                                .warningThreshold(10)
+                                .defaultMinPrice(0.0)
+                                .description("Tự động tạo khi sửa dữ liệu đơn nhập kho")
+                                .build());
+                        log.info("  -> Tự động tạo tồn kho mới: {}", gasTypeName.trim());
+                    }
+
+                    // Cập nhật số lượng tồn kho
+                    int qty = item.getQuantity() != null ? item.getQuantity() : 0;
+                    int exchanged = item.getEmptyExchangedQty() != null ? item.getEmptyExchangedQty() : 0;
+                    int fullBefore = inventory.getFullQuantity() != null ? inventory.getFullQuantity() : 0;
+                    int emptyBefore = inventory.getEmptyQuantity() != null ? inventory.getEmptyQuantity() : 0;
+
+                    inventory.setFullQuantity(fullBefore + qty);
+                    if (exchanged > 0) {
+                        inventory.setEmptyQuantity(Math.max(0, emptyBefore - exchanged));
+                    }
+                    inventory.setUpdatedAt(LocalDateTime.now());
+                    inventoryRepository.save(inventory);
+
+                    // Gán inventory vào item
+                    item.setInventory(inventory);
+                    purchaseOrderItemRepository.save(item);
+
+                    fixedCount++;
+                    log.info("  -> Đã sửa item gasTypeName='{}' qty={} cho đơn {}", gasTypeName, qty, po.getOrderCode());
+                }
+            }
+
+            if (fixedCount > 0) {
+                log.info("-> Migration fixReceivedPOInventory: đã sửa {} dòng mặt hàng từ {} đơn", fixedCount, receivedPOs.size());
+            } else {
+                log.info("-> Migration fixReceivedPOInventory: không có dữ liệu cần sửa");
+            }
+        } catch (Exception e) {
+            log.warn("-> Lỗi migration fixReceivedPOInventory: {}", e.getMessage());
+        }
+    }
+
+    /**
+     * Migration: Ghi sổ công nợ vỏ NCC cho các đơn đã RECEIVED nhưng chưa có giao dịch nợ
+     * (bù đắp cho migration fixReceivedPOInventory chưa ghi nợ)
+     */
+    private void fixSupplierCylinderDebt() {
+        try {
+            List<PurchaseOrder> receivedPOs = purchaseOrderRepository.findAll().stream()
+                    .filter(po -> po.getStatus() == PurchaseOrderStatus.RECEIVED)
+                    .collect(java.util.stream.Collectors.toList());
+
+            int debtFixed = 0;
+            for (PurchaseOrder po : receivedPOs) {
+                if (po.getItems() == null || po.getItems().isEmpty()) continue;
+                if (po.getSupplier() == null) continue;
+
+                // Kiểm tra xem đơn này đã có giao dịch nợ vỏ chưa
+                boolean hasDebtTx = supplierCylinderTransactionRepository
+                        .existsByPurchaseOrderIdAndTransactionType(po.getId(), SupplierCylinderTransactionType.DEBT_IMPORT);
+                if (hasDebtTx) continue; // Đã có giao dịch nợ, bỏ qua
+
+                // Tính tổng vỏ nợ của đơn
+                int totalOwed = po.getItems().stream()
+                        .mapToInt(item -> item.getEmptyOwedQty() != null ? item.getEmptyOwedQty() : 0)
+                        .sum();
+                if (totalOwed <= 0) continue; // Không có nợ, bỏ qua
+
+                // Tính số dư vỏ hiện tại của NCC
+                Supplier supplier = po.getSupplier();
+                int currentOwed = supplier.getOwedEmptyQty() != null ? supplier.getOwedEmptyQty() : 0;
+                int newBalance = currentOwed + totalOwed;
+
+                // Ghi giao dịch nợ vỏ
+                supplierCylinderTransactionRepository.save(SupplierCylinderTransaction.builder()
+                        .supplier(supplier)
+                        .transactionType(SupplierCylinderTransactionType.DEBT_IMPORT)
+                        .quantityChange(totalOwed)
+                        .balanceAfter(newBalance)
+                        .purchaseOrder(po)
+                        .performedBy(po.getCreatedBy())
+                        .notes("Sửa dữ liệu - Nợ vỏ từ đơn " + po.getOrderCode())
+                        .build());
+
+                // Cập nhật số dư vỏ NCC
+                supplier.setOwedEmptyQty(newBalance);
+                supplierRepository.save(supplier);
+
+                debtFixed++;
+                log.info("  -> Đã ghi nợ vỏ {} cho NCC '{}' từ đơn {} ({} → {})",
+                        totalOwed, supplier.getName(), po.getOrderCode(), currentOwed, newBalance);
+            }
+
+            if (debtFixed > 0) {
+                log.info("-> Migration fixSupplierCylinderDebt: đã sửa công nợ vỏ cho {} đơn", debtFixed);
+            } else {
+                log.info("-> Migration fixSupplierCylinderDebt: không có dữ liệu cần sửa");
+            }
+        } catch (Exception e) {
+            log.warn("-> Lỗi migration fixSupplierCylinderDebt: {}", e.getMessage());
+        }
+    }
+
+    /**
      * Tự động chuyển đổi các cột còn mang kiểu VARCHAR sang NVARCHAR trực tiếp trên SQL Server
      */
     private void alterColumnsToNvarchar() {
@@ -227,7 +357,6 @@ public class DataInitializer implements CommandLineRunner {
             deleteRowsIfExists(
                     "mat_hang_ncc",
                     "giao_dich_vo_ncc",
-                    "nhat_ky_kho",
                     "thong_bao",
                     "nhat_ky_thay_doi",
                     "chi_tiet_don_khach",
@@ -1083,57 +1212,6 @@ public class DataInitializer implements CommandLineRunner {
         }
         po.recalculateTotalAmount();
         purchaseOrderRepository.save(po);
-    }
-
-    /**
-     * Nạp một dòng "Tồn đầu kỳ" cho mỗi loại bình đang có tồn, để màn Nhật ký kho
-     * có dữ liệu mở sổ và khớp với số tồn hiện tại trên danh mục kho.
-     */
-    private void seedStockTransactions() {
-        try {
-            if (stockTransactionRepository.count() > 0) {
-                return;
-            }
-            User admin = userRepository.findByUsername("admin").orElse(null);
-            if (admin == null) {
-                return;
-            }
-            LocalDateTime timestamp = LocalDateTime.now().minusDays(20);
-            for (Inventory inv : inventoryRepository.findAll()) {
-                int full = inv.getFullQuantity() != null ? inv.getFullQuantity() : 0;
-                int empty = inv.getEmptyQuantity() != null ? inv.getEmptyQuantity() : 0;
-
-                if (full > 0) {
-                    stockTransactionRepository.save(StockTransaction.builder()
-                            .inventory(inv)
-                            .performedBy(admin)
-                            .transactionType(StockTransactionType.ADJUST)
-                            .quantityType(StockQuantityType.FULL)
-                            .quantityChange(full)
-                            .quantityBefore(0)
-                            .quantityAfter(full)
-                            .notes("Tồn bình đầy đầu kỳ")
-                            .createdAt(timestamp)
-                            .build());
-                }
-                if (empty > 0) {
-                    stockTransactionRepository.save(StockTransaction.builder()
-                            .inventory(inv)
-                            .performedBy(admin)
-                            .transactionType(StockTransactionType.ADJUST)
-                            .quantityType(StockQuantityType.EMPTY)
-                            .quantityChange(empty)
-                            .quantityBefore(0)
-                            .quantityAfter(empty)
-                            .notes("Tồn vỏ rỗng đầu kỳ")
-                            .createdAt(timestamp)
-                            .build());
-                }
-            }
-            log.info("-> Đã seed nhật ký kho: ghi tồn đầu kỳ cho các loại bình hiện có");
-        } catch (Exception ex) {
-            log.warn("-> Bỏ qua nạp nhật ký kho: {}", ex.getMessage());
-        }
     }
 
     private void seedCylinderHistory(String supplierName, int importQty, int returnedQty, User performedBy) {

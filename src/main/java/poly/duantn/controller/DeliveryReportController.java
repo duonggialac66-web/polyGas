@@ -19,8 +19,6 @@ import poly.duantn.entity.User;
 import poly.duantn.entity.enums.CustomerOrderStatus;
 import poly.duantn.entity.enums.PaymentStatus;
 import poly.duantn.entity.enums.Role;
-import poly.duantn.entity.enums.StockQuantityType;
-import poly.duantn.entity.enums.StockTransactionType;
 import poly.duantn.exception.BadRequestException;
 import poly.duantn.exception.ResourceNotFoundException;
 import poly.duantn.repository.CustomerOrderRepository;
@@ -29,7 +27,6 @@ import poly.duantn.repository.DeliveryReportRepository;
 import poly.duantn.repository.InventoryRepository;
 import poly.duantn.repository.UserRepository;
 import poly.duantn.service.DeliveryReportService;
-import poly.duantn.service.StockTransactionService;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -54,7 +51,6 @@ public class DeliveryReportController {
         private final CustomerRepository customerRepository;
         private final CustomerOrderRepository customerOrderRepository;
         private final DeliveryReportService deliveryReportService;
-        private final StockTransactionService stockTransactionService;
 
         /**
          * Lấy lịch sử giao hàng theo khoảng ngày (fromDate, toDate) của shipper hoặc toàn hệ thống
@@ -193,16 +189,6 @@ public class DeliveryReportController {
                         inventoryRepository.save(inventory);
 
                         String customerLabel = request.getCustomerName().trim();
-                        stockTransactionService.recordChange(inventory, StockTransactionType.SALE,
-                                        StockQuantityType.FULL, fullBefore, fullAfter,
-                                        request.getCustomerOrderId() != null ? request.getCustomerOrderId().toString() : null,
-                                        "Xuất bán cho khách " + customerLabel);
-                        if (emptyAfter != emptyBefore) {
-                                stockTransactionService.recordChange(inventory, StockTransactionType.SALE,
-                                                StockQuantityType.EMPTY, emptyBefore, emptyAfter,
-                                                request.getCustomerOrderId() != null ? request.getCustomerOrderId().toString() : null,
-                                                "Thu vỏ từ khách " + customerLabel);
-                        }
                 } else {
                         log.info("Bỏ qua trừ tồn kho vì đơn khách {} đã ở trạng thái Hoàn thành",
                                         request.getCustomerOrderId());

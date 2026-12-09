@@ -36,8 +36,6 @@
             <SidebarLink to="/suppliers" icon="building" label="Nhà cung cấp" />
             <SidebarLink to="/supplier-debts" icon="arrow-left-right" label="Công nợ vỏ NCC" />
             <SidebarLink to="/stocktakes" icon="checklist" label="Kiểm kê kho" />
-            <SidebarLink to="/stock-ledger" icon="book" label="Nhật ký kho" />
-            <SidebarLink to="/purchase-report" icon="chart" label="Báo cáo nhập hàng" />
           </SidebarGroup>
 
           <SidebarGroup title="Tài chính">
@@ -201,9 +199,7 @@ const PAGE_TITLES = {
   '/inventory': 'Tồn kho',
   '/suppliers': 'Nhà cung cấp',
   '/supplier-debts': 'Công nợ vỏ NCC',
-  '/stock-ledger': 'Nhật ký kho',
   '/purchase-orders': 'Đặt hàng NCC',
-  '/purchase-report': 'Báo cáo nhập hàng',
   '/stocktakes': 'Kiểm kê',
   '/customers': 'Khách hàng',
   '/customer-prices': 'Bảng giá riêng',
