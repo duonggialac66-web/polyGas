@@ -25,6 +25,7 @@ import poly.duantn.repository.InventoryRepository;
 import poly.duantn.repository.StocktakeRepository;
 import poly.duantn.repository.UserRepository;
 import poly.duantn.service.DocumentChangeLogService;
+import poly.duantn.service.StockTransactionService;
 import poly.duantn.service.impl.DocumentChangeLogServiceImpl;
 import poly.duantn.service.impl.StocktakeServiceImpl;
 
@@ -46,6 +47,7 @@ public class StocktakeAuditLogTest {
     @Mock private UserRepository userRepository;
     @Mock private DocumentChangeLogRepository documentChangeLogRepository;
     @Mock private DocumentChangeLogService documentChangeLogService;
+    @Mock private StockTransactionService stockTransactionService;
 
     @InjectMocks private StocktakeServiceImpl stocktakeService;
 

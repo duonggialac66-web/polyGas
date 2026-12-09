@@ -32,7 +32,7 @@ const ShopProfileView = () => import('../views/shop/ShopProfileView.vue')
 const ShopRegisterView = () => import('../views/shop/ShopRegisterView.vue')
 
 function getRole() {
-  return localStorage.getItem('role') || 'EMPLOYEE'
+  return localStorage.getItem('role') || ''
 }
 
 function isAdminRole() {
@@ -173,7 +173,7 @@ const routes = [
     meta: {
       title: 'Đối Soát Thu Chi & Báo Cáo Ca - PolyGas',
       requiresAuth: true,
-      roles: STAFF_ROLES
+      roles: ['ADMIN', 'ROLE_ADMIN']
     }
   },
   {
