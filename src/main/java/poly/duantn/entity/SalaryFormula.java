@@ -8,7 +8,7 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 @Entity
-@Table(name = "salary_formulas")
+@Table(name = "cong_thuc_luong")
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -20,26 +20,26 @@ public class SalaryFormula {
     @Column(name = "id", updatable = false, nullable = false)
     private UUID id;
 
-    @Column(name = "name", nullable = false, columnDefinition = "NVARCHAR(255)")
+    @Column(name = "ten", nullable = false, columnDefinition = "NVARCHAR(255)")
     private String name;
 
-    @Column(name = "formula_expression", nullable = false, length = 1000)
+    @Column(name = "bieu_thuc", nullable = false, length = 1000)
     private String formulaExpression;
 
-    @Column(name = "is_active", nullable = false)
+    @Column(name = "hieu_luc", nullable = false)
     @Builder.Default
     private Boolean isActive = true;
 
-    @Column(name = "effective_date", nullable = false)
+    @Column(name = "ngay_hieu_luc", nullable = false)
     private LocalDate effectiveDate;
 
-    @Column(name = "description", length = 1000, columnDefinition = "NVARCHAR(1000)")
+    @Column(name = "mo_ta", length = 1000, columnDefinition = "NVARCHAR(1000)")
     private String description;
 
-    @Column(name = "created_at", nullable = false, updatable = false)
+    @Column(name = "ngay_tao", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
-    @Column(name = "updated_at", nullable = false)
+    @Column(name = "ngay_cap_nhat", nullable = false)
     private LocalDateTime updatedAt;
 
     @PrePersist

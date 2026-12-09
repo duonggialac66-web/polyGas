@@ -10,14 +10,14 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Entity bảng customer_orders: Đơn đặt gas trực tuyến của khách hàng
+ * Entity bảng don_dat_khach: Đơn đặt gas trực tuyến của khách hàng
  */
 @Entity
 @Table(
-    name = "customer_orders",
+    name = "don_dat_khach",
     indexes = {
-        @Index(name = "IX_CustomerOrders_Status", columnList = "status"),
-        @Index(name = "IX_CustomerOrders_Employee", columnList = "assigned_employee_id")
+        @Index(name = "IX_DonDatKhach_TrangThai", columnList = "trang_thai"),
+        @Index(name = "IX_DonDatKhach_NhanVien", columnList = "nhan_vien_phan_cong_id")
     }
 )
 @Data
@@ -33,49 +33,49 @@ public class CustomerOrderEntity {
     @Column(name = "id", updatable = false, nullable = false)
     private UUID id;
 
-    @Column(name = "order_code", nullable = false, unique = true, length = 50, columnDefinition = "NVARCHAR(50)")
+    @Column(name = "ma_don", nullable = false, unique = true, length = 50, columnDefinition = "NVARCHAR(50)")
     private String orderCode;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "customer_id", nullable = false)
+    @JoinColumn(name = "khach_hang_id", nullable = false)
     private Customer customer;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "assigned_employee_id")
+    @JoinColumn(name = "nhan_vien_phan_cong_id")
     private User assignedEmployee;
 
-    @Column(name = "delivery_address", nullable = false, length = 500, columnDefinition = "NVARCHAR(500)")
+    @Column(name = "dia_chi_giao", nullable = false, length = 500, columnDefinition = "NVARCHAR(500)")
     private String deliveryAddress;
 
-    @Column(name = "latitude")
+    @Column(name = "vi_do")
     private Double latitude;
 
-    @Column(name = "longitude")
+    @Column(name = "kinh_do")
     private Double longitude;
 
-    @Column(name = "total_amount", nullable = false)
+    @Column(name = "tong_tien", nullable = false)
     @Builder.Default
     private Double totalAmount = 0.0;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "status", nullable = false, length = 20)
+    @Column(name = "trang_thai", nullable = false, length = 20)
     @Builder.Default
     private CustomerOrderStatus status = CustomerOrderStatus.PENDING;
 
-    @Column(name = "cancel_reason", length = 500, columnDefinition = "NVARCHAR(500)")
+    @Column(name = "ly_do_huy", length = 500, columnDefinition = "NVARCHAR(500)")
     private String cancelReason;
 
-    @Column(name = "notes", length = 1000, columnDefinition = "NVARCHAR(1000)")
+    @Column(name = "ghi_chu", length = 1000, columnDefinition = "NVARCHAR(1000)")
     private String notes;
 
     @OneToMany(mappedBy = "customerOrder", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<CustomerOrderItemEntity> items = new ArrayList<>();
 
-    @Column(name = "created_at", nullable = false, updatable = false)
+    @Column(name = "ngay_tao", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
-    @Column(name = "updated_at", nullable = false)
+    @Column(name = "ngay_cap_nhat", nullable = false)
     private LocalDateTime updatedAt;
 
     /**

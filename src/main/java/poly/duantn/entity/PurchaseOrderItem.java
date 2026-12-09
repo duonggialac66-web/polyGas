@@ -6,10 +6,10 @@ import lombok.*;
 import java.util.UUID;
 
 /**
- * Entity bảng purchase_order_items: Chi tiết mặt hàng nhập & đổi/nợ vỏ bình với NCC
+ * Entity bảng chi_tiet_don_nhap: Chi tiết mặt hàng nhập & đổi/nợ vỏ bình với NCC
  */
 @Entity
-@Table(name = "purchase_order_items")
+@Table(name = "chi_tiet_don_nhap")
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -24,29 +24,29 @@ public class PurchaseOrderItem {
     private UUID id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "purchase_order_id", nullable = false)
+    @JoinColumn(name = "don_nhap_id", nullable = false)
     private PurchaseOrder purchaseOrder;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "inventory_id", nullable = false)
+    @JoinColumn(name = "ton_kho_id", nullable = false)
     private Inventory inventory;
 
-    @Column(name = "quantity", nullable = false)
+    @Column(name = "so_luong", nullable = false)
     private Integer quantity;
 
-    @Column(name = "empty_exchanged_qty", nullable = false)
+    @Column(name = "vo_doi_tra", nullable = false)
     @Builder.Default
     private Integer emptyExchangedQty = 0;
 
-    @Column(name = "empty_owed_qty", nullable = false)
+    @Column(name = "vo_no", nullable = false)
     @Builder.Default
     private Integer emptyOwedQty = 0;
 
-    @Column(name = "unit_price", nullable = false)
+    @Column(name = "don_gia", nullable = false)
     @Builder.Default
     private Double unitPrice = 0.0;
 
-    @Column(name = "subtotal", nullable = false)
+    @Column(name = "thanh_tien", nullable = false)
     @Builder.Default
     private Double subtotal = 0.0;
 

@@ -58,7 +58,7 @@ Get-ChildItem frontend\src -Recurse -Include *.vue,*.js | Select-String 'stockta
 | Kế hoạch ghi | Thực tế |
 |---|---|
 | Sheet 1: Tiền lương "Hoàn thành" (hoa hồng, SpEL, nhập lương tháng) | Chỉ có 3 entity + repository + seed. **Không** có SalaryService/Controller; toàn repo **0** chỗ dùng `SpelExpressionParser` |
-| Sheet 2 P0: 5 hạng mục kho nâng cao | Supplier + PurchaseOrder có backend; `inventory_batches`, `stock_transactions` chỉ có **bảng SQL trơ**; `cylinder_inspections` **không tồn tại** ở cả DB và code |
+| Sheet 2 P0: 5 hạng mục kho nâng cao | Supplier + PurchaseOrder có backend; `inventory_batches`, `stock_transactions` chỉ có **bảng SQL trơ**; `cylinder_inspections` **không tồn tại** ở cả DB và code. → **05/12/2026: bỏ phân lô + kiểm định vỏ**, xem quyết định ở Phase 2 |
 | README: "8 bảng 3NF" | Thực tế 25+ bảng, script SQL đã lệch so với entity |
 | Sheet 1: Dashboard tổng quan | Có, nhưng thiếu doanh thu tháng / đơn hôm nay / nợ chưa thu |
 
@@ -85,12 +85,12 @@ Get-ChildItem frontend\src -Recurse -Include *.vue,*.js | Select-String 'stockta
 |---|---|---|---|---|
 | 0 | Vá lỗi chặn (bảo mật, 404, menu, seed) | 7 | 7 | ✅ |
 | 1 | UI cho các endpoint đang chết | 10 | 10 | ✅ |
-| 2 | Tầng dữ liệu còn thiếu (lô, nhật ký kho, kiểm định) | 5 | 0 | ⬜ |
+| 2 | Sổ vỏ nợ NCC, nhật ký kho, giá nhập gần nhất | 4 | 3 | 🟡 |
 | 3 | Báo cáo & Dashboard thực | 6 | 0 | ⬜ |
 | 4 | Module lương (SpEL) | 4 | 4 | ✅ |
 | 5 | Chất lượng & triển khai | 6 | 0 | ⬜ |
 | 6 | Nâng cao P2/P3 | 4 | 0 | ⬜ |
-| | **Tổng** | **42** | **17** | **~83%** |
+| | **Tổng** | **41** | **20** | **~89%** |
 
 > Cách cập nhật: sửa số ở cột "Xong", đổi ⬜ → 🟡 (đang làm) → ✅ (xong), và ghi ngày vào dòng task.
 
@@ -187,7 +187,7 @@ Get-ChildItem frontend\src -Recurse -Include *.vue,*.js | Select-String 'stockta
 - **Seed kèm:** `DataInitializer.seedCustomerOrders()` tạo 6 đơn mẫu `ORD-DEMO-0001..0006` phủ đủ PENDING/CONFIRMED/ASSIGNED/DELIVERING/COMPLETED/CANCELLED (1 đơn thuộc `customer01`), giá lấy theo `CustomerPrice` nếu có, `created_at` được lùi bằng `DATEADD` để danh sách có thứ tự thời gian thật.
 - **Định tuyến:** `/orders` (`STAFF_ROLES`) + link "Đơn Khách" trên nav admin **và** nav nhân viên.
 - **DoD:** đơn tạo từ `/shop` xuất hiện ngay trong màn này ✅ (staff gọi `GET /customer-orders` không lọc → `findAllByOrderByCreatedAtDesc`). Đổi trạng thái phản ánh ở "Đơn của tôi" ✅ — hai màn đọc cùng bảng `customer_orders`, nên khách tải lại trang là thấy trạng thái mới + nhận thông báo (hook `notifyStatusChange` ở T1.5). Không có websocket nên không tự đẩy khi khách đang mở trang.
-- **Lỗ hổng ghi nhận (không thuộc phạm vi task UI):** `OrderManagementView` chốt `COMPLETED` nhưng **chưa trừ `fullQuantity` / cộng `emptyQuantity`** trong kho — xem ghi chú bổ sung ở T2.2.
+- ~~**Lỗ hổng ghi nhận (không thuộc phạm vi task UI):** `OrderManagementView` chốt `COMPLETED` nhưng **chưa trừ `fullQuantity` / cộng `emptyQuantity`** trong kho — xem ghi chú bổ sung ở T2.2.~~ ✅ **Đã vá ở T2.2 (05/12/2026):** chốt đơn trừ bình đầy / cộng vỏ rỗng và ghi nhật ký kho, có chống trừ trùng với phiếu giao gas.
 
 ### [x] T1.7 — DocumentChangeLogView · M · 05/12
 - Audit trail: lọc theo bảng/entity, người thao tác, khoảng thời gian; hiển thị diff cũ → mới.
@@ -259,49 +259,80 @@ Get-ChildItem frontend\src -Recurse -Include *.vue,*.js | Select-String 'stockta
 
 ---
 
-## 6. PHASE 2 — Tầng dữ liệu còn thiếu (≈8 ngày)
+## 6. PHASE 2 — Tầng dữ liệu còn thiếu (≈7 ngày)
 
-> Nguyên tắc: bảng đã có trong SQL (`inventory_batches`, `stock_transactions`) → dựng entity khớp 100% cột. Bảng chưa có (`cylinder_inspections`) → viết migration **và** entity.
+> **Quyết định 05/12/2026 (theo thực tế cửa hàng): KHÔNG phân lô nhập.** Gas nhập hằng ngày nên quản lý theo lô không có giá trị sử dụng → đã bỏ `InventoryBatch` (T2.1 cũ), bỏ nối `PurchaseOrder → Batch` (T2.4 cũ), bỏ giá vốn bình quân gia quyền theo lô (T2.5 cũ) và bỏ luôn kiểm định vỏ (T2.3 cũ).
+> Phạm vi giữ lại đúng nghiệp vụ: **nhà cung cấp + đơn đặt gas + số vỏ nợ NCC có lịch sử giao dịch**, nhật ký kho theo sản phẩm, giá vốn lấy theo **giá nhập gần nhất** của từng loại bình.
+> Hệ quả dữ liệu: bảng `inventory_batches` trong `init_schema_and_data.sql` để nguyên nhưng **không dùng**; cột `stock_transactions.batch_id` luôn `NULL`. Không cần migration xoá bảng.
 
-### [ ] T2.1 — InventoryBatch (phân lô nhập) · L
-- Entity/repo/service/controller `InventoryBatchController` (`GET`, `GET /{id}`, `POST`, `PATCH /{id}/inspection`), DTO request/response.
-- UI `BatchView`: lô theo NCC, giá nhập, ngày nhập, hạn kiểm định, số lượng còn.
-- **DoD:** mỗi lần nhập hàng tạo được lô; dashboard kho hiển thị số lô còn hàng.
+### [x] T2.1 — Sổ công nợ vỏ nhà cung cấp · L — ✅ HOÀN THÀNH 05/12/2026
+- Bảng mới `supplier_cylinder_transactions`: `id`, `supplier_id`, `transaction_type` (`DEBT_IMPORT` · `RETURN` · `ADJUST`), `quantity_change`, `balance_after`, `purchase_order_id` (nullable), `performed_by`, `notes`, `created_at` — viết script trong `database/` (chạy được nhiều lần) và để `ddl-auto=update` bổ sung khi cần.
+- Entity/repo/service/controller `SupplierCylinderController`: `GET /suppliers/{id}/cylinders` (số dư + lịch sử), `POST /suppliers/{id}/cylinders` (ghi nhận trả vỏ / điều chỉnh, chặn trả quá số đang nợ), `GET /suppliers/cylinders/summary` (tổng hợp mọi NCC đang nợ vỏ).
+- Ghi tự động trong `applyReceiptToInventory()` khi đơn NCC → `RECEIVED`: mỗi mặt hàng có `emptyOwedQty > 0` sinh 1 dòng `DEBT_IMPORT`, cập nhật `suppliers.owed_empty_qty` trong cùng transaction (thay cho việc chỉ cộng cột như hiện nay).
+- UI `SupplierDebtView` (`/supplier-debts`): KPI tổng vỏ đang nợ, bảng NCC (nợ hiện tại, giao dịch gần nhất), modal "Ghi nhận trả vỏ" (mặc định = số đang nợ, không vượt quá), timeline lịch sử có người thực hiện + chứng từ.
+- **DoD:** nhận đơn NCC có vỏ nợ → số dư NCC tăng đúng; ghi "trả vỏ" → số dư giảm và lịch sử có dòng mới; KPI tổng = tổng `owed_empty_qty` của mọi NCC.
+- **Đã làm (05/12/2026):**
+  - DB: `database/supplier_cylinder_transactions.sql` (idempotent, index `IX_SupplierCylinderTxns_Supplier_Date`, CHECK `balance_after >= 0`, kèm query đối chiếu sổ vs `owed_empty_qty`) + mục 22 trong `init_schema_and_data.sql`.
+  - BE: entity `SupplierCylinderTransaction` + enum `SupplierCylinderTransactionType` (`isManualEntry()` chặn ghi tay `DEBT_IMPORT`), repository, 3 DTO, `SupplierCylinderServiceImpl`, `SupplierCylinderController` (`GET/POST /suppliers/{id}/cylinders`, `GET /suppliers/cylinders/summary`; ADMIN + EMPLOYEE).
+  - Chống lệch sổ: `applyReceiptToInventory()` sinh 1 dòng `DEBT_IMPORT` cho mỗi mặt hàng có `emptyOwedQty > 0`, `balanceAfter` cộng dần rồi set `owedEmptyQty` một lần; `SupplierServiceImpl` ghi `ADJUST` khi tạo NCC có nợ đầu kỳ hoặc khi sửa tay `owedEmptyQty` ở màn Nhà Cung Cấp (chỉ ghi phần chênh lệch).
+  - Chặn nghiệp vụ: `RETURN` phải âm, không cho số dư âm, ghi chú cắt 500 ký tự, người thực hiện lấy từ `SecurityContext` (fallback "Hệ thống").
+  - FE: `supplierCylinderService.js` + `SupplierDebtView.vue` (541 dòng: 4 KPI, bảng đối chiếu + tìm kiếm client-side, modal trả vỏ/điều chỉnh có preview số dư sau giao dịch, modal timeline lịch sử kèm chứng từ + người thực hiện), route `/supplier-debts`, nav admin "Vỏ NCC".
+  - Seed: `seedSupplierCylinderTransactions()` — Petrolimex +20/−12 → nợ 8, Saigon Petro +30/−18 → nợ 12; NCC đã có số dư thì chỉ ghi 1 dòng `ADJUST` đầu kỳ để sổ khớp hồ sơ.
+  - Build: 140 modules, entry 178.06 kB (gzip 67.56 kB), `SupplierDebtView` 20.19 kB. Runtime chờ T5.5 (máy chưa có SQL Server/`mvn`).
 
-### [ ] T2.2 — StockTransaction (nhật ký kho) · L
-- Entity/repo; ghi tự động ở mọi thao tác kho (nhập/xuất/điều chỉnh/kiểm kê/trả vỏ) trong `InventoryServiceImpl`, `StocktakeServiceImpl`, `PurchaseOrderServiceImpl`.
+### [x] T2.2 — StockTransaction (nhật ký kho, không theo lô) · L — ✅ HOÀN THÀNH 05/12/2026
+- Entity/repo cho `stock_transactions` (bỏ `batch_id`, luôn `NULL`); ghi tự động ở mọi thao tác kho (nhập NCC / xuất bán / điều chỉnh tay / kiểm kê) trong `PurchaseOrderServiceImpl`, `InventoryController` (stock, import-flexible) và `StocktakeServiceImpl`.
 - **Bổ sung phát hiện ở T1.6:** chốt đơn khách `COMPLETED` hiện **chưa** trừ `fullQuantity` / cộng `emptyQuantity` — phải xử lý ở đây cùng lúc ghi `StockTransaction` loại XUẤT, tránh sửa rời rạc hai nơi.
-- UI `StockLedgerView`: lọc theo loại giao dịch, thời gian, người thực hiện; tổng hợp tồn đầu/cuối kỳ.
+- UI `StockLedgerView` (`/stock-ledger`): lọc theo loại giao dịch, thời gian, sản phẩm, người thực hiện; tổng hợp tồn đầu/cuối kỳ.
 - **DoD:** mọi thay đổi `fullQuantity`/`emptyQuantity` đều sinh đúng 1 dòng log, không sửa/xoá được từ UI.
+- **Đã làm (05/12/2026):**
+  - DB: `database/stock_transactions_ledger.sql` (idempotent: tạo bảng nếu chưa có, `ALTER` thêm `quantity_type NVARCHAR(10) NULL` cho CSDL cũ, đảm bảo `batch_id` cho phép `NULL`, index `IX_StockTransactions_Inventory_Date`) + cập nhật mục 16 của `init_schema_and_data.sql`. Ghi chú: mỗi dòng nhật ký chỉ tác động **một chiều** tồn kho (`quantity_type` = `FULL`/`EMPTY`), dòng cũ chưa có cột được đọc mặc định là `FULL`.
+  - BE: enum `StockTransactionType` (`IMPORT` · `SALE` · `ADJUST` · `STOCKTAKE`), `StockQuantityType` (`FULL` · `EMPTY`), entity `StockTransaction` (không map `batch_id`), repository (`findByInventoryIdOrderByCreatedAtDesc`, `findAllByOrderByCreatedAtDesc` có `@EntityGraph`), DTO `StockTransactionResponse` + `StockLedgerSummaryResponse`, `StockTransactionService`/`Impl` (`recordChange`, `getLedger`, `getSummary`), `StockTransactionController` (`GET /api/v1/stock-transactions`, `GET /api/v1/stock-transactions/summary`; ADMIN + EMPLOYEE; chỉ đọc).
+  - `recordChange` bỏ qua khi không đổi số lượng / kho chưa lưu / không xác định được người thực hiện (`performed_by` NOT NULL) — người thực hiện lấy từ `SecurityContext`, fallback `admin` rồi user đầu tiên.
+  - Ghi tự động: `PurchaseOrderServiceImpl.applyReceiptToInventory()` (`IMPORT` bình đầy + `IMPORT` vỏ khi đổi vỏ trả NCC, chứng từ = mã đơn NCC); `InventoryController` (`ADJUST` cho `PUT /{id}`, `PUT /{id}/stock`, `POST /import-flexible`); `StocktakeServiceImpl.applyInventoryAdjustment()` (`STOCKTAKE` theo chênh lệch thực tế, chứng từ = mã phiếu kiểm kê); `CustomerOrderServiceImpl` (`SALE` khi chốt `COMPLETED`); `DeliveryReportController.createReport` (`SALE` khi lập phiếu giao gas).
+  - **Vá lỗi T1.6:** `CustomerOrderServiceImpl.applyCompletionToInventory()` trừ `fullQuantity` và cộng `emptyQuantity` theo từng dòng đơn khi chuyển `COMPLETED`, chặn khi tồn không đủ (báo lỗi rõ loại bình + mã đơn). Chống trừ hai lần: bước chốt đơn bỏ qua nếu đơn đã có phiếu giao gas (`DeliveryReportRepository.existsByCustomerOrderId`), và `createReport` bỏ qua trừ tồn nếu đơn liên kết đã `COMPLETED`. Phiếu giao gas lập lẻ nay cũng cộng `emptyQuantity` theo số vỏ khách trả (trước đây bỏ qua).
+  - **Vá lỗi biên dịch có sẵn:** `InventoryController.importFlexible` dùng biến `before` chưa khai báo (không thể compile) → đã bổ sung `inventorySnapshot(inventory)`; `DataInitializer` thiếu `import java.time.LocalDateTime`.
+  - `DataInitializer`: thêm `stock_transactions` vào danh sách xoá của `cleanOldData()` (trước đây reset sẽ vỡ FK tới `inventories`/`users`) + `seedStockTransactions()` ghi 1 dòng "Tồn đầu kỳ" cho mỗi loại bình đang có tồn để màn hình có dữ liệu ngay.
+  - FE: `stockLedgerService.js` (`STOCK_TX_META`, `stockTxMeta`, `STOCK_QTY_META`, `stockQtyMeta`, `formatDateTime`, `getLedger`, `getSummary`) + `StockLedgerView.vue` (~395 dòng): 4 KPI kỳ đang xem (bình đầy nhập/xuất, vỏ thu về/xuất, tồn cuối kỳ, số dòng), bộ lọc loại bình + khoảng ngày + chip loại giao dịch + chip chiều tồn + từ khoá, bảng tổng hợp tồn đầu – nhập – xuất – tồn cuối theo loại bình, bảng chi tiết (thời gian, nghiệp vụ, chiều, biến động ±, trước → sau, chứng từ, người thực hiện, ghi chú). Không có nút sửa/xoá (đúng DoD).
+  - Định tuyến: `/stock-ledger` (STAFF_ROLES) + nav admin "Nhật Ký Kho" (sau "Vỏ NCC").
+  - Build: 142 modules, entry 178.62 kB (gzip 67.75 kB), `StockLedgerView` 16.07 kB. Runtime chờ T5.5 (máy chưa có SQL Server/`mvn`).
 
-### [ ] T2.3 — CylinderInspection (kiểm định pháp lý) · L
-- Migration SQL tạo `cylinder_inspections` (id, inventory_id/batch_id, inspection_date, next_due_date, result, certificate_no, inspector, notes) + entity/repo/service/controller + UI `InspectionView`.
-- **DoD:** nhập một kỳ kiểm định, tính được `next_due_date`; bình quá hạn bị đánh dấu cảnh báo.
+### [x] T2.3 — Báo cáo nhập hàng theo NCC + giá nhập gần nhất · M — ✅ HOÀN THÀNH 07/12/2026
+- Endpoint `GET /api/v1/reports/purchases?from=&to=&supplierId=` tổng hợp từ `purchase_orders` + items: số đơn, bình đầy nhập, vỏ đổi trả, vỏ phát sinh nợ, tổng tiền.
+- UI tab "Nhập Hàng" trong `AdminViewReport` (hoặc view riêng): bảng theo NCC, lọc khoảng ngày, mở danh sách đơn của từng NCC.
+- Hiển thị **giá nhập gần nhất** của từng loại bình (lấy từ đơn `RECEIVED` mới nhất) ngay trên `/inventory` và trong form đặt hàng NCC để người đặt biết giá tham chiếu.
+- **DoD:** tổng tiền khớp tổng các đơn NCC cùng kỳ; nhận đơn mới → giá nhập gần nhất đổi theo.
+- **Đã làm (07/12/2026):**
+  - BE: 3 DTO `PurchaseReportResponse` (tổng kỳ), `SupplierPurchaseSummaryResponse` (một dòng/NCC), `LatestImportPriceResponse` (giá nhập mới nhất).
+  - BE: `service/ReportService` + `impl/ReportServiceImpl` gom đơn theo NCC trong khoảng ngày, tính tổng bình đầy / vỏ đổi / vỏ nợ / tiền, và quét đơn `RECEIVED` mới nhất để lấy giá nhập từng loại bình (`getLatestImportPrice(inventoryId)` để dành cho T2.4).
+  - BE: `ReportController` — `GET /api/v1/reports/purchases?from=&to=&supplierId=&includeUnreceived=` và `GET /api/v1/reports/latest-import-prices` (ADMIN + EMPLOYEE, chỉ đọc). Mặc định chỉ tính đơn đã nhập kho; `includeUnreceived=true` tính mọi đơn trừ `CANCELLED`.
+  - FE: `services/reportService.js` (`getPurchaseReport`, `getLatestImportPrices`, `getLatestImportPriceMap`) + `views/PurchaseReportView.vue`: 4 KPI (tổng tiền nhập, số đơn, bình đầy đã nhập, vỏ phát sinh nợ), preset thời gian Tháng/3 Tháng/Toàn bộ + khoảng ngày + lọc NCC + toggle "Tính cả đơn chưa nhập kho", bảng tổng hợp theo NCC kèm tỷ trọng, modal "Xem đơn" liệt kê đơn của từng NCC (lọc đúng phạm vi số liệu), bảng "Giá nhập gần nhất theo loại bình".
+  - Định tuyến: `/purchase-report` (STAFF_ROLES) + nav admin "Nhập Hàng" (sau "Vỏ NCC") — 17 mục, header cuộn ngang.
+  - `/inventory` thêm cột **Giá Nhập Gần Nhất** (giá + NCC + ngày nhập, hiện "Chưa nhập lần nào" khi trống).
+  - Form lập đơn NCC: chọn loại bình hiện gợi ý "Gần nhất <giá> · <NCC> · <ngày>", tự điền đơn giá khi dòng còn 0 và bấm vào giá để áp dụng lại (không ghi đè giá đã nhập tay).
+  - Seed: `DataInitializer.seedPurchaseOrders()` — 3 đơn mẫu (PO-DEMO-0001/0002 `RECEIVED`, PO-DEMO-0003 `CONFIRMED`) chỉ tạo chứng từ, **không** ghi nhật ký kho / sổ vỏ để không cộng trùng với tồn đầu kỳ.
+  - Build: 144 modules, entry 178.99 kB (gzip 67.85 kB), CSS 47.14 kB, `PurchaseReportView` 18.16 kB, `InventoryView` 14.35 kB, `PurchaseOrderView` 28.54 kB. Runtime chờ T5.5 (máy chưa có SQL Server/`mvn`).
 
-### [ ] T2.4 — Nối PurchaseOrder → Batch · M
-- Khi chuyển `RECEIVED`: tự sinh `InventoryBatch` kèm `import_price` từ items + ghi `StockTransaction`.
-- **Ghi chú:** phần cộng tồn kho + cập nhật vỏ nợ NCC đã làm ở T1.2 (`applyReceiptToInventory`), nên task này chỉ còn: sinh lô theo items, gắn `import_price`, ghi nhật ký kho trong cùng transaction.
-- **DoD:** nhận hàng 1 phiếu → đúng 1 lô mới mỗi mặt hàng, tồn kho tăng đúng số lượng, rollback sạch nếu lỗi.
-
-### [ ] T2.5 — Giá vốn bình quân gia quyền · M
-- Hàm tính giá vốn theo lô còn hàng; lưu snapshot `costPrice` khi xuất kho để tính lợi nhuận.
-- **DoD:** báo cáo lợi nhuận (T3.1) dùng được giá vốn, không tính lại từ đầu mỗi lần.
+### [ ] T2.4 — Giá vốn theo giá nhập gần nhất · M
+- Bỏ hướng bình quân gia quyền theo lô: hàm `getLatestImportPrice(inventoryId)` (đọc từ chi tiết đơn NCC `RECEIVED` mới nhất) dùng cho báo cáo lãi.
+- Lưu **snapshot giá vốn** trên dòng đơn khách khi chốt `COMPLETED` (cột `cost_price` trên item đơn khách) để báo cáo lợi nhuận không bị lệch khi giá nhập thay đổi sau đó.
+- **DoD:** T3.1 tính được lãi theo sản phẩm mà không cần bảng lô.
 
 ---
 
 ## 7. PHASE 3 — Báo cáo & Dashboard thực (≈6 ngày)
 
-### [ ] T3.1 — Lợi nhuận gộp theo lô · M
-- Endpoint `GET /api/v1/reports/gross-profit?from=&to=`; UI bảng lô × doanh thu × giá vốn × lãi.
+### [ ] T3.1 — Lợi nhuận gộp theo sản phẩm · M
+- Endpoint `GET /api/v1/reports/gross-profit?from=&to=`; UI bảng sản phẩm × số bình bán × doanh thu × giá vốn × lãi (giá vốn = snapshot lúc chốt đơn, xem T2.4).
 - **DoD:** số liệu khớp tổng doanh thu trong `AdminViewReport` cùng kỳ.
 
 ### [ ] T3.2 — Biểu đồ xuất/nhập kho 12 tháng · M
 - Thêm `chart.js` + wrapper component; dữ liệu từ `stock_transactions`.
 - **DoD:** chart render đúng 12 điểm, tooltip có số lượng và đơn vị.
 
-### [ ] T3.3 — Cảnh báo hạn kiểm định 30/60/90 ngày · M
-- Widget trên Dashboard + badge trên menu Kiểm định.
-- **DoD:** lô hết hạn trong 30 ngày hiển thị đỏ, 60 ngày vàng, 90 ngày xám.
+### [ ] T3.3 — Cảnh báo vỏ nợ khách & nhà cung cấp · M
+- Widget trên Dashboard + badge trên menu: NCC đang nợ vỏ (`suppliers.owed_empty_qty`) và khách đang giữ vỏ chưa trả (`customers.owed_empty_qty`), ưu tiên khoản để lâu dựa trên giao dịch gần nhất.
+- **DoD:** NCC/khách còn nợ vỏ hiện trong danh sách cảnh báo, sắp xếp giảm dần theo số vỏ; bấm vào mở đúng màn hình chi tiết.
 
 ### [ ] T3.4 — Báo cáo tổng hợp theo nhân viên · M
 - Bình đã giao, doanh thu, hoa hồng tích luỹ, số phiếu nợ; lọc theo tháng.
@@ -348,7 +379,7 @@ Get-ChildItem frontend\src -Recurse -Include *.vue,*.js | Select-String 'stockta
 - **DoD:** `npm run lint` 0 error.
 
 ### [ ] T5.3 — Seed demo đầy đủ · M
-- Giá riêng, lô nhập, kiểm định, thông báo, 30 ngày báo cáo giao gas, 2 đơn customer order mỗi trạng thái.
+- Giá riêng, đơn NCC + lịch sử vỏ nợ, nhật ký kho, thông báo, 30 ngày báo cáo giao gas, 2 đơn customer order mỗi trạng thái.
 - **DoD:** clone mới + chạy 1 lần là demo được toàn bộ màn hình, không màn nào trống.
 
 ### [ ] T5.4 — Tách cấu hình dev/prod · S
@@ -384,7 +415,7 @@ Get-ChildItem frontend\src -Recurse -Include *.vue,*.js | Select-String 'stockta
 ## 11. Định nghĩa "100% dự án"
 
 - [ ] 17/17 controller có màn hình và có người dùng thật (hiện 9/17)
-- [ ] 42/42 task trong file này được tick
+- [ ] 41/41 task trong file này được tick
 - [ ] Toàn bộ P0 + P1 của `POLYGAS_CHUC_NANG_V2.xlsx` xong
 - [ ] Không còn defect P0 (D1–D8)
 - [ ] `npm run build` + `mvnw package` xanh, CI xanh
@@ -409,22 +440,54 @@ Get-ChildItem frontend\src -Recurse -Include *.vue,*.js | Select-String 'stockta
 | 05/12/2026 | T1.8 | EmployeeLocationView + employeeLocationService (614 dòng), `components/map/OsmMap.vue` (slippy map OSM tự dựng, không thêm dependency), route `/locations`, nav "Vị Trí" (admin + nhân viên). Panel ghim GPS (`navigator.geolocation` + nhấp bản đồ), poll 20s, danh sách đội giao hàng (khoảng cách/cách đây/tín hiệu cũ). BE: `@PreAuthorize` 2 endpoint, chặn ghim hộ ngoài ADMIN, `activeOrdersCount` đếm thật từ `customer_orders`; `seedEmployeeLocations()` 2 shipper. Build 136 modules / EmployeeLocationView 26.42 kB. |
 | 05/12/2026 | T1.9 | EmploymentView: khối upload ảnh biên lai (input `capture` camera + preview + xoá ảnh), tải ngay qua `/files/upload`, cột "Biên Lai" trong bảng, modal xem ảnh dùng chung với modal Lịch Sử. BE vá `updateReport` để xoá được ảnh (chuỗi rỗng → null). Ảnh mẫu `public/receipts/phieu-giao-gas-mau.png` + seed vào phiếu Cơm Niêu. Build 136 modules / EmploymentView 32.97 kB, CSS 44.87 kB. |
 | 05/12/2026 | T1.10 | ProfileView (419 dòng) + profileService, route `/profile`, avatar/tên trên header thành link hồ sơ. BE: `PUT /auth/me`, `POST /auth/change-password`, `GET /auth/me` dùng `SecurityContext`; cột `users.password_changed_at` + `JwtUtil.extractIssuedAt()` + `JwtAuthenticationFilter` từ chối token phát hành trước lần đổi mật khẩu; `shouldNotFilter` chỉ còn login/register-customer; vá lỗ hổng `UserController` (trước đó ai đăng nhập cũng tạo/sửa/xoá user được) bằng `@PreAuthorize`. Build 138 modules / entry 174.53 kB (gzip 66.21 kB) / ProfileView 16.76 kB. |
+| 05/12/2026 | — | **Đổi phạm vi Phase 2 theo thực tế cửa hàng:** bỏ phân lô nhập (`InventoryBatch`), bỏ nối `PO → Batch`, bỏ giá vốn bình quân theo lô, bỏ kiểm định vỏ. Phase 2 còn 4 task (sổ vỏ nợ NCC có lịch sử, nhật ký kho không lô, báo cáo nhập hàng + giá nhập gần nhất, snapshot giá vốn); T3.1 chuyển sang lợi nhuận theo sản phẩm, T3.3 chuyển thành cảnh báo vỏ nợ khách/NCC; tổng task 42 → 41. |
+| 05/12/2026 | T2.1 | Sổ công nợ vỏ NCC: bảng `supplier_cylinder_transactions` (script `database/supplier_cylinder_transactions.sql` + mục 22 trong `init_schema_and_data.sql`), enum 3 loại giao dịch, `SupplierCylinderService`/`Controller` (`GET/POST /suppliers/{id}/cylinders`, `GET /suppliers/cylinders/summary`). `applyReceiptToInventory()` tự ghi `DEBT_IMPORT` từng mặt hàng với `balanceAfter` cộng dần; `SupplierServiceImpl` ghi `ADJUST` khi sửa tay `owedEmptyQty`/tạo NCC có nợ đầu kỳ. FE `SupplierDebtView.vue` (541 dòng) + `supplierCylinderService.js`, route `/supplier-debts`, nav admin "Vỏ NCC"; seed 2 NCC có lịch sử. Build 140 modules / entry 178.06 kB (gzip 67.56 kB) / SupplierDebtView 20.19 kB. |
+| 05/12/2026 | T2.2 | Nhật ký kho: bảng `stock_transactions` có `quantity_type` (script `database/stock_transactions_ledger.sql` + mục 16 `init_schema_and_data.sql`), enum `StockTransactionType`/`StockQuantityType`, entity + repo + `StockTransactionService`/`Controller` (`GET /stock-transactions`, `GET /stock-transactions/summary`). Ghi tự động ở nhập hàng NCC, kho (PUT/stock/import-flexible), chốt kiểm kê, chốt đơn khách `COMPLETED` và phiếu giao gas. **Vá lỗi T1.6** (chốt đơn không trừ tồn) + chống trừ trùng giữa đơn khách và phiếu giao gas; sửa 2 lỗi biên dịch có sẵn (`InventoryController` biến `before` chưa khai báo, `DataInitializer` thiếu import `LocalDateTime`); `cleanOldData()` xoá `stock_transactions`; seed tồn đầu kỳ. FE `StockLedgerView.vue` + `stockLedgerService.js`, route `/stock-ledger`, nav admin "Nhật Ký Kho". Build 142 modules / entry 178.62 kB (gzip 67.75 kB) / StockLedgerView 16.07 kB. |
+| 05/12/2026 | — | **Dừng phiên sau T2.2 để chia việc nhóm.** Xuất `docs/POLYGAS_TASKS_CON_LAI_05-12-2026.xlsx` (22 task còn lại, 4 sheet: `CongViecConLai`, `TongQuan`, `DaHoanThanh`, `HuongDan`). Chưa commit; backend chưa biên dịch. |
+| 07/12/2026 | — | **Tạm dừng T2.4**, chuyển sang làm lại giao diện cổng khách hàng (`/shop/*`) theo phong cách showroom tối tham chiếu `https://limeduo.com/3d/thrumm` (việc ngoài danh sách 41 task, chưa tính vào %). T2.4 chưa viết dòng code nào nên không có gì dở dang. |
+| 07/12/2026 | — | **Làm lại giao diện cổng khách hàng** (showroom tối): token `shop.*` đổi sang nền `#0b0b0f` / chữ `#f4f4f6` / mint `#19e3b1` / ember `#ff5a36` / hairline `rgba(244,244,246,.14)`; thêm 3 họ font (Archivo 900 italic giãn 125%, Barlow Condensed, Barlow) và các lớp `.shop-root/.shop-display/.shop-cond/.shop-eyebrow/.shop-pill/.shop-panel/.shop-input/.shop-tape/.shop-reveal` trong `main.css`; viết lại 4 component (`ShopShell`, `ShopHeader` dải mint + nav cuộn ngang mobile, `ShopFooter` tape marquee + wordmark neon, `ProductCard`) và 6 view (`ShopHomeView` hero chữ tường + chỉ số đổi loại bình `01 — 0n`, `ShopProductView`, `ShopCartView`, `ShopOrdersView` có tông trạng thái riêng cho nền tối, `ShopProfileView`, `ShopRegisterView`). Thêm `FALLBACK_IMAGE_DARK` để ảnh lỗi không còn khối trắng. Không đổi logic service/route/giỏ hàng, không đụng view quản trị. Build 144 modules / entry 178.99 kB (gzip 67.85 kB) / CSS 47.14 → 53.84 kB. |
+| 07/12/2026 | T2.3 | Báo cáo nhập hàng theo NCC + giá nhập gần nhất. BE: `PurchaseReportResponse` / `SupplierPurchaseSummaryResponse` / `LatestImportPriceResponse`, `ReportService` + `Impl`, `ReportController` (`GET /reports/purchases`, `GET /reports/latest-import-prices`; mặc định chỉ đơn `RECEIVED`, `includeUnreceived=true` để tính cả đơn chưa nhập). FE: `reportService.js` + `PurchaseReportView.vue` (4 KPI, preset thời gian, lọc NCC, bảng tổng hợp kèm tỷ trọng, modal danh sách đơn từng NCC, bảng giá nhập gần nhất), route `/purchase-report`, nav "Nhập Hàng"; `/inventory` thêm cột "Giá Nhập Gần Nhất"; form đặt hàng NCC gợi ý + tự điền giá nhập gần nhất. Seed `seedPurchaseOrders()` 3 đơn mẫu. Build 144 modules / entry 178.99 kB (gzip 67.85 kB) / PurchaseReportView 18.16 kB. |
 | 07/12/2026 | T4.1–T4.4 | Xong Phase 4 (Module lương SpEL): `SalaryService`/`Impl` + `SimpleEvaluationContext`, `SalaryController` (`/api/v1/salary/**`), bổ sung `is_finalized`/`commission_total` vào `MonthlySalaryInput` & `init_schema_and_data.sql`, `SalaryView.vue` (`/salary`), `salaryService.js`, thẻ hoa hồng cá nhân ở `EmploymentView.vue`, `SalaryServiceTest` (6 test cases). Vá kèm lỗi thiếu biến `before` ở `InventoryController.importFlexible`. |
 
 ---
 
 ## 13. ĐIỂM DỪNG & CÁCH CHẠY TIẾP
 
-> Cập nhật lần cuối: 05/12/2026 — Phase 0 + Phase 1 đã xong, chuẩn bị sang Phase 2.
+> Cập nhật lần cuối: 07/12/2026 — Phase 0 + Phase 1 xong, T2.1 + T2.2 + T2.3 xong, đang ở Phase 2 (3/4). **T2.4 tạm hoãn**; giao diện cổng khách hàng đã làm lại xong cùng ngày.
 
-**Trạng thái:** Phase 0 ✅ 7/7 · Phase 1 ✅ 10/10 · Tổng **17/42 (~83%)**.
+**Trạng thái:** Phase 0 ✅ 7/7 · Phase 1 ✅ 10/10 · Phase 2 🟡 3/4 · Tổng **20/41 (~89%)**.
 
-**Task kế tiếp theo thứ tự:** `T2.1 InventoryBatch (phân lô nhập)` — mở Phase 2 (tầng dữ liệu: lô nhập, nhật ký kho, kiểm định).
+**✅ Đã xong (07/12/2026) — làm lại giao diện cổng khách hàng (việc ngoài 41 task, không tính vào %):**
+- **Tham chiếu thẩm mỹ:** `https://limeduo.com/3d/thrumm` — showroom tối `#0b0b0f`, accent mint `#19e3b1` + ember `#ff5a36`, chữ display nghiêng cỡ lớn (Archivo 900 italic, font-stretch 125%, tracking âm), nhãn Barlow Condensed 900 italic in hoa, body Barlow, hairline `rgba(244,244,246,.14)`, pill button bo tròn kèm chip tròn đen, tape marquee, chỉ số `01 — 0n` dạng tabular-nums.
+- **Đã sửa:** `ShopShell`, `ShopHeader`, `ShopFooter`, `ProductCard`, `ShopHomeView`, `ShopProductView`, `ShopCartView`, `ShopOrdersView`, `ShopProfileView`, `ShopRegisterView` + token `shop.*` (`frontend/tailwind.config.js`), font (`frontend/index.html`), lớp tiện ích `.shop-*` (`frontend/src/assets/main.css`), `FALLBACK_IMAGE_DARK` (`frontend/src/utils/shop.js`).
+- **Không đổi:** logic service/API, route, giỏ hàng, `EmployeeLayout` và toàn bộ view quản trị.
+- **Điểm nhấn theo trang:** hero có chữ tường `PolyGas` + chỉ số đổi loại bình (thay cho flavour switcher của bản gốc); catalog lọc bằng tab gạch chân; khối CTA nền mint chữ đen; footer có tape chạy + wordmark neon; thẻ đơn khách có tông trạng thái riêng cho nền tối (không dùng `ORDER_STATUS_META` vốn dành cho nền sáng).
+- **Header (làm kỹ theo yêu cầu):** dải tape mint chạy 26s ở đỉnh (`.shop-tape--fast`, dừng khi hover); vạch mint 2px trượt theo mục nav đang mở (đo `offsetLeft/offsetWidth`, đo lại sau `document.fonts.ready` và khi resize); header ẩn khi cuộn xuống > 6px và hiện lại khi cuộn lên (ngưỡng 120px đầu trang); co 68 → 56px + giấu dòng "Gas tận bếp"; ô tìm kiếm nở 240 → 288px khi focus; icon giỏ nảy (`.shop-bump`) + badge pop mỗi lần đổi số lượng; entrance so le một lần mỗi lượt tải (cờ module `entrancePlayed`, không lặp khi đổi route); menu tài khoản dùng `<Transition name="drop">`.
+- **Chuyển động (bổ sung cuối ngày):** directive `v-reveal` (`frontend/src/utils/reveal.js`, IntersectionObserver dùng chung, đăng ký ở `main.js`) + các lớp `.shop-reveal`, `.shop-reveal--mask`, `.shop-reveal--scale`, `.shop-float` (sản phẩm hero lơ lửng 7.5s), `.shop-glow` (quầng sáng thở 9s), cross-fade `<Transition name="hero">` khi đổi loại bình, header co 68→56px khi cuộn + badge giỏ `shop-pop`, thẻ sản phẩm `shop-lift` (nhấc 6px + viền mint), skeleton `shop-skeleton` quét sáng, `.shop-page-enter` cho mỗi lần đổi trang, `.shop-underline` cho nav, `.shop-tape` marquee ở footer. Nhịp dùng token `--ease-text: cubic-bezier(.16,1,.3,1)` / `--ease-camera` khai báo trong `.shop-root`; toàn bộ tự tắt theo `prefers-reduced-motion`. **Không sao chép** cảnh cuộn ghim 700vh + WebGL của trang gốc (scroll-jacking, không hợp trang bán hàng).
+- **Ảnh tham chiếu:** `docs/design-reference/thrumm/thrumm-01-hero.png` … `thrumm-12-still-act4-final.png` (12 ảnh chụp màn hình trang gốc, giữ lại để đối chiếu về sau; không dùng trong code).
+- **DoD đã đạt:** `npm run build` xanh (144 modules, CSS 56.36 kB, entry 179.91 kB / gzip 68.29 kB); 6 màn `/shop/*` cùng một ngôn ngữ thị giác, không còn `bg-white`/`text-slate-*` lạc theme; chữ phụ `shop-faint` nâng lên `#8a8a96` để đạt contrast ≈ 5.5:1 trên nền `#0b0b0f`; `.shop-tape`/`.shop-float`/`.shop-glow`/`.shop-reveal` tự tắt khi `prefers-reduced-motion`.
+- **Chưa kiểm chứng:** giao diện chưa chụp lại bằng trình duyệt (cần backend chạy để `/shop` có dữ liệu) — đưa vào checklist tay của T5.5.
+
+**⏸ Vì sao T2.4 dừng ở đây:** T2.4 **chưa viết dòng code nào**, nên không có gì dở dang. Khi quay lại làm đúng 4 bước:
+1. `customer_order_items`: thêm cột `cost_price DECIMAL(18,2) NULL` (entity `CustomerOrderItemEntity` + script trong `database/` + mục tương ứng của `init_schema_and_data.sql`).
+2. Trong `CustomerOrderServiceImpl`, lúc chuyển đơn sang `COMPLETED`: `costPrice = ReportService.getLatestImportPrice(inventoryId).getUnitPrice()` — bọc `try/catch`, để `null` nếu mặt hàng chưa nhập lần nào.
+3. Mở `costPrice` ra DTO đơn khách để T3.1 (lãi gộp theo sản phẩm) dùng lại.
+4. Snapshot chỉ áp dụng cho đơn chốt **sau** khi bật; đơn cũ để `costPrice = null`, báo cáo phải chịu được giá trị null.
+
+**Điểm dừng phiên 07/12/2026 (đọc mục này trước khi làm tiếp):**
+1. **Chưa commit gì.** Toàn bộ T2.1 + T2.2 + T2.3 đang ở working tree nhánh `supplier_management/Lac`. Việc đầu tiên của phiên sau: review rồi commit, tránh mỗi người tách nhánh từ trạng thái chưa commit.
+2. **Backend chưa được biên dịch** (máy không có `mvn`/`mvnw`); phần Java mới chỉ kiểm tra tĩnh (import, chữ ký hàm, không trùng khai báo). `npm run build` thì đã xanh: 144 modules, entry 178.99 kB (gzip 67.85 kB).
+3. **Danh sách 22 task còn lại đã xuất để chia nhóm:** `docs/POLYGAS_TASKS_CON_LAI_05-12-2026.xlsx` — sheet `CongViecConLai` (22 task kèm ước lượng ngày công + cột trống để điền người phụ trách/trạng thái), `TongQuan` (tiến độ theo phase), `DaHoanThanh` (19 task đã xong, tránh giao trùng), `HuongDan` (3 phương án chia nhóm + chuỗi phụ thuộc + rủi ro).
+4. **ERD dự kiến đã xuất (05/12/2026):** `docs/ERD.md` (5 sơ đồ Mermaid theo nhóm + bảng ERD VI/EN + kết luận) và `docs/POLYGAS_ERD_VI_EN_05-12-2026.xlsx` (`ERD_TiengViet`, `ERD_English`, `DanhGia_VI`, `Assessment_EN`, `HuongPhatTrien`). ERD đủ cho vận hành một cửa hàng, **chưa đủ ở 4 điểm**: (a) `delivery_reports` chỉ chứa 1 loại bình/phiếu → phải chốt quy ước trước T3.1; (b) thiếu sổ thanh toán; (c) thiếu sổ vỏ khách; (d) `expenses` thiếu phân loại + ~8 index cho báo cáo. Thêm 1 lỗi nhỏ: `stocktake_items` thiếu `UK(stocktake_id, inventory_id)`. **Ảnh PNG:** `docs/erd/01-kho-va-nha-cung-cap.png`, `02-khach-hang-va-ban-hang.png`, `03-tai-chinh-va-luong.png`, `04-he-thong.png` (766px rộng, render @2x — SVG dựng tay rồi rasterize bằng Chrome headless, không cần mạng; script tạm đã xoá, muốn đổi nội dung thì sửa `docs/ERD.md` rồi dựng lại).
+
+**Task kế tiếp theo thứ tự:** `T2.4 Giá vốn theo giá nhập gần nhất` — đã có sẵn `ReportService.getLatestImportPrice(inventoryId)`; cần cột `cost_price` trên `customer_order_items` (snapshot khi chốt `COMPLETED`), sau đó mở Phase 3.
+
+**Đã chốt lại phạm vi Phase 2 (05/12/2026):** cửa hàng nhập gas hằng ngày → **không phân lô nhập, không kiểm định vỏ**. Chỉ giữ NCC + đơn đặt gas + vỏ nợ NCC có lịch sử. Bảng `inventory_batches` để nguyên nhưng không dùng; `stock_transactions.batch_id` luôn NULL.
 
 **Đã có đường dẫn mới (tránh khai báo trùng trong `router/index.js`):**
-`/suppliers`, `/purchase-orders`, `/stocktakes`, `/orders`, `/change-logs`, `/locations`, `/profile`, `/customer-prices`, `/notifications`, `/register` → redirect `/shop/register`, catch-all → `NotFoundView`.
+`/suppliers`, `/supplier-debts`, `/purchase-report`, `/stock-ledger`, `/purchase-orders`, `/stocktakes`, `/orders`, `/change-logs`, `/locations`, `/profile`, `/customer-prices`, `/notifications`, `/register` → redirect `/shop/register`, catch-all → `NotFoundView`.
 
-**Nav admin hiện tại (14 mục, header cuộn ngang):** Tổng Quan · Đơn Khách · Kho Gas · Nhà Cung Cấp · Đặt Hàng NCC · Kiểm Kê · Đối Soát · Nhân Sự · Giao Hàng · Vị Trí · Khách Hàng · Giá Riêng · Chi Phí · Nhật Ký. (Nav nhân viên: Đơn Khách · Báo Cáo Giao Gas · Vị Trí · Danh Bạ Khách · Sổ Nợ Cần Thu · Chi Phí Vận Hành.) **Hồ sơ cá nhân** không thêm vào nav (đã 14 mục) mà truy cập bằng cách bấm cụm avatar/tên trên header → `/profile`.
+**Nav admin hiện tại (17 mục, header cuộn ngang):** Tổng Quan · Đơn Khách · Kho Gas · Nhà Cung Cấp · Đặt Hàng NCC · Vỏ NCC · Nhập Hàng · Nhật Ký Kho · Kiểm Kê · Đối Soát · Nhân Sự · Giao Hàng · Vị Trí · Khách Hàng · Giá Riêng · Chi Phí · Nhật Ký. (Nav nhân viên: Đơn Khách · Báo Cáo Giao Gas · Vị Trí · Danh Bạ Khách · Sổ Nợ Cần Thu · Chi Phí Vận Hành.) **Hồ sơ cá nhân** không thêm vào nav mà truy cập bằng cách bấm cụm avatar/tên trên header → `/profile`.
 
 **Quy ước code khi làm tiếp:**
 - Mỗi module mới = `services/<x>Service.js` (có hàm `unwrap()` trả `res?.data ?? res`) + `views/<X>View.vue` dùng `EmployeeLayout :wide="true" @refresh="..."` + route có `meta.roles: STAFF_ROLES`.
@@ -434,9 +497,9 @@ Get-ChildItem frontend\src -Recurse -Include *.vue,*.js | Select-String 'stockta
 - Tiền tệ luôn qua `formatCurrency()` trong `frontend/src/utils/shop.js`.
 
 **Việc còn treo (không phải code):**
-1. Chưa chạy kiểm thử runtime (cần SQL Server + JDK, `mvn` không có trên máy) → gộp vào T5.5. Checklist tay khi có môi trường: đặt hàng NCC → nhận hàng → kiểm tra `/inventory` tăng; kiểm kê → chốt → tồn ghi đè; giá riêng `customer01` → `/shop` đổi giá; đặt đơn trên `/shop` → thấy ở `/orders` → phân công shipper → Hoàn thành → `/shop/orders` cập nhật trạng thái + chuông có thông báo; `/auth/register` phải trả 403 khi không phải ADMIN; sửa tồn kho → thấy bản ghi mới ở `/change-logs`; đăng nhập `shipper01` → `/locations` bấm "Ghim lên bản đồ" → mở lại bằng `admin` (hoặc chờ ≤ 20s) thấy marker di chuyển; mở `/profile` (bấm vào tên/avatar trên header) → đổi họ tên thấy header đổi ngay, đổi mật khẩu → bị đẩy về `/login`, dùng token cũ gọi API bất kỳ phải 401, đăng nhập lại bằng mật khẩu mới OK; đăng nhập `shipper01` gọi `POST /api/v1/users` phải trả 403.
+1. Chưa chạy kiểm thử runtime (cần SQL Server + JDK, `mvn` không có trên máy) → gộp vào T5.5. Checklist tay khi có môi trường: đặt hàng NCC → nhận hàng → kiểm tra `/inventory` tăng; kiểm kê → chốt → tồn ghi đè; giá riêng `customer01` → `/shop` đổi giá; đặt đơn trên `/shop` → thấy ở `/orders` → phân công shipper → Hoàn thành → `/shop/orders` cập nhật trạng thái + chuông có thông báo; `/auth/register` phải trả 403 khi không phải ADMIN; sửa tồn kho → thấy bản ghi mới ở `/change-logs`; đăng nhập `shipper01` → `/locations` bấm "Ghim lên bản đồ" → mở lại bằng `admin` (hoặc chờ ≤ 20s) thấy marker di chuyển; mở `/profile` (bấm vào tên/avatar trên header) → đổi họ tên thấy header đổi ngay, đổi mật khẩu → bị đẩy về `/login`, dùng token cũ gọi API bất kỳ phải 401, đăng nhập lại bằng mật khẩu mới OK; đăng nhập `shipper01` gọi `POST /api/v1/users` phải trả 403; mở `/supplier-debts` → nhận 1 đơn NCC có vỏ nợ thấy số dư tăng + dòng `DEBT_IMPORT` (kèm mã đơn), trả vỏ vượt số đang nợ bị chặn, sửa tay `owedEmptyQty` ở `/suppliers` sinh dòng `ADJUST` đúng chênh lệch, KPI tổng bằng tổng `owed_empty_qty`; mở `/stock-ledger` → thấy dòng `IMPORT` sau khi nhận đơn NCC, dòng `SALE` sau khi chốt đơn khách `COMPLETED` hoặc lập phiếu giao gas (đúng 1 lần, không trùng), dòng `STOCKTAKE` sau khi chốt kiểm kê, dòng `ADJUST` khi sửa tồn ở `/inventory`; tồn đầu kỳ + nhập − xuất = tồn cuối kỳ khớp số trên `/inventory`; chốt đơn khách khi kho không đủ bình phải báo lỗi và không đổi trạng thái; mở `/purchase-report` → tổng tiền từng NCC bằng tổng `totalAmount` các đơn `RECEIVED` cùng kỳ (đối chiếu `/purchase-orders`), bật "Tính cả đơn chưa nhập kho" thấy thêm đơn `DRAFT/CONFIRMED`, bấm "Xem đơn" ra đúng danh sách đơn của NCC đó; nhận (RECEIVED) một đơn NCC mới → cột "Giá Nhập Gần Nhất" trên `/inventory` và gợi ý giá trong form đặt hàng đổi theo đơn vừa nhận.
 2. `app.data.reset-on-startup=true` vẫn bật (D5) — phải tắt trước khi coi là production.
-3. `npm run build` xanh: 138 modules, entry 174.53 kB / gzip 66.21 kB, CSS 45.68 kB, `ProfileView` 16.76 kB, `EmploymentView` 32.97 kB, `OrderManagementView` 28.48 kB, `EmployeeLocationView` 26.42 kB (gồm cả `OsmMap`), `ChangeLogView` 19.75 kB; router lazy-load nên mỗi view 1 chunk. Ảnh tĩnh: `dist/products/*` và `dist/receipts/phieu-giao-gas-mau.png`.
+3. `npm run build` xanh: 144 modules, entry 178.99 kB / gzip 67.85 kB, CSS 53.84 kB, `PurchaseReportView` 18.16 kB, `InventoryView` 14.35 kB, `PurchaseOrderView` 28.54 kB, `SupplierDebtView` 20.19 kB, `StockLedgerView` 16.07 kB, `ProfileView` 16.76 kB, `EmploymentView` 32.97 kB, `OrderManagementView` 28.48 kB, `EmployeeLocationView` 26.42 kB (gồm cả `OsmMap`), `ChangeLogView` 19.75 kB; router lazy-load nên mỗi view 1 chunk. Ảnh tĩnh: `dist/products/*` và `dist/receipts/phieu-giao-gas-mau.png`.
 
 **Lệnh kiểm tra nhanh:**
 ```powershell

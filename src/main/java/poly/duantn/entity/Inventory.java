@@ -7,7 +7,7 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 @Entity
-@Table(name = "inventories")
+@Table(name = "ton_kho")
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -19,35 +19,32 @@ public class Inventory {
     @Column(name = "id", updatable = false, nullable = false)
     private UUID id;
 
-    @Column(name = "container_type", nullable = false, unique = true, length = 100, columnDefinition = "NVARCHAR(100)")
+    @Column(name = "loai_binh", nullable = false, unique = true, length = 100, columnDefinition = "NVARCHAR(100)")
     private String containerType;
 
-    @Column(name = "full_quantity", nullable = false)
+    @Column(name = "so_binh_day", nullable = false)
     @Builder.Default
     private Integer fullQuantity = 0;
 
-    @Column(name = "empty_quantity", nullable = false)
+    @Column(name = "so_vo_rong", nullable = false)
     @Builder.Default
     private Integer emptyQuantity = 0;
 
-    @Column(name = "warning_threshold", nullable = false)
+    @Column(name = "nguong_canh_bao", nullable = false)
     @Builder.Default
     private Integer warningThreshold = 10;
 
-    /**
-     * Giá tham khảo thấp nhất áp dụng cho khách hàng gọi gas lần đầu
-     */
-    @Column(name = "default_min_price", nullable = false)
+    @Column(name = "gia_toi_thieu_mac_dinh", nullable = false)
     @Builder.Default
     private Double defaultMinPrice = 0.0;
 
-    @Column(name = "description", length = 500, columnDefinition = "NVARCHAR(500)")
+    @Column(name = "mo_ta", length = 500, columnDefinition = "NVARCHAR(500)")
     private String description;
 
-    @Column(name = "image_url", length = 500)
+    @Column(name = "anh_minh_hoa", length = 500)
     private String imageUrl;
 
-    @Column(name = "updated_at", nullable = false)
+    @Column(name = "ngay_cap_nhat", nullable = false)
     private LocalDateTime updatedAt;
 
     @PrePersist

@@ -7,7 +7,7 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 @Entity
-@Table(name = "salary_configs")
+@Table(name = "cau_hinh_hoa_hong")
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -25,20 +25,20 @@ public class SalaryConfig {
      * hình hoa hồng
      */
     @OneToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "inventory_id", nullable = false, unique = true)
+    @JoinColumn(name = "ton_kho_id", nullable = false, unique = true)
     private Inventory inventory;
 
-    @Column(name = "commission_per_unit", nullable = false)
+    @Column(name = "hoa_hong_moi_don", nullable = false)
     @Builder.Default
     private Double commissionPerUnit = 0.0;
 
-    @Column(name = "milestone_bonus_threshold")
+    @Column(name = "nguong_moc_thuong")
     private Integer milestoneBonusThreshold;
 
-    @Column(name = "milestone_bonus_amount")
+    @Column(name = "tien_thuong_moc")
     private Double milestoneBonusAmount;
 
-    @Column(name = "updated_at", nullable = false)
+    @Column(name = "ngay_cap_nhat", nullable = false)
     private LocalDateTime updatedAt;
 
     @PrePersist

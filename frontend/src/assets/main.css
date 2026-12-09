@@ -13,16 +13,581 @@
 
 /* Custom Scrollbar */
 ::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
   background: #cbd5e1;
-  border-radius: 9999px;
+  border-radius: 2px;
 }
 ::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
+}
+
+/* ===================================================================
+   CỔNG KHÁCH HÀNG (/shop) — FPT ORANGE INDUSTRIAL SYSTEM
+   Cam FPT (#f37021) + Thép Carbon (#0b0f17) + Kiến trúc vát cạnh cứng cáp.
+   Sao chép nhịp điệu chuyển động của Frostwhistle (Acts ghim, Block chồng mép,
+   Radial Floods, SVG Leaders, Ribbon trượt ngang) với hình khối vát góc sắc nét.
+   Chỉ áp dụng trong .shop-root, giữ nguyên khu vực ERP nội bộ.
+   =================================================================== */
+@layer components {
+  .shop-root {
+    background-color: #f3f5f8;
+    background-image:
+      linear-gradient(to right, rgba(11, 15, 23, 0.035) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(11, 15, 23, 0.035) 1px, transparent 1px);
+    background-size: 40px 40px;
+    color: #0b0f17;
+    font-family: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    font-weight: 500;
+    color-scheme: light;
+    /* Tokens nhịp chuyển động & bảng màu Cam FPT Cứng Cáp */
+    --ease-text: cubic-bezier(0.16, 1, 0.3, 1);
+    --ease-camera: cubic-bezier(0.65, 0, 0.35, 1);
+    --fw-canvas: #f3f5f8;
+    --fw-pop: #f37021;
+    --fw-sky: #0056a8;
+    --fw-ink: #0b0f17;
+    --fw-ink-soft: #334155;
+    --fw-primary: #c2410c;
+    --fw-steel: #111827;
+    /* Đổ bóng khối cứng cáp dạng kiến trúc cơ khí */
+    --shop-shade: 0 0 0 1.5px #0b0f17, 6px 6px 0 #0b0f17;
+    --shop-shade-soft: 0 1px 0 rgba(11, 15, 23, 0.14), 0 10px 24px rgba(11, 15, 23, 0.12);
+    --shop-chunk-radius: 4px;
+  }
+
+  .shop-root ::selection {
+    background-color: #f37021;
+    color: #0b0f17;
+  }
+
+  .shop-root ::-webkit-scrollbar-thumb {
+    background: rgba(243, 112, 33, 0.55);
+  }
+  .shop-root ::-webkit-scrollbar-thumb:hover {
+    background: #f37021;
+  }
+
+  /* Typography hiển thị cứng cáp: Chakra Petch + Be Vietnam Pro */
+  .shop-display {
+    font-family: 'Chakra Petch', 'Be Vietnam Pro', system-ui, sans-serif;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 0.96;
+    text-transform: uppercase;
+  }
+
+  .shop-cond {
+    font-family: 'Chakra Petch', 'Be Vietnam Pro', system-ui, sans-serif;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    line-height: 1.08;
+  }
+
+  .shop-eyebrow {
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 700;
+    font-size: 0.6875rem;
+    line-height: 1.2;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+  }
+
+  .shop-num {
+    font-family: 'JetBrains Mono', monospace;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.05em;
+  }
+
+  /* Nút CTA cứng cáp vát góc nhẹ + khối Cam FPT tương phản cao (>= 6.7:1 với chữ đen) */
+  .shop-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.875rem;
+    min-height: 3rem;
+    padding: 0.375rem 0.375rem 0.375rem 1.25rem;
+    border-radius: 4px;
+    border: 2px solid #0b0f17;
+    background-color: #0b0f17;
+    color: #ffffff;
+    font-family: 'Chakra Petch', 'Be Vietnam Pro', system-ui, sans-serif;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    line-height: 1;
+    box-shadow: 4px 4px 0 #f37021;
+    transition:
+      background-color 160ms ease,
+      color 160ms ease,
+      transform 140ms var(--ease-text),
+      box-shadow 140ms var(--ease-text);
+  }
+  .shop-pill:hover {
+    background-color: #1e293b;
+    transform: translate(-1px, -1px);
+    box-shadow: 6px 6px 0 #f37021;
+  }
+  .shop-pill:active {
+    transform: translate(2px, 2px);
+    box-shadow: 2px 2px 0 #f37021;
+  }
+  .shop-pill:focus-visible {
+    outline: 2px solid #f37021;
+    outline-offset: 3px;
+  }
+  .shop-pill:disabled {
+    border-color: rgba(11, 15, 23, 0.2);
+    background-color: rgba(11, 15, 23, 0.16);
+    color: rgba(11, 15, 23, 0.52);
+    box-shadow: none;
+    transform: none;
+    cursor: not-allowed;
+  }
+
+  .shop-pill-chip {
+    display: grid;
+    place-items: center;
+    height: 2.25rem;
+    width: 2.25rem;
+    flex-shrink: 0;
+    border-radius: 2px;
+    background-color: #f37021;
+    color: #0b0f17;
+    transition: transform 160ms var(--ease-text), background-color 160ms ease;
+  }
+  .shop-pill:hover .shop-pill-chip {
+    transform: translateX(2px);
+    background-color: #ff8a3d;
+  }
+
+  .shop-pill--orange {
+    background-color: #f37021;
+    color: #0b0f17;
+    box-shadow: 4px 4px 0 #0b0f17;
+  }
+  .shop-pill--orange:hover {
+    background-color: #ff8538;
+    box-shadow: 6px 6px 0 #0b0f17;
+  }
+  .shop-pill--orange .shop-pill-chip {
+    background-color: #0b0f17;
+    color: #f37021;
+  }
+
+  .shop-pill--ghost {
+    justify-content: center;
+    padding: 0.75rem 1.25rem;
+    background-color: #ffffff;
+    color: #0b0f17;
+    border: 2px solid #0b0f17;
+    box-shadow: 3px 3px 0 rgba(11, 15, 23, 0.18);
+  }
+  .shop-pill--ghost:hover {
+    background-color: #0b0f17;
+    color: #ffffff;
+    box-shadow: 4px 4px 0 #f37021;
+  }
+
+  .shop-pill--ember {
+    background-color: #e2e8f0;
+    color: #0b0f17;
+    border: 2px solid #0b0f17;
+    box-shadow: 3px 3px 0 #0b0f17;
+  }
+  .shop-pill--ember:hover {
+    background-color: #cbd5e1;
+    color: #0b0f17;
+  }
+
+  /* Tấm thép vát cứng cho form, panel, đơn hàng */
+  .shop-panel {
+    border: 1.5px solid rgba(11, 15, 23, 0.22);
+    border-radius: 6px;
+    background-color: #ffffff;
+    box-shadow: var(--shop-shade-soft);
+  }
+
+  /* Khối tiêu đề đặc trưng phong cách Frostwhistle nhưng cứng cáp bằng cạnh vuông & viền đen */
+  .shop-chunk {
+    border-radius: var(--shop-chunk-radius);
+    border: 2px solid #0b0f17;
+    box-shadow: var(--shop-shade);
+  }
+  .shop-chunk--pink {
+    background-color: #f37021;
+    color: #0b0f17;
+  }
+  .shop-chunk--sky {
+    background-color: #0b0f17;
+    color: #f8fafc;
+    border-color: #f37021;
+    box-shadow: 0 0 0 1.5px #f37021, 6px 6px 0 #f37021;
+  }
+  .shop-chunk--cream {
+    background-color: #ffffff;
+    color: #0b0f17;
+  }
+
+  .shop-shadow {
+    box-shadow: var(--shop-shade);
+  }
+  .shop-shadow-soft {
+    box-shadow: var(--shop-shade-soft);
+  }
+
+  .shop-input {
+    width: 100%;
+    border-radius: 4px;
+    border: 1.5px solid rgba(11, 15, 23, 0.28);
+    background-color: #ffffff;
+    padding: 0.7rem 0.9rem;
+    font-size: 0.875rem;
+    color: #0b0f17;
+    transition: border-color 160ms ease, box-shadow 160ms ease;
+  }
+  .shop-input::placeholder {
+    color: #64748b;
+  }
+  .shop-input:focus {
+    outline: none;
+    border-color: #c2410c;
+    box-shadow: 0 0 0 3px rgba(243, 112, 33, 0.22);
+  }
+
+  .shop-label {
+    display: block;
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 700;
+    font-size: 0.6875rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: #334155;
+  }
+
+  /* Băng chuyền kỹ thuật chạy ngang */
+  .shop-tape {
+    display: flex;
+    width: max-content;
+    animation: shop-tape 36s linear infinite;
+  }
+  .shop-tape:hover {
+    animation-play-state: paused;
+  }
+
+  /* ===== CHUYỂN ĐỘNG REVEAL ===== */
+  .shop-reveal {
+    opacity: 0;
+    translate: 0 18px;
+    transition:
+      opacity 540ms var(--ease-text),
+      translate 540ms var(--ease-text);
+    transition-delay: var(--reveal-delay, 0ms);
+  }
+  .shop-reveal--left {
+    translate: -22px 0;
+  }
+  .shop-reveal--right {
+    translate: 22px 0;
+  }
+  .shop-reveal--scale {
+    translate: none;
+    scale: 0.96;
+    transition:
+      opacity 540ms var(--ease-text),
+      scale 540ms var(--ease-text);
+    transition-delay: var(--reveal-delay, 0ms);
+  }
+  .shop-reveal--fade {
+    translate: none;
+  }
+  .shop-reveal--mask {
+    translate: none;
+    clip-path: inset(0 0 106% 0);
+    transition:
+      opacity 380ms var(--ease-text),
+      clip-path 720ms var(--ease-text);
+    transition-delay: var(--reveal-delay, 0ms);
+  }
+  .shop-reveal.is-in {
+    opacity: 1;
+    translate: none;
+    clip-path: inset(-12% -8% -12% -8%);
+  }
+  .shop-reveal--scale.is-in {
+    scale: 1;
+  }
+
+  .shop-float {
+    animation: shop-float 7.5s ease-in-out infinite;
+  }
+  .shop-glow {
+    animation: shop-glow 9s ease-in-out infinite;
+  }
+  .shop-pop {
+    animation: shop-pop 360ms var(--ease-text);
+  }
+  .shop-in {
+    animation: shop-in 520ms var(--ease-text) both;
+    animation-delay: var(--in-delay, 0ms);
+  }
+  .shop-in--scale {
+    animation-name: shop-in-scale;
+  }
+  .shop-in--mask {
+    animation-name: shop-in-mask;
+  }
+  .shop-bump {
+    display: block;
+    animation: shop-bump 420ms var(--ease-text);
+  }
+  .shop-tape--fast {
+    animation-duration: 28s;
+  }
+
+  .shop-lift {
+    transition:
+      transform 260ms var(--ease-text),
+      border-color 220ms ease,
+      box-shadow 260ms var(--ease-text);
+  }
+  .shop-lift:hover {
+    transform: translate(-2px, -3px);
+    box-shadow: 6px 6px 0 #f37021;
+  }
+
+  .shop-skeleton {
+    position: relative;
+    overflow: hidden;
+    background-color: #e2e8f0;
+  }
+  .shop-skeleton::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    transform: translate3d(-100%, 0, 0);
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.7), transparent);
+    animation: shop-shimmer 1.5s linear infinite;
+  }
+
+  .shop-underline {
+    position: relative;
+  }
+  .shop-underline::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -4px;
+    height: 2px;
+    background-color: #f37021;
+    transform: scaleX(0);
+    transform-origin: right center;
+    transition: transform 280ms var(--ease-text);
+  }
+  .shop-underline:hover::after,
+  .shop-underline[aria-current='page']::after {
+    transform: scaleX(1);
+    transform-origin: left center;
+  }
+
+  /* ===== KHUNG GHIM ACT (Frostwhistle Stage Architecture) ===== */
+  .shop-act {
+    position: relative;
+    min-height: calc(var(--act-span, 3.2) * 100svh);
+  }
+  .shop-act-stage {
+    position: sticky;
+    top: 0;
+    height: 100svh;
+    overflow: hidden;
+    isolation: isolate;
+  }
+  .shop-act-frame {
+    position: absolute;
+    inset: 0;
+    will-change: clip-path;
+    overflow: hidden;
+  }
+  .shop-act-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .shop-act-copy {
+    position: relative;
+    z-index: 2;
+    margin-top: -100svh;
+    pointer-events: none;
+  }
+  .shop-act-copy > * {
+    pointer-events: auto;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .shop-act {
+      min-height: 0;
+    }
+    .shop-act-stage {
+      position: relative;
+      height: auto;
+      min-height: 75svh;
+    }
+    .shop-act-copy {
+      margin-top: 0;
+    }
+    .shop-act-copy > * {
+      opacity: 1 !important;
+      translate: none !important;
+    }
+  }
+
+  .shop-mega {
+    font-family: 'Chakra Petch', 'Be Vietnam Pro', system-ui, sans-serif;
+    font-weight: 700;
+    font-size: clamp(2.4rem, min(13vh, 9.5vw), 8.5rem);
+    line-height: 0.96;
+    letter-spacing: -0.02em;
+    text-transform: uppercase;
+  }
+
+  .shop-page-enter {
+    animation: shop-enter 420ms var(--ease-text) both;
+  }
+}
+
+@keyframes shop-tape {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes shop-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -10px, 0);
+  }
+}
+
+@keyframes shop-glow {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  50% {
+    opacity: 0.85;
+    transform: translate(-50%, -50%) scale(1.1);
+  }
+}
+
+@keyframes shop-pop {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  65% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes shop-shimmer {
+  to {
+    transform: translate3d(100%, 0, 0);
+  }
+}
+
+@keyframes shop-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes shop-in-scale {
+  from {
+    opacity: 0;
+    transform: scale(0.84);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes shop-in-mask {
+  from {
+    opacity: 0;
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(-15% -10% -15% -10%);
+  }
+}
+
+@keyframes shop-bump {
+  0% {
+    transform: none;
+  }
+  30% {
+    transform: scale(1.16);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes shop-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shop-tape,
+  .shop-float,
+  .shop-glow,
+  .shop-pop,
+  .shop-in,
+  .shop-bump,
+  .shop-page-enter,
+  .shop-skeleton::after {
+    animation: none;
+  }
+  .shop-reveal,
+  .shop-reveal--mask {
+    opacity: 1;
+    translate: none;
+    scale: 1;
+    clip-path: none;
+    transition: none;
+  }
+  .shop-lift:hover {
+    transform: none;
+  }
 }

@@ -8,8 +8,10 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import poly.duantn.dto.ApiResponse;
+import poly.duantn.dto.SupplierItemResponse;
 import poly.duantn.dto.SupplierRequest;
 import poly.duantn.dto.SupplierResponse;
+import poly.duantn.service.SupplierItemService;
 import poly.duantn.service.SupplierService;
 
 import java.util.List;
@@ -26,6 +28,7 @@ import java.util.UUID;
 public class SupplierController {
 
     private final SupplierService supplierService;
+    private final SupplierItemService supplierItemService;
 
     /**
      * Lấy danh sách nhà cung cấp
@@ -79,6 +82,17 @@ public class SupplierController {
         log.info("API PUT /api/v1/suppliers/{}", id);
         SupplierResponse updated = supplierService.updateSupplier(id, request);
         return ResponseEntity.ok(ApiResponse.ok(updated, "Cập nhật nhà cung cấp thành công"));
+    }
+
+    /**
+     * Lấy danh sách mặt hàng do NCC cung cấp
+     * GET /api/v1/suppliers/{id}/items
+     */
+    @GetMapping("/{id}/items")
+    public ResponseEntity<ApiResponse<List<SupplierItemResponse>>> getItemsBySupplier(@PathVariable UUID id) {
+        log.info("API GET /api/v1/suppliers/{}/items", id);
+        List<SupplierItemResponse> items = supplierItemService.getBySupplier(id);
+        return ResponseEntity.ok(ApiResponse.ok(items, "Lấy danh sách mặt hàng do NCC cung cấp thành công"));
     }
 
     /**

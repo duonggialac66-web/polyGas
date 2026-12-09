@@ -6,10 +6,10 @@ import lombok.*;
 import java.util.UUID;
 
 /**
- * Entity bảng customer_order_items: Chi tiết mặt hàng bình gas trong đơn đặt của khách hàng
+ * Entity bảng chi_tiet_don_khach: Chi tiết mặt hàng bình gas trong đơn đặt của khách hàng
  */
 @Entity
-@Table(name = "customer_order_items")
+@Table(name = "chi_tiet_don_khach")
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -24,21 +24,21 @@ public class CustomerOrderItemEntity {
     private UUID id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "customer_order_id", nullable = false)
+    @JoinColumn(name = "don_khach_id", nullable = false)
     private CustomerOrderEntity customerOrder;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "inventory_id", nullable = false)
+    @JoinColumn(name = "ton_kho_id", nullable = false)
     private Inventory inventory;
 
-    @Column(name = "quantity", nullable = false)
+    @Column(name = "so_luong", nullable = false)
     private Integer quantity;
 
-    @Column(name = "unit_price", nullable = false)
+    @Column(name = "don_gia", nullable = false)
     @Builder.Default
     private Double unitPrice = 0.0;
 
-    @Column(name = "subtotal", nullable = false)
+    @Column(name = "thanh_tien", nullable = false)
     @Builder.Default
     private Double subtotal = 0.0;
 

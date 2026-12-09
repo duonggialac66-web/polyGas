@@ -14,4 +14,9 @@ public interface PurchaseOrderItemRepository extends JpaRepository<PurchaseOrder
      * Lấy danh sách chi tiết mặt hàng của một đơn đặt hàng NCC
      */
     List<PurchaseOrderItem> findByPurchaseOrderId(UUID purchaseOrderId);
+
+    /**
+     * Kiểm tra loại bình đã có trong đơn đặt hàng NCC chưa
+     */
+    boolean existsByInventoryId(UUID inventoryId);
 }

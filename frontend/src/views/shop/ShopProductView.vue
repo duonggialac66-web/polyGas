@@ -1,85 +1,132 @@
 <template>
   <ShopShell>
-    <div class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+    <div class="mx-auto max-w-[1400px] px-4 py-8 sm:px-8 sm:py-10">
       <!-- Breadcrumb -->
-      <nav class="flex items-center gap-2 text-xs font-medium text-shop-muted" aria-label="Breadcrumb">
-        <RouterLink to="/shop" class="hover:text-shop-primary">Trang chủ</RouterLink>
+      <nav class="shop-eyebrow flex items-center gap-2 text-slate-500" aria-label="Breadcrumb">
+        <RouterLink to="/shop" class="transition hover:text-[#c2410c]">Trang chủ</RouterLink>
         <span>/</span>
-        <span class="text-shop-ink">{{ product?.containerType || 'Chi tiết sản phẩm' }}</span>
+        <span class="text-[#0b0f17]">{{ product?.containerType || 'Chi tiết sản phẩm' }}</span>
       </nav>
 
-      <div v-if="loading" class="mt-6 grid gap-8 lg:grid-cols-2">
-        <div class="aspect-square animate-pulse rounded-3xl border border-shop-line bg-white"></div>
+      <div v-if="loading" class="mt-8 grid gap-8 lg:grid-cols-2">
+        <div class="aspect-square animate-pulse rounded-[4px] border-2 border-[#0b0f17] bg-white"></div>
         <div class="space-y-4">
-          <div class="h-8 w-2/3 animate-pulse rounded bg-white"></div>
-          <div class="h-6 w-1/3 animate-pulse rounded bg-white"></div>
-          <div class="h-24 animate-pulse rounded bg-white"></div>
+          <div class="h-10 w-2/3 animate-pulse rounded bg-slate-200"></div>
+          <div class="h-8 w-1/3 animate-pulse rounded bg-slate-200"></div>
+          <div class="h-28 animate-pulse rounded bg-slate-200"></div>
         </div>
       </div>
 
-      <div v-else-if="error" class="mt-8 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-700">
+      <div v-else-if="error" class="mt-8 rounded-[4px] border-2 border-red-300 bg-red-50 px-5 py-4 text-sm font-bold text-[#b91c1c]">
         {{ error }}
-        <RouterLink to="/shop" class="ml-2 font-bold underline">Về trang chủ</RouterLink>
+        <RouterLink to="/shop" class="ml-2 underline">Về trang chủ</RouterLink>
       </div>
 
       <template v-else-if="product">
-        <div class="mt-6 grid gap-8 lg:grid-cols-2 lg:gap-12">
-          <!-- Ảnh -->
-          <div class="rounded-3xl border border-shop-line bg-white p-6">
-            <div class="aspect-square overflow-hidden rounded-2xl bg-shop-surface">
-              <img
-                :src="imageSrc"
-                :alt="`Bình gas ${product.containerType}`"
-                class="h-full w-full object-contain p-6"
-                @error="imageSrc = FALLBACK_IMAGE"
-              />
+        <div class="mt-8 space-y-10">
+          <!-- Bộ chuyển chế độ Sân khấu 3D / Ảnh thực tế -->
+          <div class="flex flex-wrap items-center justify-between gap-4 border-b-2 border-[#0b0f17] pb-4">
+            <div class="flex gap-2">
+              <button
+                type="button"
+                class="rounded-[3px] border-2 px-4 py-2 font-studio text-xs font-bold uppercase tracking-wider transition"
+                :class="viewMode === '3d' ? 'border-[#0b0f17] bg-[#0b0f17] text-[#f37021]' : 'border-slate-300 bg-white text-[#0b0f17]'"
+                @click="viewMode = '3d'"
+              >
+                Mô hình 3D xoay 360°
+              </button>
+              <button
+                type="button"
+                class="rounded-[3px] border-2 px-4 py-2 font-studio text-xs font-bold uppercase tracking-wider transition"
+                :class="viewMode === 'photo' ? 'border-[#0b0f17] bg-[#0b0f17] text-[#f37021]' : 'border-slate-300 bg-white text-[#0b0f17]'"
+                @click="viewMode = 'photo'"
+              >
+                Ảnh chụp thực tế
+              </button>
+            </div>
+            <span class="shop-eyebrow text-slate-600">
+              Mã kho: {{ String(product.inventoryId).slice(0, 8) }}
+            </span>
+          </div>
+
+          <div v-if="viewMode === '3d'">
+            <ProductCarousel3D
+              :products="[product]"
+              :single-mode="true"
+              @add="addAndStay"
+            />
+          </div>
+
+          <div v-else class="grid gap-8 lg:grid-cols-2 lg:gap-12">
+            <!-- Sân khấu ảnh chụp -->
+            <div class="relative overflow-hidden rounded-[6px] border-2 border-[#0b0f17] bg-white shadow-[var(--shop-shade)]">
+              <div class="relative aspect-square bg-[radial-gradient(circle_at_50%_42%,rgba(243,112,33,0.18),transparent_64%)]">
+                <img
+                  :src="imageSrc"
+                  :alt="`Bình gas ${product.containerType}`"
+                  class="h-full w-full object-contain p-8 drop-shadow-[0_24px_36px_rgba(11,15,23,0.28)]"
+                  @error="imageSrc = FALLBACK_IMAGE_DARK"
+                />
+                <span
+                  class="shop-eyebrow absolute right-5 top-5 flex items-center gap-2 rounded-[2px] border border-[#0b0f17] bg-[#0b0f17] px-3 py-1"
+                  :class="product.inStock ? 'text-emerald-300' : 'text-red-300'"
+                >
+                  <span class="h-1.5 w-1.5 bg-current"></span>
+                  {{ product.inStock ? 'Sẵn kho' : 'Hết hàng' }}
+                </span>
+              </div>
+
+              <div class="grid gap-px border-t-2 border-[#0b0f17] bg-slate-200 sm:grid-cols-3">
+                <div v-for="badge in badges" :key="badge.label" class="bg-white px-4 py-4 text-center">
+                  <ShopIcon :name="badge.icon" size="md" class="mx-auto text-[#c2410c]" />
+                  <p class="shop-eyebrow mt-2.5 leading-4 text-slate-700">{{ badge.label }}</p>
+                </div>
+              </div>
             </div>
 
-            <div class="mt-5 grid grid-cols-3 gap-3 text-center">
-              <div v-for="badge in badges" :key="badge.label" class="rounded-xl bg-shop-canvas px-2 py-3">
-                <ShopIcon :name="badge.icon" size="md" class="mx-auto text-shop-primary" />
-                <p class="mt-1.5 text-[11px] font-semibold leading-4 text-shop-muted">{{ badge.label }}</p>
+            <!-- Thông tin & đặt hàng -->
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <span
+                  class="shop-eyebrow rounded-[2px] border-2 px-3 py-1"
+                  :class="product.inStock ? 'border-[#0b0f17] bg-emerald-50 text-emerald-800' : 'border-red-300 bg-red-50 text-[#b91c1c]'"
+                >
+                  {{ product.inStock ? `Còn ${product.availableFullQuantity} bình sẵn kho` : 'Tạm hết hàng' }}
+                </span>
+                <span v-if="hasCustomerPrice" class="shop-eyebrow rounded-[2px] bg-[#0056a8] px-3 py-1 text-white">
+                  Giá riêng tài khoản của bạn
+                </span>
               </div>
+
+              <h1 v-reveal="{ variant: 'mask', delay: 60 }" class="shop-display mt-5 text-[clamp(2rem,4.5vw,3.2rem)] text-[#0b0f17]">
+                {{ product.containerType }}
+              </h1>
+              <p class="mt-4 max-w-xl text-sm leading-7 text-slate-600">
+                {{ product.description || 'Bình gas chính hãng, đã kiểm định an toàn, giao tận nơi trong 2 giờ.' }}
+              </p>
             </div>
           </div>
 
-          <!-- Thông tin -->
-          <div>
-            <div class="flex flex-wrap items-center gap-2">
-              <span
-                class="rounded-full px-2.5 py-1 text-[11px] font-bold ring-1"
-                :class="product.inStock ? 'bg-emerald-50 text-shop-success ring-emerald-200' : 'bg-rose-50 text-shop-danger ring-rose-200'"
-              >
-                {{ product.inStock ? `Còn ${product.availableFullQuantity} bình sẵn kho` : 'Tạm hết hàng' }}
-              </span>
-              <span v-if="hasCustomerPrice" class="rounded-full bg-shop-accent-soft px-2.5 py-1 text-[11px] font-bold text-shop-accent-dark">
-                Giá riêng cho tài khoản của bạn
-              </span>
-            </div>
-
-            <h1 class="mt-3 text-3xl font-extrabold leading-tight tracking-tight text-shop-ink">
-              {{ product.containerType }}
-            </h1>
-            <p class="mt-3 text-sm leading-6 text-shop-muted">
-              {{ product.description || 'Bình gas chính hãng, đã kiểm định an toàn, giao tận nơi trong 2 giờ.' }}
-            </p>
-
-            <div class="mt-6 rounded-2xl border border-shop-line bg-white p-5">
-              <div class="flex items-end gap-3">
-                <p class="text-3xl font-extrabold tracking-tight text-shop-primary">{{ formatCurrency(product.effectivePrice) }}</p>
-                <p v-if="hasCustomerPrice" class="pb-1 text-sm font-medium text-shop-muted line-through">
+          <!-- Bảng đặt số lượng + thông số kỹ thuật -->
+          <div class="grid gap-8 lg:grid-cols-2">
+            <div class="rounded-[6px] border-2 border-[#0b0f17] bg-white p-6 shadow-[4px_4px_0_#f37021]">
+              <p class="shop-eyebrow text-[#c2410c]">Đặt mua nhanh</p>
+              <div class="mt-2 flex flex-wrap items-baseline gap-3">
+                <p class="font-studio text-3xl font-bold tabular-nums text-[#c2410c]">
+                  {{ formatCurrency(product.effectivePrice) }}
+                </p>
+                <p v-if="hasCustomerPrice" class="font-studio text-sm text-slate-500 line-through">
                   {{ formatCurrency(product.defaultMinPrice) }}
                 </p>
               </div>
-              <p class="mt-1 text-xs font-medium text-shop-muted">Giá đã bao gồm VAT · Cọc vỏ thu đổi khi giao gas</p>
+              <p class="shop-eyebrow mt-1.5 text-slate-600">Giá đã gồm VAT • Đổi vỏ tại cửa hàng hoặc tận bếp</p>
 
-              <!-- Số lượng -->
-              <div class="mt-5 flex items-center gap-3">
-                <span class="text-sm font-semibold text-shop-ink">Số lượng</span>
-                <div class="flex items-center rounded-xl border border-shop-line">
+              <div class="mt-5 flex flex-wrap items-center gap-4">
+                <span class="shop-label">Số lượng</span>
+                <div class="flex items-center rounded-[4px] border-2 border-[#0b0f17] bg-[#f8fafc]">
                   <button
                     type="button"
-                    class="grid h-10 w-10 place-items-center text-shop-ink transition hover:text-shop-primary disabled:text-slate-300"
+                    class="grid h-10 w-10 place-items-center text-[#0b0f17] transition hover:bg-[#f37021] disabled:opacity-40"
                     :disabled="quantity <= 1"
                     aria-label="Giảm số lượng"
                     @click="quantity = Math.max(1, quantity - 1)"
@@ -91,13 +138,13 @@
                     type="number"
                     min="1"
                     :max="maxQuantity"
-                    class="h-10 w-14 border-x border-shop-line bg-white text-center text-sm font-bold text-shop-ink focus:outline-none"
+                    class="h-10 w-14 border-x-2 border-[#0b0f17] bg-white text-center font-studio text-sm font-bold text-[#0b0f17] focus:outline-none"
                     aria-label="Số lượng bình"
                     @blur="normalizeQuantity"
                   />
                   <button
                     type="button"
-                    class="grid h-10 w-10 place-items-center text-shop-ink transition hover:text-shop-primary disabled:text-slate-300"
+                    class="grid h-10 w-10 place-items-center text-[#0b0f17] transition hover:bg-[#f37021] disabled:opacity-40"
                     :disabled="quantity >= maxQuantity"
                     aria-label="Tăng số lượng"
                     @click="quantity = Math.min(maxQuantity, quantity + 1)"
@@ -105,53 +152,56 @@
                     <ShopIcon name="plus" size="sm" />
                   </button>
                 </div>
-                <p class="text-sm text-shop-muted">
+                <p class="text-sm text-slate-700">
                   Tạm tính:
-                  <strong class="font-bold text-shop-ink">{{ formatCurrency(quantity * Number(product.effectivePrice || 0)) }}</strong>
+                  <strong class="ml-1 font-studio font-bold text-[#0b0f17]">{{ formatCurrency(quantity * Number(product.effectivePrice || 0)) }}</strong>
                 </p>
               </div>
 
-              <div class="mt-5 flex flex-col gap-2.5 sm:flex-row">
+              <div class="mt-6 flex flex-col gap-3 sm:flex-row">
                 <button
                   type="button"
-                  class="flex flex-1 items-center justify-center gap-2 rounded-xl bg-shop-primary px-5 py-3 text-sm font-bold text-white transition hover:bg-shop-primary-dark disabled:cursor-not-allowed disabled:bg-slate-300"
+                  class="shop-pill shop-pill--orange flex-1 text-xs"
                   :disabled="!product.inStock"
                   @click="addAndStay"
                 >
-                  <ShopIcon name="cart" size="sm" />
-                  Thêm vào giỏ
+                  <span>Thêm vào giỏ</span>
+                  <span class="shop-pill-chip"><ShopIcon name="cart" size="sm" /></span>
                 </button>
                 <button
                   type="button"
-                  class="flex flex-1 items-center justify-center gap-2 rounded-xl bg-shop-accent px-5 py-3 text-sm font-bold text-white transition hover:bg-shop-accent-dark disabled:cursor-not-allowed disabled:bg-slate-300"
+                  class="shop-pill flex-1 text-xs"
                   :disabled="!product.inStock"
                   @click="addAndCheckout"
                 >
-                  Đặt ngay
-                  <ShopIcon name="arrowRight" size="sm" />
+                  <span>Đặt ngay</span>
+                  <span class="shop-pill-chip"><ShopIcon name="arrowRight" size="sm" /></span>
                 </button>
               </div>
 
-              <p v-if="addedMessage" class="mt-3 flex items-center gap-1.5 text-xs font-semibold text-shop-success">
+              <p v-if="addedMessage" class="mt-3 flex items-center gap-1.5 text-xs font-bold text-emerald-700">
                 <ShopIcon name="check" size="sm" />
                 {{ addedMessage }}
               </p>
             </div>
 
-            <!-- Chi tiết kỹ thuật -->
-            <dl class="mt-6 divide-y divide-shop-line rounded-2xl border border-shop-line bg-white">
-              <div v-for="row in specs" :key="row.label" class="flex items-start justify-between gap-4 px-5 py-3.5">
-                <dt class="text-sm text-shop-muted">{{ row.label }}</dt>
-                <dd class="text-right text-sm font-semibold text-shop-ink">{{ row.value }}</dd>
-              </div>
-            </dl>
+            <div class="rounded-[6px] border-2 border-[#0b0f17] bg-white p-6">
+              <p class="shop-eyebrow text-[#c2410c]">Thông số kỹ thuật</p>
+              <dl class="mt-4 divide-y divide-slate-200 border-t border-slate-200">
+                <div v-for="row in specs" :key="row.label" class="flex items-start justify-between gap-4 py-3.5">
+                  <dt class="shop-eyebrow text-slate-500">{{ row.label }}</dt>
+                  <dd class="text-right text-[13px] font-bold text-[#0b0f17]">{{ row.value }}</dd>
+                </div>
+              </dl>
+            </div>
           </div>
         </div>
 
         <!-- Sản phẩm khác -->
-        <section v-if="relatedProducts.length" class="mt-14">
-          <h2 class="text-xl font-extrabold tracking-tight text-shop-ink">Các loại bình khác</h2>
-          <div class="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <section v-if="relatedProducts.length" class="mt-16 border-t-2 border-[#0b0f17] pt-10">
+          <p class="shop-eyebrow text-[#c2410c]">CÙNG HỆ THỐNG KHO</p>
+          <h2 class="shop-display mt-2 text-[clamp(1.6rem,3vw,2.4rem)] text-[#0b0f17]">Các loại bình gas khác</h2>
+          <div v-reveal class="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             <ProductCard v-for="item in relatedProducts" :key="item.inventoryId" :product="item" @add="handleAddRelated" />
           </div>
         </section>
@@ -161,13 +211,14 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ProductCard from '../../components/shop/ProductCard.vue'
+const ProductCarousel3D = defineAsyncComponent(() => import('../../components/shop/ProductCarousel3D.vue'))
 import ShopIcon from '../../components/shop/ShopIcon.vue'
 import ShopShell from '../../components/shop/ShopShell.vue'
 import shopService from '../../services/shopService.js'
-import { addToCart, FALLBACK_IMAGE, formatCurrency, resolveImageUrl } from '../../utils/shop.js'
+import { addToCart, FALLBACK_IMAGE_DARK, formatCurrency, resolveImageUrl } from '../../utils/shop.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -177,12 +228,13 @@ const relatedProducts = ref([])
 const loading = ref(true)
 const error = ref('')
 const quantity = ref(1)
-const imageSrc = ref(FALLBACK_IMAGE)
+const imageSrc = ref(FALLBACK_IMAGE_DARK)
 const addedMessage = ref('')
+const viewMode = ref('3d')
 
 const badges = [
   { icon: 'shield', label: 'Kiểm định an toàn' },
-  { icon: 'truck', label: 'Giao trong 2 giờ' },
+  { icon: 'truck', label: 'Giao 15–30 phút' },
   { icon: 'check', label: 'Đổi vỏ tận nơi' }
 ]
 
@@ -233,6 +285,7 @@ function normalizeQuantity() {
 }
 
 function addAndStay() {
+  if (!product.value) return
   addToCart(product.value, quantity.value)
   addedMessage.value = `Đã thêm ${quantity.value} bình vào giỏ hàng`
   setTimeout(() => {
@@ -241,6 +294,7 @@ function addAndStay() {
 }
 
 function addAndCheckout() {
+  if (!product.value) return
   addToCart(product.value, quantity.value)
   router.push('/shop/cart')
 }

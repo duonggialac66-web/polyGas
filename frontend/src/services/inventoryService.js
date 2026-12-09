@@ -62,6 +62,32 @@ export const inventoryService = {
   },
 
   /**
+   * Tạo mới loại bình gas trong kho
+   * POST /api/v1/inventories
+   */
+  async createInventory(payload) {
+    const res = await apiClient.post('/inventories', {
+      containerType: payload.containerType,
+      fullQuantity: Number(payload.fullQuantity) || 0,
+      emptyQuantity: Number(payload.emptyQuantity) || 0,
+      warningThreshold: Number(payload.warningThreshold) || 10,
+      defaultMinPrice: Number(payload.defaultMinPrice) || 0,
+      description: payload.description || null,
+      imageUrl: payload.imageUrl || null
+    })
+    return { data: res?.data !== undefined ? res.data : res }
+  },
+
+  /**
+   * Xóa loại bình gas khỏi danh mục
+   * DELETE /api/v1/inventories/{id}
+   */
+  async deleteInventory(id) {
+    const res = await apiClient.delete(`/inventories/${id}`)
+    return { data: res?.data !== undefined ? res.data : res }
+  },
+
+  /**
    * Nhập kho linh hoạt: Tự động cộng dồn loại bình cũ hoặc tạo mới nếu là loại bình mới
    * POST /api/v1/inventories/import-flexible
    */

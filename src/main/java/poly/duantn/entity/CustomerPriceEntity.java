@@ -7,13 +7,13 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 /**
- * Entity bảng customer_prices: Bảng giá bán riêng cho từng khách hàng theo loại bình gas
+ * Entity bảng gia_rieng_khach: Bảng giá bán riêng cho từng khách hàng theo loại bình gas
  */
 @Entity
 @Table(
-    name = "customer_prices",
+    name = "gia_rieng_khach",
     uniqueConstraints = {
-        @UniqueConstraint(name = "UK_CustomerPrices_Customer_Inventory", columnNames = {"customer_id", "inventory_id"})
+        @UniqueConstraint(name = "UK_GiaRiengKhach_Khach_TonKho", columnNames = {"khach_hang_id", "ton_kho_id"})
     }
 )
 @Data
@@ -28,21 +28,21 @@ public class CustomerPriceEntity {
     private UUID id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "customer_id", nullable = false)
+    @JoinColumn(name = "khach_hang_id", nullable = false)
     private Customer customer;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "inventory_id", nullable = false)
+    @JoinColumn(name = "ton_kho_id", nullable = false)
     private Inventory inventory;
 
-    @Column(name = "current_price", nullable = false)
+    @Column(name = "gia_hien_tai", nullable = false)
     @Builder.Default
     private Double currentPrice = 0.0;
 
-    @Column(name = "previous_price")
+    @Column(name = "gia_truoc")
     private Double previousPrice;
 
-    @Column(name = "updated_at", nullable = false)
+    @Column(name = "ngay_cap_nhat", nullable = false)
     private LocalDateTime updatedAt;
 
     @PrePersist

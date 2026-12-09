@@ -316,12 +316,37 @@
                       <select
                         v-model="item.inventoryId"
                         class="w-full px-2 py-1.5 bg-white border border-slate-300 rounded focus:outline-none focus:border-slate-800 font-medium"
+                        @change="applySupplierPrice(item)"
                       >
                         <option value="">— Chọn loại bình —</option>
-                        <option v-for="inv in inventories" :key="inv.id" :value="inv.id">
+                        <option v-for="inv in filteredInventories" :key="inv.id" :value="inv.id">
                           {{ inv.containerType }} (tồn {{ inv.fullQuantity }})
                         </option>
                       </select>
+                      <div v-if="supplierItemOf(item.inventoryId)" class="mt-1 text-[10px] text-slate-500 leading-tight">
+                        Giá NCC:
+                        <button
+                          type="button"
+                          class="font-mono font-semibold text-sky-700 hover:underline"
+                          @click="useSupplierPrice(item)"
+                          title="Áp dụng giá từ cấu hình NCC"
+                        >
+                          {{ formatCurrency(supplierItemOf(item.inventoryId).unitPrice) }}
+                        </button>
+                      </div>
+                      <div v-else-if="latestPriceOf(item.inventoryId)" class="mt-1 text-[10px] text-slate-500 leading-tight">
+                        Gần nhất
+                        <button
+                          type="button"
+                          class="font-mono font-semibold text-emerald-700 hover:underline"
+                          @click="useLatestPrice(item)"
+                          title="Áp dụng giá nhập gần nhất"
+                        >
+                          {{ formatCurrency(latestPriceOf(item.inventoryId).unitPrice) }}
+                        </button>
+                        · {{ latestPriceOf(item.inventoryId).supplierName || '—' }}
+                        · {{ formatDate(latestPriceOf(item.inventoryId).orderDate) }}
+                      </div>
                     </td>
                     <td class="py-1.5 px-2">
                       <input
@@ -517,21 +542,126 @@
         </div>
       </div>
     </div>
+
+    <!-- ===== Receive Modal (Nhập kho đối soát) ===== -->
+    <div
+      v-if="receiveModal.isOpen"
+      class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 bg-slate-900/40 backdrop-blur-xs"
+      @click.self="closeReceiveModal"
+    >
+      <div class="bg-white w-full max-w-3xl rounded-xl shadow-lg border border-slate-200 my-6">
+        <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-emerald-50">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900 uppercase tracking-tight">Nhập Kho Đối Soát</h3>
+            <p class="text-[11px] text-slate-600 mt-0.5">
+              Đơn {{ receiveModal.order?.orderCode || '—' }} · NCC: {{ receiveModal.order?.supplierName || '—' }}
+            </p>
+          </div>
+          <button @click="closeReceiveModal" class="text-slate-400 hover:text-slate-600" aria-label="Đóng">
+            <ShopIcon name="close" size="sm" />
+          </button>
+        </div>
+
+        <div v-if="receiveModal.loading" class="py-14 text-center">
+          <div class="w-6 h-6 border-2 border-slate-300 border-t-slate-800 rounded-full animate-spin mx-auto"></div>
+        </div>
+
+        <div v-else-if="receiveModal.order" class="p-5 space-y-4 text-xs">
+          <div class="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sky-800">
+            <p class="font-semibold">Hướng dẫn đối soát:</p>
+            <ul class="list-disc list-inside mt-1 space-y-0.5 text-[11px]">
+              <li><strong>Số bình nhận:</strong> Số bình đầy thực tế nhận từ NCC (mặc định = số lượng đặt)</li>
+              <li><strong>Vỏ đổi trả:</strong> Số vỏ bình rỗng trả lại NCC (mặc định = số bình nhận)</li>
+              <li><strong>Vỏ nợ:</strong> Số vỏ còn thiếu. Nếu bỏ trống = trả đủ vỏ. Hệ thống tự tính nếu chưa nhập.</li>
+            </ul>
+          </div>
+
+          <div class="rounded-xl border border-slate-200 overflow-hidden">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="bg-slate-50 text-[10px] font-semibold uppercase tracking-wider text-slate-500 border-b border-slate-200">
+                  <th class="py-2 px-3">Loại Bình</th>
+                  <th class="py-2 px-2 text-center">Đặt hàng</th>
+                  <th class="py-2 px-2 w-20 text-center">Bình Nhận</th>
+                  <th class="py-2 px-2 w-20 text-center">Vỏ Đổi Trả</th>
+                  <th class="py-2 px-2 w-20 text-center">Vỏ Nợ</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                <tr v-for="(item, idx) in receiveForm.items" :key="idx">
+                  <td class="py-2 px-3 font-semibold text-slate-800">{{ item.containerType || '—' }}</td>
+                  <td class="py-2 px-2 text-center font-mono text-slate-500">{{ item.quantity }}</td>
+                  <td class="py-2 px-2">
+                    <input
+                      v-model.number="item.receivedQty"
+                      type="number"
+                      min="0"
+                      class="w-full px-2 py-1.5 bg-white border border-slate-300 rounded text-center font-mono focus:outline-none focus:border-emerald-600"
+                    />
+                  </td>
+                  <td class="py-2 px-2">
+                    <input
+                      v-model.number="item.emptyExchangedQty"
+                      type="number"
+                      min="0"
+                      @blur="calcReceiveOwed(item)"
+                      class="w-full px-2 py-1.5 bg-white border border-slate-300 rounded text-center font-mono focus:outline-none focus:border-emerald-600"
+                    />
+                  </td>
+                  <td class="py-2 px-2">
+                    <input
+                      v-model.number="item.emptyOwedQty"
+                      type="number"
+                      min="0"
+                      class="w-full px-2 py-1.5 bg-amber-50 border border-amber-200 rounded text-center font-mono font-bold text-amber-700 focus:outline-none focus:border-amber-500"
+                      placeholder="0"
+                    />
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+            <button
+              type="button"
+              @click="closeReceiveModal"
+              class="px-3.5 py-1.5 text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded-lg font-semibold transition-colors"
+            >
+              Huỷ
+            </button>
+            <button
+              type="button"
+              @click="submitReceive"
+              class="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-semibold shadow-2xs transition-colors"
+            >
+              Xác Nhận Nhập Kho
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
   </EmployeeLayout>
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import EmployeeLayout from '../components/layout/EmployeeLayout.vue'
 import ShopIcon from '../components/shop/ShopIcon.vue'
 import purchaseOrderService, { poStatusMeta } from '../services/purchaseOrderService.js'
 import supplierService from '../services/supplierService.js'
 import { inventoryService } from '../services/inventoryService.js'
+import { supplierItemService } from '../services/supplierItemService.js'
+import { reportService } from '../services/reportService.js'
 import { formatCurrency } from '../utils/shop.js'
 
 const orders = ref([])
 const suppliers = ref([])
 const inventories = ref([])
+const supplierItems = ref([]) // Loại hàng của NCC đang chọn
+const filteredInventories = ref([]) // Loại bình được lọc theo NCC
+// Giá nhập gần nhất theo loại bình (inventoryId) — giá tham chiếu khi lập đơn
+const latestPrices = ref({})
 const loading = ref(false)
 const submitting = ref(false)
 const errors = ref({})
@@ -556,6 +686,10 @@ const statusSteps = [
 
 const modal = reactive({ isOpen: false, isEdit: false, editingId: null, status: 'DRAFT' })
 const detail = reactive({ isOpen: false, loading: false, order: null })
+
+// Receive modal state
+const receiveModal = reactive({ isOpen: false, loading: false, order: null })
+const receiveForm = reactive({ items: [] })
 
 const form = reactive({
   supplierId: '',
@@ -647,16 +781,81 @@ async function fetchOrders() {
 
 async function fetchLookups() {
   try {
-    const [supplierList, inventoryRes] = await Promise.all([
+    const [supplierList, inventoryRes, priceMap] = await Promise.all([
       supplierService.getSuppliers(),
-      inventoryService.getInventories()
+      inventoryService.getInventories(),
+      reportService.getLatestImportPriceMap().catch(() => ({}))
     ])
     suppliers.value = supplierList
     inventories.value = inventoryRes.data || []
+    latestPrices.value = priceMap || {}
   } catch (err) {
     console.warn('Không tải được danh mục NCC / kho:', err)
   }
 }
+
+function latestPriceOf(inventoryId) {
+  return inventoryId ? latestPrices.value[inventoryId] || null : null
+}
+
+function useLatestPrice(item) {
+  const price = latestPriceOf(item.inventoryId)
+  if (price) {
+    item.unitPrice = Number(price.unitPrice) || 0
+  }
+}
+
+function supplierItemOf(inventoryId) {
+  if (!inventoryId || supplierItems.value.length === 0) return null
+  return supplierItems.value.find(si => si.inventoryId === inventoryId) || null
+}
+
+function useSupplierPrice(item) {
+  const si = supplierItemOf(item.inventoryId)
+  if (si) {
+    item.unitPrice = Number(si.unitPrice) || 0
+  }
+}
+
+function applySupplierPrice(item) {
+  // Ưu tiên giá từ cấu hình NCC, sau đó mới đến giá gần nhất
+  const si = supplierItemOf(item.inventoryId)
+  if (si) {
+    useSupplierPrice(item)
+  } else if (!Number(item.unitPrice)) {
+    useLatestPrice(item)
+  }
+}
+
+function applyLatestPrice(item) {
+  // Chỉ gợi ý khi dòng chưa có đơn giá, không ghi đè giá người dùng đã nhập
+  if (!Number(item.unitPrice)) {
+    useLatestPrice(item)
+  }
+}
+
+// === Watch supplier to filter inventories ===
+watch(() => form.supplierId, async (newId) => {
+  if (!newId) {
+    supplierItems.value = []
+    filteredInventories.value = inventories.value
+    return
+  }
+  try {
+    supplierItems.value = await supplierItemService.getBySupplier(newId)
+    if (supplierItems.value.length > 0) {
+      // Lọc chỉ còn loại bình NCC cung cấp
+      const inventoryIds = new Set(supplierItems.value.map(si => si.inventoryId))
+      filteredInventories.value = inventories.value.filter(inv => inventoryIds.has(inv.id))
+    } else {
+      // Fallback: NCC chưa cấu hình loại hàng, hiển thị toàn bộ kho
+      filteredInventories.value = inventories.value
+    }
+  } catch (err) {
+    console.warn('Không tải được loại hàng NCC:', err)
+    filteredInventories.value = inventories.value
+  }
+}, { immediate: false })
 
 function blankItem() {
   return { inventoryId: '', quantity: 1, unitPrice: 0, emptyExchangedQty: 0, emptyOwedQty: 0 }
@@ -806,15 +1005,89 @@ async function changeStatus(po, status) {
 }
 
 async function receiveOrder(po) {
-  const bottles = totalBottles(po)
-  const accepted = window.confirm(
-    `Nhập kho đơn ${po.orderCode}?\n\nHệ thống sẽ cộng ${bottles} bình đầy vào kho, trừ vỏ đã đổi trả và ghi nhận vỏ còn nợ nhà cung cấp. Thao tác này không thể hoàn tác.`
-  )
-  if (!accepted) return
+  receiveModal.loading = true
+  receiveModal.order = null
+  receiveForm.items = []
+  receiveModal.isOpen = true
+  try {
+    const full = await purchaseOrderService.getPurchaseOrderById(po.id)
+    receiveModal.order = full
+    receiveForm.items = (full.items || []).map(item => ({
+      inventoryId: item.inventoryId,
+      containerType: item.containerType,
+      quantity: Number(item.quantity) || 0,
+      receivedQty: Number(item.quantity) || 0,
+      emptyExchangedQty: Number(item.quantity) || 0,
+      emptyOwedQty: 0
+    }))
+  } catch (err) {
+    showToast(err.message || 'Không tải được chi tiết đơn', 'error')
+    receiveModal.isOpen = false
+  } finally {
+    receiveModal.loading = false
+  }
+}
+
+function closeReceiveModal() {
+  receiveModal.isOpen = false
+  receiveModal.order = null
+  receiveForm.items = []
+}
+
+function calcReceiveOwed(item) {
+  // Nếu bỏ trống vỏ nợ => tự tính = receivedQty - emptyExchangedQty
+  const received = Number(item.receivedQty) || 0
+  const exchanged = Number(item.emptyExchangedQty) || 0
+  if (exchanged >= received) {
+    item.emptyOwedQty = 0
+  } else {
+    item.emptyOwedQty = received - exchanged
+  }
+}
+
+async function submitReceive() {
+  if (!receiveModal.order) return
+  const po = receiveModal.order
+  
+  // Validate
+  for (const item of receiveForm.items) {
+    if (item.receivedQty < 0) {
+      showToast('Số bình nhận không được âm', 'error')
+      return
+    }
+    if (item.emptyExchangedQty < 0) {
+      showToast('Số vỏ đổi trả không được âm', 'error')
+      return
+    }
+    if (item.emptyExchangedQty > item.receivedQty) {
+      showToast('Số vỏ đổi trả không được vượt quá số bình nhận', 'error')
+      return
+    }
+    calcReceiveOwed(item)
+  }
 
   try {
+    // Cập nhật lại đơn với số lượng thực nhận rồi chuyển RECEIVED
+    const payload = {
+      supplierId: po.supplierId,
+      orderCode: po.orderCode,
+      orderDate: po.orderDate,
+      expectedDate: po.expectedDate,
+      allowEmptyDebt: true,
+      notes: po.notes,
+      status: 'RECEIVED',
+      items: receiveForm.items.map(item => ({
+        inventoryId: item.inventoryId,
+        quantity: Number(item.receivedQty) || 0,
+        unitPrice: Number(po.items?.find(i => i.inventoryId === item.inventoryId)?.unitPrice) || 0,
+        emptyExchangedQty: Number(item.emptyExchangedQty) || 0,
+        emptyOwedQty: Number(item.emptyOwedQty) || 0
+      }))
+    }
+    await purchaseOrderService.updatePurchaseOrder(po.id, payload)
     await purchaseOrderService.updateStatus(po.id, 'RECEIVED')
     showToast(`Đã nhập kho đơn ${po.orderCode}`)
+    closeReceiveModal()
     await fetchOrders()
   } catch (err) {
     showToast(err.message || 'Nhập kho thất bại', 'error')

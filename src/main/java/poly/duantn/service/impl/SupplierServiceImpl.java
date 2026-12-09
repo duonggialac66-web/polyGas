@@ -10,7 +10,9 @@ import poly.duantn.entity.Supplier;
 import poly.duantn.exception.BadRequestException;
 import poly.duantn.exception.ResourceNotFoundException;
 import poly.duantn.repository.PurchaseOrderRepository;
+import poly.duantn.repository.SupplierCylinderTransactionRepository;
 import poly.duantn.repository.SupplierRepository;
+import poly.duantn.service.SupplierCylinderService;
 import poly.duantn.service.SupplierService;
 
 import java.util.Comparator;
@@ -28,6 +30,8 @@ public class SupplierServiceImpl implements SupplierService {
 
     private final SupplierRepository supplierRepository;
     private final PurchaseOrderRepository purchaseOrderRepository;
+    private final SupplierCylinderTransactionRepository supplierCylinderTransactionRepository;
+    private final SupplierCylinderService supplierCylinderService;
 
     @Override
     @Transactional(readOnly = true)
@@ -81,6 +85,11 @@ public class SupplierServiceImpl implements SupplierService {
 
         Supplier saved = supplierRepository.save(supplier);
         log.info("Đã tạo nhà cung cấp mới: {} ({})", saved.getName(), saved.getId());
+
+        // Nếu khai báo số vỏ đang nợ ban đầu thì ghi luôn một dòng sổ để đối chiếu
+        if (saved.getOwedEmptyQty() != null && saved.getOwedEmptyQty() > 0) {
+            supplierCylinderService.recordAdjustment(saved, saved.getOwedEmptyQty(), "Số dư vỏ đầu kỳ khi tạo nhà cung cấp");
+        }
         return SupplierResponse.fromEntity(saved);
     }
 
@@ -103,6 +112,9 @@ public class SupplierServiceImpl implements SupplierService {
         supplier.setTaxCode(trimToNull(request.getTaxCode()));
         supplier.setContactPerson(trimToNull(request.getContactPerson()));
 
+        // Giữ lại số dư cũ để ghi chênh lệch vào sổ vỏ (tránh sổ và hồ sơ NCC lệch nhau)
+        int previousOwedQty = supplier.getOwedEmptyQty() != null ? supplier.getOwedEmptyQty() : 0;
+
         if (request.getOwedEmptyQty() != null) {
             supplier.setOwedEmptyQty(request.getOwedEmptyQty());
         }
@@ -112,6 +124,12 @@ public class SupplierServiceImpl implements SupplierService {
 
         Supplier updated = supplierRepository.save(supplier);
         log.info("Đã cập nhật nhà cung cấp: {} ({})", updated.getName(), updated.getId());
+
+        int currentOwedQty = updated.getOwedEmptyQty() != null ? updated.getOwedEmptyQty() : 0;
+        if (currentOwedQty != previousOwedQty) {
+            supplierCylinderService.recordAdjustment(updated, currentOwedQty - previousOwedQty,
+                    "Điều chỉnh số dư từ hồ sơ nhà cung cấp");
+        }
         return SupplierResponse.fromEntity(updated);
     }
 
@@ -121,11 +139,13 @@ public class SupplierServiceImpl implements SupplierService {
         Supplier supplier = supplierRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Nhà cung cấp", "id", id));
 
-        // Nếu NCC đã có đơn đặt hàng thì chuyển sang ngừng hoạt động để bảo toàn khóa ngoại lịch sử
-        if (purchaseOrderRepository.existsBySupplierId(id)) {
+        // Nếu NCC đã có đơn đặt hàng hoặc đã có lịch sử sổ vỏ thì chuyển sang ngừng hoạt động
+        // để bảo toàn khóa ngoại lịch sử (không xoá cứng)
+        if (purchaseOrderRepository.existsBySupplierId(id)
+                || supplierCylinderTransactionRepository.countBySupplierId(id) > 0) {
             supplier.setIsActive(false);
             supplierRepository.save(supplier);
-            log.info("Nhà cung cấp {} đã phát sinh đơn đặt hàng, chuyển sang ngừng hoạt động (isActive=false)", id);
+            log.info("Nhà cung cấp {} đã có đơn đặt hàng/lịch sử sổ vỏ, chuyển sang ngừng hoạt động (isActive=false)", id);
             return;
         }
 

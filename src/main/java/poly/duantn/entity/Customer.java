@@ -8,8 +8,8 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 @Entity
-@Table(name = "customers", indexes = {
-        @Index(name = "IX_Customers_NameHash", columnList = "name_hash", unique = true)
+@Table(name = "khach_hang", indexes = {
+        @Index(name = "IX_KhachHang_BamTen", columnList = "bam_ten", unique = true)
 })
 @Data
 @NoArgsConstructor
@@ -22,61 +22,49 @@ public class Customer {
     @Column(name = "id", updatable = false, nullable = false)
     private UUID id;
 
-    /**
-     * Liên kết tài khoản đăng nhập (nullable nếu là khách do shipper tạo tại chỗ)
-     */
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id")
+    @JoinColumn(name = "nguoi_dung_id")
     private User user;
 
-    @Column(name = "name", nullable = false, columnDefinition = "NVARCHAR(255)")
+    @Column(name = "ten", nullable = false, columnDefinition = "NVARCHAR(255)")
     private String name;
 
-    @Column(name = "phone", length = 20)
+    @Column(name = "so_dien_thoai", length = 20)
     private String phone;
 
-    @Column(name = "address", length = 500, columnDefinition = "NVARCHAR(500)")
+    @Column(name = "dia_chi", length = 500, columnDefinition = "NVARCHAR(500)")
     private String address;
 
-    @Column(name = "latitude")
+    @Column(name = "vi_do")
     private Double latitude;
 
-    @Column(name = "longitude")
+    @Column(name = "kinh_do")
     private Double longitude;
 
-    /**
-     * Phân loại khách hàng: LE (Khách lẻ) / SI (Khách sỉ, quán ăn, đại lý)
-     */
-    @Column(name = "customer_tier", nullable = false, length = 20, columnDefinition = "NVARCHAR(20)")
+    @Column(name = "hang_khach", nullable = false, length = 20, columnDefinition = "NVARCHAR(20)")
     @Builder.Default
     private String customerTier = "LE";
 
-    /**
-     * Tổng số vỏ rỗng khách hàng đang nợ kho
-     */
-    @Column(name = "owed_empty_qty", nullable = false)
+    @Column(name = "no_vo", nullable = false)
     @Builder.Default
     private Integer owedEmptyQty = 0;
 
-    /**
-     * Chu kỳ hết gas trung bình (ngày) phục vụ dự đoán AI
-     */
-    @Column(name = "avg_refill_days")
+    @Column(name = "so_ngay_nap_tb")
     private Integer avgRefillDays;
 
-    @Column(name = "last_order_date")
+    @Column(name = "lan_dat_cuoi")
     private LocalDate lastOrderDate;
 
-    @Column(name = "notes", columnDefinition = "NVARCHAR(MAX)")
+    @Column(name = "ghi_chu", columnDefinition = "NVARCHAR(MAX)")
     private String notes;
 
-    @Column(name = "name_hash", length = 255, unique = true)
+    @Column(name = "bam_ten", length = 255, unique = true)
     private String nameHash;
 
-    @Column(name = "created_at", nullable = false, updatable = false)
+    @Column(name = "ngay_tao", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
-    @Column(name = "updated_at", nullable = false)
+    @Column(name = "ngay_cap_nhat", nullable = false)
     private LocalDateTime updatedAt;
 
     @PrePersist

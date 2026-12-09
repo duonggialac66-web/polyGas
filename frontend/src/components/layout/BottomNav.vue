@@ -16,7 +16,21 @@
         <span class="text-[10px] tracking-tight">Tổng Quan</span>
       </router-link>
 
-      <!-- Admin Tab 2: Kho Gas -->
+      <!-- Admin Tab 2: Đơn Khách -->
+      <router-link
+        to="/orders"
+        class="flex flex-col items-center py-1.5 px-1 rounded-lg transition-colors duration-150 group"
+        :class="isActive('/orders') 
+          ? 'text-slate-900 font-bold bg-slate-100' 
+          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'"
+      >
+        <svg class="w-5 h-5 mb-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+        </svg>
+        <span class="text-[10px] tracking-tight">Đơn Khách</span>
+      </router-link>
+
+      <!-- Admin Tab 3: Kho Gas -->
       <router-link
         to="/inventory"
         class="flex flex-col items-center py-1.5 px-1 rounded-lg transition-colors duration-150 group"
@@ -30,7 +44,7 @@
         <span class="text-[10px] tracking-tight">Kho Gas</span>
       </router-link>
 
-      <!-- Admin Tab 3: Đối Soát Báo Cáo -->
+      <!-- Admin Tab 4: Đối Soát -->
       <router-link
         to="/admin/view_report"
         class="flex flex-col items-center py-1.5 px-1 rounded-lg transition-colors duration-150 group"
@@ -44,33 +58,18 @@
         <span class="text-[10px] tracking-tight">Đối Soát</span>
       </router-link>
 
-      <!-- Admin Tab 4: Giao Hàng Ca Trực -->
+      <!-- Admin Tab 5: Cửa Hàng 3D -->
       <router-link
-        to="/employment"
+        to="/storefront-settings"
         class="flex flex-col items-center py-1.5 px-1 rounded-lg transition-colors duration-150 group"
-        :class="isActive('/employment') 
-          ? 'text-slate-900 font-bold bg-slate-100' 
-          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'"
+        :class="isActive('/storefront-settings') 
+          ? 'text-orange-700 font-bold bg-orange-50' 
+          : 'text-slate-600 hover:text-orange-700 hover:bg-orange-50/60'"
       >
         <svg class="w-5 h-5 mb-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM19 17a2 2 0 11-4 0 2 2 0 014 0z" />
-          <path stroke-linecap="round" stroke-linejoin="round" d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 9l9-6 9 6v11a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
         </svg>
-        <span class="text-[10px] tracking-tight">Giao Gas</span>
-      </router-link>
-
-      <!-- Admin Tab 5: Nhân Sự & Phân Quyền -->
-      <router-link
-        to="/users"
-        class="flex flex-col items-center py-1.5 px-1 rounded-lg transition-colors duration-150 group"
-        :class="isActive('/users') 
-          ? 'text-slate-900 font-bold bg-slate-100' 
-          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'"
-      >
-        <svg class="w-5 h-5 mb-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
-        </svg>
-        <span class="text-[10px] tracking-tight">Nhân Sự</span>
+        <span class="text-[10px] tracking-tight">Cửa Hàng</span>
       </router-link>
     </div>
 

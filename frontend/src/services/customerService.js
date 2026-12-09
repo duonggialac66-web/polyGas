@@ -33,6 +33,35 @@ export const customerService = {
    */
   getById(id) {
     return apiClient.get(`/customers/${id}`)
+  },
+
+  /**
+   * Cập nhật khách hàng theo ID (admin)
+   * @param {string} id UUID khách hàng
+   * @param {Object} customerData dữ liệu cập nhật
+   */
+  update(id, customerData) {
+    return apiClient.put(`/customers/${id}`, customerData)
+  },
+
+  // ===== Aliases cho views cũ =====
+
+  /** Lấy danh sách khách (có keyword thì search, không thì getAll) */
+  getCustomers(keyword) {
+    if (keyword && keyword.trim()) {
+      return this.search(keyword.trim()).then(res => res.data)
+    }
+    return this.getAll().then(res => res.data)
+  },
+
+  /** Alias cho create */
+  createCustomer(customerData) {
+    return this.create(customerData)
+  },
+
+  /** Alias cho update */
+  updateCustomer(id, customerData) {
+    return this.update(id, customerData)
   }
 }
 

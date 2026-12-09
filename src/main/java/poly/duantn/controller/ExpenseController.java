@@ -6,10 +6,13 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import poly.duantn.dto.ApiResponse;
 import poly.duantn.dto.ExpenseRequest;
 import poly.duantn.dto.ExpenseResponse;
+import poly.duantn.entity.User;
+import poly.duantn.repository.UserRepository;
 import poly.duantn.service.ExpenseService;
 
 import java.time.LocalDate;
@@ -26,6 +29,7 @@ import java.util.UUID;
 public class ExpenseController {
 
     private final ExpenseService expenseService;
+    private final UserRepository userRepository;
 
     /**
      * Shipper ghi nhận chi phí phát sinh trong ngày (xăng xe, ăn trưa... amount > 0)
@@ -33,8 +37,16 @@ public class ExpenseController {
      */
     @PostMapping
     public ResponseEntity<ApiResponse<ExpenseResponse>> createExpense(
-            @Valid @RequestBody ExpenseRequest request
+            @Valid @RequestBody ExpenseRequest request,
+            Authentication authentication
     ) {
+        // Nếu frontend không gửi employeeId → tự lấy từ JWT token
+        if (request.getEmployeeId() == null && authentication != null) {
+            String username = authentication.getName();
+            userRepository.findByUsername(username).ifPresent(user -> {
+                request.setEmployeeId(user.getId());
+            });
+        }
         log.info("API POST /api/v1/expenses - Ghi nhận chi phí cho nhân viên: {}, số tiền: {}",
                 request != null ? request.getEmployeeId() : null,
                 request != null ? request.getAmount() : null);

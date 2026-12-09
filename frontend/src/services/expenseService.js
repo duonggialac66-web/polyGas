@@ -12,6 +12,11 @@ export const expenseService = {
     return apiClient.post('/expenses', expenseData)
   },
 
+  /** Alias cho views cũ */
+  createExpense(expenseData) {
+    return this.create(expenseData)
+  },
+
   /**
    * Xem các khoản chi trong ngày của shipper
    * @param {string} employeeId ID nhân viên
@@ -20,6 +25,20 @@ export const expenseService = {
   getDaily(employeeId, date) {
     return apiClient.get('/expenses/daily', {
       params: { employeeId, date }
+    })
+  },
+
+  /** Alias: lấy chi phí hôm nay (không theo employeeId — dùng cho Dashboard Admin) */
+  getTodayExpenses(date) {
+    return apiClient.get('/expenses/daily', {
+      params: { date }
+    })
+  },
+
+  /** Alias: lấy chi phí theo ngày (không theo employeeId — dùng cho ExpensesView) */
+  getExpensesByDate(date) {
+    return apiClient.get('/expenses/daily', {
+      params: { date }
     })
   }
 }

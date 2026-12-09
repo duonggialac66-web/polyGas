@@ -102,4 +102,18 @@ public class CustomerController {
         CustomerResponse customer = customerService.getCustomerById(id);
         return ResponseEntity.ok(ApiResponse.ok(customer, "Lấy thông tin khách hàng thành công"));
     }
+
+    /**
+     * Admin cập nhật thông tin khách hàng theo ID
+     * PUT /api/v1/customers/{id}
+     */
+    @PutMapping("/{id}")
+    public ResponseEntity<ApiResponse<CustomerResponse>> updateCustomer(
+            @PathVariable UUID id,
+            @Valid @RequestBody CustomerRequest request
+    ) {
+        log.info("API PUT /api/v1/customers/{} - Admin cập nhật khách hàng", id);
+        CustomerResponse updated = customerService.updateCustomer(id, request);
+        return ResponseEntity.ok(ApiResponse.ok(updated, "Cập nhật khách hàng thành công"));
+    }
 }
