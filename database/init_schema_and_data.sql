@@ -106,6 +106,17 @@ BEGIN
     CREATE NONCLUSTERED INDEX IX_BaoCaoGH_TrangThaiTT ON bao_cao_giao_hang(trang_thai_thanh_toan);
     CREATE NONCLUSTERED INDEX IX_BaoCaoGH_TonKho ON bao_cao_giao_hang(ton_kho_id);
 END
+ELSE
+BEGIN
+    IF COL_LENGTH('bang_luong_thang', 'tong_hoa_hong') IS NULL
+        ALTER TABLE bang_luong_thang ADD tong_hoa_hong FLOAT NOT NULL DEFAULT 0;
+    IF COL_LENGTH('bang_luong_thang', 'da_chot') IS NULL
+        ALTER TABLE bang_luong_thang ADD da_chot BIT NOT NULL DEFAULT 0;
+    IF COL_LENGTH('bang_luong_thang', 'thoi_gian_chot') IS NULL
+        ALTER TABLE bang_luong_thang ADD thoi_gian_chot DATETIME2 NULL;
+    IF COL_LENGTH('bang_luong_thang', 'nguoi_chot') IS NULL
+        ALTER TABLE bang_luong_thang ADD nguoi_chot NVARCHAR(100) NULL;
+END
 GO
 
 -- 5. BẢNG chi_phi
@@ -152,7 +163,11 @@ BEGIN
         ngay_cong FLOAT NOT NULL DEFAULT 26.0,
         he_so_tang_ca FLOAT NOT NULL DEFAULT 1.0,
         thuong FLOAT NOT NULL DEFAULT 0,
+        tong_hoa_hong FLOAT NOT NULL DEFAULT 0,
         luong_tinh FLOAT NOT NULL DEFAULT 0,
+        da_chot BIT NOT NULL DEFAULT 0,
+        thoi_gian_chot DATETIME2 NULL,
+        nguoi_chot NVARCHAR(100) NULL,
         ngay_cap_nhat DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
         CONSTRAINT UK_BangLuong_NhanVien_Thang UNIQUE (nhan_vien_id, thang)
     );

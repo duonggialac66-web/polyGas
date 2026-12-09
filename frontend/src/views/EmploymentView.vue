@@ -97,6 +97,62 @@
       </div>
     </div>
 
+    <!-- T4.4: Thẻ Hoa Hồng Tháng Này (chỉ hiện khi nhân viên có sản lượng trong tháng) -->
+    <div
+      v-if="myCommission && myCommission.totalCylinders > 0"
+      class="bg-white border border-slate-200 rounded-xl p-4 mb-6 shadow-2xs"
+    >
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-100">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="inline-block w-2 h-2 rounded-full bg-emerald-600"></span>
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-900">
+            Hoa Hồng Tháng {{ myCommission.month }}
+          </h3>
+          <span
+            class="px-2 py-0.5 rounded text-[10px] font-bold border"
+            :class="myCommission.isFinalized
+              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+              : 'bg-amber-50 text-amber-700 border-amber-200'"
+          >
+            {{ myCommission.isFinalized ? 'Đã chốt' : 'Tạm tính' }}
+          </span>
+        </div>
+
+        <div class="flex items-center gap-4 text-xs">
+          <div>
+            <span class="text-slate-500">Sản lượng tháng:</span>
+            <span class="ml-1 font-mono font-bold text-slate-900">{{ myCommission.totalCylinders }} bình</span>
+          </div>
+          <div>
+            <span class="text-slate-500">Hoa hồng:</span>
+            <span class="ml-1 font-mono font-bold text-emerald-700">{{ formatCurrency(myCommission.commissionTotal) }}</span>
+          </div>
+          <div class="hidden md:block">
+            <span class="text-slate-500">{{ myCommission.isFinalized ? 'Thực lĩnh:' : 'Lương dự kiến:' }}</span>
+            <span class="ml-1 font-mono font-bold text-slate-900">{{ formatCurrency(myCommission.estimatedSalary) }}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap gap-2">
+        <div
+          v-for="item in myCommission.items"
+          :key="item.inventoryId"
+          class="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-[11px]"
+        >
+          <span class="font-semibold text-slate-800">{{ item.containerType }}:</span>
+          <span class="font-mono text-slate-600">{{ item.quantity }} bình</span>
+          <span class="font-mono font-bold text-emerald-700">{{ formatCurrency(item.totalCommission) }}</span>
+          <span
+            v-if="item.milestoneAchieved"
+            class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold"
+          >
+            Đạt mốc
+          </span>
+        </div>
+      </div>
+    </div>
+
     <!-- Search & Filter Bar -->
     <div class="bg-white p-3 border border-slate-200 rounded-xl mb-4 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
       <!-- Search -->
@@ -726,11 +782,13 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import EmployeeLayout from '../components/layout/EmployeeLayout.vue'
 import { deliveryReportService, GAS_TYPES } from '../services/deliveryReportService.js'
 import { inventoryService } from '../services/inventoryService.js'
+import { salaryService } from '../services/salaryService.js'
 import { FALLBACK_IMAGE, resolveImageUrl } from '../utils/shop.js'
 
 const selectedDate = ref(new Date().toISOString().split('T')[0])
 const reports = ref([])
 const inventories = ref([])
+const myCommission = ref(null)
 const loading = ref(false)
 const submitting = ref(false)
 const formError = ref('')
@@ -833,12 +891,15 @@ function onGasTypeChange() {
 async function fetchReports() {
   loading.value = true
   try {
-    const [repRes, invRes] = await Promise.all([
+    const targetMonth = (selectedDate.value || '').slice(0, 7)
+    const [repRes, invRes, commRes] = await Promise.all([
       deliveryReportService.getTodayReports(selectedDate.value),
-      inventoryService.getInventories().catch(() => ({ data: [] }))
+      inventoryService.getInventories().catch(() => ({ data: [] })),
+      salaryService.getMyCommission(targetMonth).catch(() => null)
     ])
     reports.value = repRes.data || []
     inventories.value = invRes.data || []
+    myCommission.value = commRes
   } catch (err) {
     console.error('Lỗi nạp danh sách báo cáo:', err)
   } finally {

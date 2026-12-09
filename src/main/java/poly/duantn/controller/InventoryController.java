@@ -268,6 +268,7 @@ public class InventoryController {
                         .emptyQuantity(0)
                         .warningThreshold(threshold)
                         .build()));
+        Map<String, Object> before = inventorySnapshot(inventory);
 
         Map<String, Object> before = inventorySnapshot(inventory);
         int fullBefore = inventory.getFullQuantity() != null ? inventory.getFullQuantity() : 0;

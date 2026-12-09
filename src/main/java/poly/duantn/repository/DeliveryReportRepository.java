@@ -73,6 +73,23 @@ public interface DeliveryReportRepository extends JpaRepository<DeliveryReport, 
     List<DeliveryReport> findByEmployeeIdAndReportDateBetween(UUID employeeId, LocalDate startDate, LocalDate endDate);
 
     /**
+     * Lấy báo cáo trong khoảng ngày kèm employee và inventory (tính hoa hồng hàng loạt không N+1)
+     */
+    @EntityGraph(attributePaths = {"employee", "inventory"})
+    @Query("SELECT d FROM DeliveryReport d WHERE d.reportDate >= :startDate AND d.reportDate <= :endDate")
+    List<DeliveryReport> findAllByReportDateBetweenWithDetails(@Param("startDate") LocalDate startDate,
+                                                               @Param("endDate") LocalDate endDate);
+
+    /**
+     * Lấy báo cáo của một nhân viên trong khoảng ngày kèm inventory (tính hoa hồng cá nhân)
+     */
+    @EntityGraph(attributePaths = {"employee", "inventory"})
+    @Query("SELECT d FROM DeliveryReport d WHERE d.employee.id = :employeeId AND d.reportDate >= :startDate AND d.reportDate <= :endDate")
+    List<DeliveryReport> findByEmployeeIdAndReportDateBetweenWithDetails(@Param("employeeId") UUID employeeId,
+                                                                         @Param("startDate") LocalDate startDate,
+                                                                         @Param("endDate") LocalDate endDate);
+
+    /**
      * Tính tổng số tiền thực thu của nhân viên trong ngày (phục vụ đối soát tiền nộp cuối ca)
      */
     @Query("SELECT COALESCE(SUM(d.actualReceived), 0.0) FROM DeliveryReport d " +

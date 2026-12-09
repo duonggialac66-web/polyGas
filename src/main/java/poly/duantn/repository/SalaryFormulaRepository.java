@@ -17,6 +17,11 @@ public interface SalaryFormulaRepository extends JpaRepository<SalaryFormula, UU
     Optional<SalaryFormula> findByIsActiveTrue();
 
     /**
+     * Lấy công thức đang kích hoạt mới nhất (an toàn nếu có nhiều bản ghi active)
+     */
+    Optional<SalaryFormula> findFirstByIsActiveTrueOrderByEffectiveDateDesc();
+
+    /**
      * Lấy danh sách lịch sử tất cả công thức tính lương sắp xếp theo ngày áp dụng mới nhất
      */
     List<SalaryFormula> findByOrderByEffectiveDateDesc();

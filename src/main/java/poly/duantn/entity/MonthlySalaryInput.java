@@ -48,9 +48,23 @@ public class MonthlySalaryInput {
     @Builder.Default
     private Double bonus = 0.0;
 
+    @Column(name = "tong_hoa_hong", nullable = false)
+    @Builder.Default
+    private Double commissionTotal = 0.0;
+
     @Column(name = "luong_tinh", nullable = false)
     @Builder.Default
     private Double calculatedSalary = 0.0;
+
+    @Column(name = "da_chot", nullable = false)
+    @Builder.Default
+    private Boolean isFinalized = false;
+
+    @Column(name = "thoi_gian_chot")
+    private LocalDateTime finalizedAt;
+
+    @Column(name = "nguoi_chot", length = 100, columnDefinition = "NVARCHAR(100)")
+    private String finalizedBy;
 
     @Column(name = "ngay_cap_nhat", nullable = false)
     private LocalDateTime updatedAt;
@@ -67,8 +81,14 @@ public class MonthlySalaryInput {
         if (this.bonus == null) {
             this.bonus = 0.0;
         }
+        if (this.commissionTotal == null) {
+            this.commissionTotal = 0.0;
+        }
         if (this.calculatedSalary == null) {
             this.calculatedSalary = 0.0;
+        }
+        if (this.isFinalized == null) {
+            this.isFinalized = false;
         }
     }
 

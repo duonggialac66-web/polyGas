@@ -48,6 +48,7 @@
 
           <SidebarGroup title="Nhân sự & Hệ thống">
             <SidebarLink to="/users" icon="shield" label="Nhân sự & Phân quyền" />
+            <SidebarLink to="/salary" icon="cash" label="Lương & Hoa hồng" />
             <SidebarLink to="/locations" icon="map" label="Vị trí shipper" />
             <SidebarLink to="/storefront-settings" icon="store" label="Cửa hàng 3D" highlight />
             <SidebarLink to="/notifications" icon="bell" label="Thông báo" :badge="notificationState.unreadCount || null" />
@@ -81,7 +82,7 @@
             title="Đăng xuất"
           >
             <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
             </svg>
           </button>
         </div>
@@ -210,6 +211,7 @@ const PAGE_TITLES = {
   '/expenses': 'Chi phí',
   '/admin/view_report': 'Đối soát ca',
   '/users': 'Nhân sự',
+  '/salary': 'Lương & Hoa hồng',
   '/locations': 'Vị trí shipper',
   '/storefront-settings': 'Cửa hàng 3D',
   '/notifications': 'Thông báo',
