@@ -286,15 +286,21 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
 
     private void populateOrderItems(PurchaseOrder po, List<PurchaseOrderItemRequest> itemRequests, boolean allowEmptyDebt) {
         for (PurchaseOrderItemRequest itemReq : itemRequests) {
-            Inventory inventory = inventoryRepository.findById(itemReq.getInventoryId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Loại bình gas", "id", itemReq.getInventoryId()));
+            // Lấy thông tin loại gas từ request (gasTypeName hoặc inventoryId)
+            String gasTypeName = itemReq.getGasTypeName();
+            Inventory inventory = null;
+            if (itemReq.getInventoryId() != null) {
+                inventory = inventoryRepository.findById(itemReq.getInventoryId())
+                        .orElseThrow(() -> new ResourceNotFoundException("Loại bình gas", "id", itemReq.getInventoryId()));
+            }
 
             int qty = itemReq.getQuantity() != null ? itemReq.getQuantity() : 0;
             int exchanged = itemReq.getEmptyExchangedQty() != null ? itemReq.getEmptyExchangedQty() : 0;
             int owed = itemReq.getEmptyOwedQty() != null ? itemReq.getEmptyOwedQty() : 0;
 
             if (exchanged + owed > qty) {
-                throw new BadRequestException("Tổng số vỏ đổi và vỏ nợ của '" + inventory.getContainerType()
+                String displayName = gasTypeName != null ? gasTypeName : (inventory != null ? inventory.getContainerType() : "?");
+                throw new BadRequestException("Tổng số vỏ đổi và vỏ nợ của '" + displayName
                         + "' không được vượt quá số lượng bình nhập (" + qty + ")");
             }
 
@@ -303,6 +309,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             }
 
             PurchaseOrderItem item = PurchaseOrderItem.builder()
+                    .gasTypeName(gasTypeName)
                     .inventory(inventory)
                     .quantity(qty)
                     .emptyExchangedQty(exchanged)
@@ -311,12 +318,6 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                     .build();
             item.calculateSubtotal();
             po.addItem(item);
-
-            // Duy trì ánh xạ NCC - Mặt hàng tự động khi tạo đơn nhập hàng
-            if (po.getSupplier() != null) {
-                supplierItemService.ensureMapping(
-                        po.getSupplier().getId(), inventory.getId(), itemReq.getUnitPrice());
-            }
         }
     }
 

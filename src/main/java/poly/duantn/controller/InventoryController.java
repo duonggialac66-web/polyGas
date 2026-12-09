@@ -164,18 +164,6 @@ public class InventoryController {
     }
 
     /**
-     * Lấy danh sách Nhà cung cấp cung cấp loại bình này
-     * GET /api/v1/inventories/{id}/suppliers
-     */
-    @GetMapping("/{id}/suppliers")
-    public ResponseEntity<ApiResponse<List<SupplierItemResponse>>> getSuppliersForInventory(@PathVariable UUID id) {
-        inventoryRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Tồn kho bình gas", "id", id));
-        List<SupplierItemResponse> items = supplierItemService.getByInventory(id);
-        return ResponseEntity.ok(ApiResponse.ok(items, "Lấy danh sách NCC cho mặt hàng thành công"));
-    }
-
-    /**
      * Cập nhật điều chỉnh tồn kho (Nhập/Xuất bình đầy & vỏ rỗng)
      * PUT /api/v1/inventories/{id}/stock
      */

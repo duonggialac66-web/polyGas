@@ -11,17 +11,11 @@ import java.util.UUID;
 @Repository
 public interface SupplierItemRepository extends JpaRepository<SupplierItem, UUID> {
 
-    List<SupplierItem> findByInventoryId(UUID inventoryId);
-
     List<SupplierItem> findBySupplierId(UUID supplierId);
 
-    boolean existsByInventoryId(UUID inventoryId);
-
-    boolean existsBySupplierIdAndInventoryId(UUID supplierId, UUID inventoryId);
-
-    Optional<SupplierItem> findBySupplierIdAndInventoryId(UUID supplierId, UUID inventoryId);
-
-    List<SupplierItem> findByInventoryIdAndIsActiveTrue(UUID inventoryId);
-
     List<SupplierItem> findBySupplierIdAndIsActiveTrue(UUID supplierId);
+
+    boolean existsBySupplierIdAndGasTypeName(UUID supplierId, String gasTypeName);
+
+    Optional<SupplierItem> findBySupplierIdAndGasTypeName(UUID supplierId, String gasTypeName);
 }

@@ -1,5 +1,5 @@
 <template>
-  <EmployeeLayout :wide="true">
+  <EmployeeLayout :wide="true" @refresh="fetchSuppliers">
     <!-- Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6 pb-4 border-b border-slate-200">
       <div>
@@ -111,7 +111,8 @@
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100">
-            <tr v-for="item in suppliers" :key="item.id" class="hover:bg-slate-50/70 transition-colors cursor-pointer" @click="toggleExpand(item.id)">
+            <template v-for="item in suppliers" :key="item.id">
+            <tr class="hover:bg-slate-50/70 transition-colors cursor-pointer" @click="toggleExpand(item.id)">
               <td class="py-3 px-4">
                 <div class="flex items-center gap-2">
                   <span class="text-slate-400 text-[10px]" :class="expandedId === item.id ? 'rotate-90' : ''">▶</span>
@@ -209,7 +210,7 @@
                     </thead>
                     <tbody class="divide-y divide-slate-100">
                       <tr v-for="si in expandedItems" :key="si.id" class="hover:bg-white/50">
-                        <td class="py-2 px-3 font-semibold text-slate-800">{{ si.containerType || '—' }}</td>
+                        <td class="py-2 px-3 font-semibold text-slate-800">{{ si.gasTypeName || '—' }}</td>
                         <td class="py-2 px-3 text-right font-mono">{{ formatCurrency(si.unitPrice) }}</td>
                         <td class="py-2 px-3 text-center font-mono">{{ si.leadTimeDays || '—' }}</td>
                         <td class="py-2 px-3 text-center">
@@ -231,6 +232,7 @@
                 </div>
               </td>
             </tr>
+            </template>
           </tbody>
         </table>
       </div>
@@ -379,22 +381,19 @@
           </div>
 
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">Loại Bình Gas <span class="text-rose-500">*</span></label>
-            <select
-              v-model="itemForm.inventoryId"
+            <label class="block font-semibold text-slate-700 mb-1">Tên Loại Gas <span class="text-rose-500">*</span></label>
+            <input
+              v-model="itemForm.gasTypeName"
               :disabled="itemModal.isEdit"
+              type="text"
+              placeholder="VD: H-Gas 12kg, Gas công nghiệp 45kg"
               :class="[
                 'w-full px-3 py-2 bg-white border rounded-lg focus:outline-none transition-colors font-medium',
-                itemErrors.inventoryId ? 'border-rose-500 bg-rose-50/20' : 'border-slate-300 focus:border-slate-800',
+                itemErrors.gasTypeName ? 'border-rose-500 bg-rose-50/20' : 'border-slate-300 focus:border-slate-800',
                 itemModal.isEdit ? 'bg-slate-100 cursor-not-allowed' : ''
               ]"
-            >
-              <option value="">— Chọn loại bình —</option>
-              <option v-for="inv in inventories" :key="inv.id" :value="inv.id">
-                {{ inv.containerType }}
-              </option>
-            </select>
-            <p v-if="itemErrors.inventoryId" class="text-rose-600 mt-1 font-medium">{{ itemErrors.inventoryId }}</p>
+            />
+            <p v-if="itemErrors.gasTypeName" class="text-rose-600 mt-1 font-medium">{{ itemErrors.gasTypeName }}</p>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -494,7 +493,7 @@ const expandedLoading = ref(false)
 
 // Supplier item modal state
 const itemModal = reactive({ isOpen: false, isEdit: false, editingId: null, supplierId: null })
-const itemForm = reactive({ inventoryId: '', unitPrice: 0, leadTimeDays: null, isPreferred: false, isActive: true, notes: '' })
+const itemForm = reactive({ gasTypeName: '', unitPrice: 0, leadTimeDays: null, isPreferred: false, isActive: true, notes: '' })
 const itemErrors = ref({})
 const itemSubmitting = ref(false)
 
@@ -703,7 +702,7 @@ function openEditItemModal(si) {
   itemModal.isEdit = true
   itemModal.editingId = si.id
   itemModal.supplierId = si.supplierId
-  itemForm.inventoryId = si.inventoryId || ''
+  itemForm.gasTypeName = si.gasTypeName || ''
   itemForm.unitPrice = Number(si.unitPrice) || 0
   itemForm.leadTimeDays = si.leadTimeDays || null
   itemForm.isPreferred = Boolean(si.isPreferred)
@@ -729,7 +728,7 @@ function resetItemForm() {
 
 function validateItemForm() {
   const errs = {}
-  if (!itemForm.inventoryId) errs.inventoryId = 'Vui lòng chọn loại bình'
+  if (!itemForm.gasTypeName || !itemForm.gasTypeName.trim()) errs.gasTypeName = 'Vui lòng nhập tên loại gas'
   if (!itemForm.unitPrice || itemForm.unitPrice <= 0) errs.unitPrice = 'Đơn giá phải lớn hơn 0'
   itemErrors.value = errs
   return Object.keys(errs).length === 0
@@ -742,7 +741,7 @@ async function submitItemForm() {
   try {
     const payload = {
       supplierId: itemModal.supplierId,
-      inventoryId: itemForm.inventoryId,
+      gasTypeName: itemForm.gasTypeName.trim(),
       unitPrice: Number(itemForm.unitPrice) || 0,
       leadTimeDays: itemForm.leadTimeDays ? Number(itemForm.leadTimeDays) : null,
       isPreferred: Boolean(itemForm.isPreferred),

@@ -19,9 +19,7 @@ public class SupplierItemResponse {
     private UUID supplierId;
     private String supplierName;
     private String supplierPhone;
-    private UUID inventoryId;
-    private String containerType;
-    private String imageUrl;
+    private String gasTypeName;
     private Double unitPrice;
     private Integer leadTimeDays;
     private Boolean isPreferred;
@@ -36,9 +34,7 @@ public class SupplierItemResponse {
                 .supplierId(entity.getSupplier() != null ? entity.getSupplier().getId() : null)
                 .supplierName(entity.getSupplier() != null ? entity.getSupplier().getName() : null)
                 .supplierPhone(entity.getSupplier() != null ? entity.getSupplier().getPhone() : null)
-                .inventoryId(entity.getInventory() != null ? entity.getInventory().getId() : null)
-                .containerType(entity.getInventory() != null ? entity.getInventory().getContainerType() : null)
-                .imageUrl(entity.getInventory() != null ? entity.getInventory().getImageUrl() : null)
+                .gasTypeName(entity.getGasTypeName())
                 .unitPrice(entity.getUnitPrice())
                 .leadTimeDays(entity.getLeadTimeDays())
                 .isPreferred(entity.getIsPreferred())

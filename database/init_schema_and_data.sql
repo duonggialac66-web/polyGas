@@ -295,7 +295,8 @@ BEGIN
     CREATE TABLE chi_tiet_don_nhap (
         id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
         don_nhap_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES don_nhap_hang(id),
-        ton_kho_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES ton_kho(id),
+        ten_loai_gas NVARCHAR(100) NOT NULL,
+        ton_kho_id UNIQUEIDENTIFIER NULL FOREIGN KEY REFERENCES ton_kho(id),
         so_luong INT NOT NULL CHECK (so_luong > 0),
         vo_doi_tra INT NOT NULL DEFAULT 0 CHECK (vo_doi_tra >= 0),
         vo_no INT NOT NULL DEFAULT 0 CHECK (vo_no >= 0),
@@ -454,13 +455,13 @@ GO
 -- PHẦN 3: BẢNG BỔ SUNG V4
 -- =========================================================================
 
--- 23. BẢNG mat_hang_ncc
+-- 23. BẢNG mat_hang_ncc (Loại hàng do NCC cung cấp)
 IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = N'mat_hang_ncc')
 BEGIN
     CREATE TABLE mat_hang_ncc (
         id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
         nha_cung_cap_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES nha_cung_cap(id),
-        ton_kho_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES ton_kho(id),
+        ten_loai_gas NVARCHAR(100) NOT NULL,
         don_gia FLOAT NOT NULL DEFAULT 0,
         so_ngay_giao INT NULL,
         uu_tien BIT NOT NULL DEFAULT 0,
@@ -468,9 +469,8 @@ BEGIN
         ghi_chu NVARCHAR(500) NULL,
         ngay_tao DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
         ngay_cap_nhat DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
-        CONSTRAINT UK_MatHangNCC_NCC_TonKho UNIQUE (nha_cung_cap_id, ton_kho_id)
+        CONSTRAINT UK_MatHangNCC_NCC_LoaiGas UNIQUE (nha_cung_cap_id, ten_loai_gas)
     );
-    CREATE NONCLUSTERED INDEX IX_MatHangNCC_TonKho ON mat_hang_ncc(ton_kho_id);
     CREATE NONCLUSTERED INDEX IX_MatHangNCC_NCC ON mat_hang_ncc(nha_cung_cap_id);
 END
 GO

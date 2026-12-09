@@ -27,8 +27,12 @@ public class PurchaseOrderItem {
     @JoinColumn(name = "don_nhap_id", nullable = false)
     private PurchaseOrder purchaseOrder;
 
+    /** Tên loại gas đặt hàng (từ danh sách NCC cung cấp) */
+    @Column(name = "ten_loai_gas", length = 100, columnDefinition = "NVARCHAR(100)")
+    private String gasTypeName;
+
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "ton_kho_id", nullable = false)
+    @JoinColumn(name = "ton_kho_id")
     private Inventory inventory;
 
     @Column(name = "so_luong", nullable = false)

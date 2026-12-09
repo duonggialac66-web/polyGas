@@ -22,7 +22,10 @@ public class PurchaseOrderItemRequest implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
-    @NotNull(message = "Loại bình gas (inventoryId) không được để trống")
+    /** Tên loại gas (từ danh sách NCC cung cấp) */
+    private String gasTypeName;
+
+    /** ID tồn kho (nullable - sẽ được set khi nhập kho) */
     private UUID inventoryId;
 
     @NotNull(message = "Số lượng nhập không được để trống")

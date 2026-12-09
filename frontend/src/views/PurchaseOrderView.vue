@@ -314,38 +314,18 @@
                   <tr v-for="(item, index) in form.items" :key="index">
                     <td class="py-1.5 px-3">
                       <select
-                        v-model="item.inventoryId"
+                        v-model="item.supplierItemId"
                         class="w-full px-2 py-1.5 bg-white border border-slate-300 rounded focus:outline-none focus:border-slate-800 font-medium"
-                        @change="applySupplierPrice(item)"
+                        @change="applySupplierItemPrice(item)"
                       >
-                        <option value="">— Chọn loại bình —</option>
-                        <option v-for="inv in filteredInventories" :key="inv.id" :value="inv.id">
-                          {{ inv.containerType }} (tồn {{ inv.fullQuantity }})
+                        <option value="">— Chọn loại gas —</option>
+                        <option v-for="si in supplierItems" :key="si.id" :value="si.id">
+                          {{ si.gasTypeName }} ({{ formatCurrency(si.unitPrice) }})
                         </option>
                       </select>
-                      <div v-if="supplierItemOf(item.inventoryId)" class="mt-1 text-[10px] text-slate-500 leading-tight">
-                        Giá NCC:
-                        <button
-                          type="button"
-                          class="font-mono font-semibold text-sky-700 hover:underline"
-                          @click="useSupplierPrice(item)"
-                          title="Áp dụng giá từ cấu hình NCC"
-                        >
-                          {{ formatCurrency(supplierItemOf(item.inventoryId).unitPrice) }}
-                        </button>
-                      </div>
-                      <div v-else-if="latestPriceOf(item.inventoryId)" class="mt-1 text-[10px] text-slate-500 leading-tight">
-                        Gần nhất
-                        <button
-                          type="button"
-                          class="font-mono font-semibold text-emerald-700 hover:underline"
-                          @click="useLatestPrice(item)"
-                          title="Áp dụng giá nhập gần nhất"
-                        >
-                          {{ formatCurrency(latestPriceOf(item.inventoryId).unitPrice) }}
-                        </button>
-                        · {{ latestPriceOf(item.inventoryId).supplierName || '—' }}
-                        · {{ formatDate(latestPriceOf(item.inventoryId).orderDate) }}
+                      <div v-if="selectedSupplierItem(item)" class="mt-1 text-[10px] text-slate-500 leading-tight">
+                        Giá NCC: <span class="font-mono font-semibold text-sky-700">{{ formatCurrency(selectedSupplierItem(item).unitPrice) }}</span>
+                        <span v-if="selectedSupplierItem(item).leadTimeDays" class="ml-1">· Giao {{ selectedSupplierItem(item).leadTimeDays }} ngày</span>
                       </div>
                     </td>
                     <td class="py-1.5 px-2">
@@ -650,18 +630,12 @@ import EmployeeLayout from '../components/layout/EmployeeLayout.vue'
 import ShopIcon from '../components/shop/ShopIcon.vue'
 import purchaseOrderService, { poStatusMeta } from '../services/purchaseOrderService.js'
 import supplierService from '../services/supplierService.js'
-import { inventoryService } from '../services/inventoryService.js'
 import { supplierItemService } from '../services/supplierItemService.js'
-import { reportService } from '../services/reportService.js'
 import { formatCurrency } from '../utils/shop.js'
 
 const orders = ref([])
 const suppliers = ref([])
-const inventories = ref([])
 const supplierItems = ref([]) // Loại hàng của NCC đang chọn
-const filteredInventories = ref([]) // Loại bình được lọc theo NCC
-// Giá nhập gần nhất theo loại bình (inventoryId) — giá tham chiếu khi lập đơn
-const latestPrices = ref({})
 const loading = ref(false)
 const submitting = ref(false)
 const errors = ref({})
@@ -779,86 +753,45 @@ async function fetchOrders() {
   }
 }
 
-async function fetchLookups() {
+async function fetchSuppliers() {
   try {
-    const [supplierList, inventoryRes, priceMap] = await Promise.all([
-      supplierService.getSuppliers(),
-      inventoryService.getInventories(),
-      reportService.getLatestImportPriceMap().catch(() => ({}))
-    ])
-    suppliers.value = supplierList
-    inventories.value = inventoryRes.data || []
-    latestPrices.value = priceMap || {}
+    suppliers.value = await supplierService.getSuppliers()
   } catch (err) {
-    console.warn('Không tải được danh mục NCC / kho:', err)
+    console.warn('Không tải được danh mục NCC:', err)
   }
 }
 
-function latestPriceOf(inventoryId) {
-  return inventoryId ? latestPrices.value[inventoryId] || null : null
+function selectedSupplierItem(item) {
+  if (!item.supplierItemId || supplierItems.value.length === 0) return null
+  return supplierItems.value.find(si => si.id === item.supplierItemId) || null
 }
 
-function useLatestPrice(item) {
-  const price = latestPriceOf(item.inventoryId)
-  if (price) {
-    item.unitPrice = Number(price.unitPrice) || 0
-  }
-}
-
-function supplierItemOf(inventoryId) {
-  if (!inventoryId || supplierItems.value.length === 0) return null
-  return supplierItems.value.find(si => si.inventoryId === inventoryId) || null
-}
-
-function useSupplierPrice(item) {
-  const si = supplierItemOf(item.inventoryId)
+function applySupplierItemPrice(item) {
+  const si = selectedSupplierItem(item)
   if (si) {
     item.unitPrice = Number(si.unitPrice) || 0
+    item.gasTypeName = si.gasTypeName || ''
+  } else {
+    item.gasTypeName = ''
   }
 }
 
-function applySupplierPrice(item) {
-  // Ưu tiên giá từ cấu hình NCC, sau đó mới đến giá gần nhất
-  const si = supplierItemOf(item.inventoryId)
-  if (si) {
-    useSupplierPrice(item)
-  } else if (!Number(item.unitPrice)) {
-    useLatestPrice(item)
-  }
-}
-
-function applyLatestPrice(item) {
-  // Chỉ gợi ý khi dòng chưa có đơn giá, không ghi đè giá người dùng đã nhập
-  if (!Number(item.unitPrice)) {
-    useLatestPrice(item)
-  }
-}
-
-// === Watch supplier to filter inventories ===
+// === Watch supplier to load supplier items ===
 watch(() => form.supplierId, async (newId) => {
   if (!newId) {
     supplierItems.value = []
-    filteredInventories.value = inventories.value
     return
   }
   try {
     supplierItems.value = await supplierItemService.getBySupplier(newId)
-    if (supplierItems.value.length > 0) {
-      // Lọc chỉ còn loại bình NCC cung cấp
-      const inventoryIds = new Set(supplierItems.value.map(si => si.inventoryId))
-      filteredInventories.value = inventories.value.filter(inv => inventoryIds.has(inv.id))
-    } else {
-      // Fallback: NCC chưa cấu hình loại hàng, hiển thị toàn bộ kho
-      filteredInventories.value = inventories.value
-    }
   } catch (err) {
     console.warn('Không tải được loại hàng NCC:', err)
-    filteredInventories.value = inventories.value
+    supplierItems.value = []
   }
 }, { immediate: false })
 
 function blankItem() {
-  return { inventoryId: '', quantity: 1, unitPrice: 0, emptyExchangedQty: 0, emptyOwedQty: 0 }
+  return { supplierItemId: '', gasTypeName: '', quantity: 1, unitPrice: 0, emptyExchangedQty: 0, emptyOwedQty: 0 }
 }
 
 function addItemRow() {
@@ -905,12 +838,20 @@ async function openEditModal(po) {
     form.allowEmptyDebt = Boolean(full.allowEmptyDebt)
     form.notes = full.notes || ''
     form.items = (full.items || []).map(item => ({
-      inventoryId: item.inventoryId,
+      supplierItemId: '',
+      gasTypeName: item.gasTypeName || '',
       quantity: Number(item.quantity) || 1,
       unitPrice: Number(item.unitPrice) || 0,
       emptyExchangedQty: Number(item.emptyExchangedQty) || 0,
       emptyOwedQty: Number(item.emptyOwedQty) || 0
     }))
+    // Match supplierItemId from gasTypeName
+    if (form.items.length > 0 && supplierItems.value.length > 0) {
+      form.items.forEach(fi => {
+        const match = supplierItems.value.find(si => si.gasTypeName === fi.gasTypeName)
+        if (match) fi.supplierItemId = match.id
+      })
+    }
     if (form.items.length === 0) form.items = [blankItem()]
   } catch (err) {
     errors.value = { general: err.message || 'Không tải được chi tiết đơn đặt hàng' }
@@ -931,7 +872,7 @@ function validateForm() {
 
   let itemsValid = true
   form.items.forEach(item => {
-    if (!item.inventoryId) itemsValid = false
+    if (!item.supplierItemId) itemsValid = false
     if (!item.quantity || Number(item.quantity) < 1) itemsValid = false
     if (item.unitPrice === null || item.unitPrice === '' || Number(item.unitPrice) < 0) itemsValid = false
     const exchanged = Number(item.emptyExchangedQty) || 0
@@ -940,7 +881,7 @@ function validateForm() {
     if (owed > 0 && !form.allowEmptyDebt) itemsValid = false
   })
   if (!itemsValid) {
-    errs.items = 'Kiểm tra lại mặt hàng: cần chọn loại bình, số lượng ≥ 1, đơn giá ≥ 0, và tổng vỏ đổi + vỏ nợ không vượt quá số lượng nhập'
+    errs.items = 'Kiểm tra lại mặt hàng: cần chọn loại gas NCC, số lượng ≥ 1, đơn giá ≥ 0, và tổng vỏ đổi + vỏ nợ không vượt quá số lượng nhập'
   }
 
   errors.value = errs
@@ -961,13 +902,17 @@ async function submitForm() {
       allowEmptyDebt: Boolean(form.allowEmptyDebt),
       notes: form.notes ? form.notes.trim() : null,
       status: modal.isEdit ? modal.status : 'DRAFT',
-      items: form.items.map(item => ({
-        inventoryId: item.inventoryId,
-        quantity: Number(item.quantity) || 0,
-        unitPrice: Number(item.unitPrice) || 0,
-        emptyExchangedQty: Number(item.emptyExchangedQty) || 0,
-        emptyOwedQty: Number(item.emptyOwedQty) || 0
-      }))
+      items: form.items.map(item => {
+        const si = selectedSupplierItem(item)
+        return {
+          gasTypeName: si ? si.gasTypeName : item.gasTypeName,
+          inventoryId: null,
+          quantity: Number(item.quantity) || 0,
+          unitPrice: Number(item.unitPrice) || 0,
+          emptyExchangedQty: Number(item.emptyExchangedQty) || 0,
+          emptyOwedQty: Number(item.emptyOwedQty) || 0
+        }
+      })
     }
 
     if (modal.isEdit) {
@@ -1013,8 +958,8 @@ async function receiveOrder(po) {
     const full = await purchaseOrderService.getPurchaseOrderById(po.id)
     receiveModal.order = full
     receiveForm.items = (full.items || []).map(item => ({
-      inventoryId: item.inventoryId,
-      containerType: item.containerType,
+      gasTypeName: item.gasTypeName,
+      containerType: item.containerType || item.gasTypeName,
       quantity: Number(item.quantity) || 0,
       receivedQty: Number(item.quantity) || 0,
       emptyExchangedQty: Number(item.quantity) || 0,
@@ -1077,9 +1022,10 @@ async function submitReceive() {
       notes: po.notes,
       status: 'RECEIVED',
       items: receiveForm.items.map(item => ({
-        inventoryId: item.inventoryId,
+        gasTypeName: item.gasTypeName,
+        inventoryId: null,
         quantity: Number(item.receivedQty) || 0,
-        unitPrice: Number(po.items?.find(i => i.inventoryId === item.inventoryId)?.unitPrice) || 0,
+        unitPrice: Number(po.items?.find(i => i.gasTypeName === item.gasTypeName)?.unitPrice) || 0,
         emptyExchangedQty: Number(item.emptyExchangedQty) || 0,
         emptyOwedQty: Number(item.emptyOwedQty) || 0
       }))
@@ -1126,7 +1072,7 @@ function closeDetail() {
 }
 
 onMounted(async () => {
-  await Promise.all([fetchLookups(), fetchOrders()])
+  await Promise.all([fetchSuppliers(), fetchOrders()])
 })
 
 onBeforeUnmount(() => {
