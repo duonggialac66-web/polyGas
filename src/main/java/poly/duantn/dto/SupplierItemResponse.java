@@ -21,7 +21,6 @@ public class SupplierItemResponse {
     private String supplierPhone;
     private String gasTypeName;
     private Double unitPrice;
-    private Integer leadTimeDays;
     private Boolean isPreferred;
     private Boolean isActive;
     private String notes;
@@ -36,7 +35,6 @@ public class SupplierItemResponse {
                 .supplierPhone(entity.getSupplier() != null ? entity.getSupplier().getPhone() : null)
                 .gasTypeName(entity.getGasTypeName())
                 .unitPrice(entity.getUnitPrice())
-                .leadTimeDays(entity.getLeadTimeDays())
                 .isPreferred(entity.getIsPreferred())
                 .isActive(entity.getIsActive())
                 .notes(entity.getNotes())

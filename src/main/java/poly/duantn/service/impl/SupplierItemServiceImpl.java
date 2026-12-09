@@ -50,7 +50,6 @@ public class SupplierItemServiceImpl implements SupplierItemService {
                 .supplier(supplier)
                 .gasTypeName(gasTypeName)
                 .unitPrice(request.getUnitPrice() != null ? request.getUnitPrice() : 0.0)
-                .leadTimeDays(request.getLeadTimeDays())
                 .isPreferred(request.getIsPreferred() != null ? request.getIsPreferred() : false)
                 .isActive(request.getIsActive() != null ? request.getIsActive() : true)
                 .notes(request.getNotes())
@@ -80,9 +79,6 @@ public class SupplierItemServiceImpl implements SupplierItemService {
         }
         if (request.getUnitPrice() != null) {
             entity.setUnitPrice(request.getUnitPrice());
-        }
-        if (request.getLeadTimeDays() != null) {
-            entity.setLeadTimeDays(request.getLeadTimeDays());
         }
         if (request.getIsPreferred() != null) {
             entity.setIsPreferred(request.getIsPreferred());

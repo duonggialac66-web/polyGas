@@ -22,7 +22,6 @@ public class SupplierItemRequest {
     private String gasTypeName;
 
     private Double unitPrice;
-    private Integer leadTimeDays;
     private Boolean isPreferred;
     private Boolean isActive;
     private String notes;

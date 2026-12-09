@@ -325,7 +325,6 @@
                       </select>
                       <div v-if="selectedSupplierItem(item)" class="mt-1 text-[10px] text-slate-500 leading-tight">
                         Giá NCC: <span class="font-mono font-semibold text-sky-700">{{ formatCurrency(selectedSupplierItem(item).unitPrice) }}</span>
-                        <span v-if="selectedSupplierItem(item).leadTimeDays" class="ml-1">· Giao {{ selectedSupplierItem(item).leadTimeDays }} ngày</span>
                       </div>
                     </td>
                     <td class="py-1.5 px-2">
