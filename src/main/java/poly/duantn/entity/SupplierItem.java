@@ -9,11 +9,14 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 /**
- * Ánh xạ Nhà cung cấp cung cấp loại bình gas nào, kèm giá hợp đồng và trạng thái.
- * Một NCC có thể cung cấp nhiều loại bình, một loại bình có thể có nhiều NCC.
+ * Loại hàng do Nhà cung cấp cung cấp.
+ * Mỗi NCC định nghĩa danh sách loại gas họ cung cấp (tên tự do), kèm giá hợp đồng.
+ * Khi lập đơn đặt hàng: chọn NCC → chọn từ loại gas NCC này cung cấp.
  */
 @Entity
-@Table(name = "mat_hang_ncc")
+@Table(name = "mat_hang_ncc", uniqueConstraints = {
+    @UniqueConstraint(name = "UK_MatHangNCC_NCC_LoaiGas", columnNames = {"nha_cung_cap_id", "ten_loai_gas"})
+})
 @Getter
 @Setter
 @NoArgsConstructor
@@ -30,9 +33,9 @@ public class SupplierItem {
     @JoinColumn(name = "nha_cung_cap_id", nullable = false)
     private Supplier supplier;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "ton_kho_id", nullable = false)
-    private Inventory inventory;
+    /** Tên loại gas do NCC cung cấp (ví dụ: "H-Gas 12kg", "Gas công nghiệp 45kg") */
+    @Column(name = "ten_loai_gas", nullable = false, length = 100, columnDefinition = "NVARCHAR(100)")
+    private String gasTypeName;
 
     @Column(name = "don_gia", nullable = false)
     private Double unitPrice;
@@ -46,7 +49,7 @@ public class SupplierItem {
     @Column(name = "hieu_luc", nullable = false)
     private Boolean isActive;
 
-    @Column(name = "ghi_chu", length = 500)
+    @Column(name = "ghi_chu", length = 500, columnDefinition = "NVARCHAR(500)")
     private String notes;
 
     @CreationTimestamp

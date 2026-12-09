@@ -6,10 +6,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import poly.duantn.dto.SupplierItemRequest;
 import poly.duantn.dto.SupplierItemResponse;
-import poly.duantn.entity.Inventory;
 import poly.duantn.entity.Supplier;
 import poly.duantn.entity.SupplierItem;
-import poly.duantn.repository.InventoryRepository;
 import poly.duantn.repository.SupplierItemRepository;
 import poly.duantn.repository.SupplierRepository;
 import poly.duantn.exception.ResourceNotFoundException;
@@ -27,7 +25,6 @@ public class SupplierItemServiceImpl implements SupplierItemService {
 
     private final SupplierItemRepository supplierItemRepository;
     private final SupplierRepository supplierRepository;
-    private final InventoryRepository inventoryRepository;
 
     @Override
     public List<SupplierItemResponse> getBySupplier(UUID supplierId) {
@@ -37,28 +34,21 @@ public class SupplierItemServiceImpl implements SupplierItemService {
     }
 
     @Override
-    public List<SupplierItemResponse> getByInventory(UUID inventoryId) {
-        return supplierItemRepository.findByInventoryIdAndIsActiveTrue(inventoryId).stream()
-                .map(SupplierItemResponse::fromEntity)
-                .collect(Collectors.toList());
-    }
-
-    @Override
     @Transactional
     public SupplierItemResponse create(SupplierItemRequest request) {
         Supplier supplier = supplierRepository.findById(request.getSupplierId())
                 .orElseThrow(() -> new ResourceNotFoundException("Nhà cung cấp", "id", request.getSupplierId()));
-        Inventory inventory = inventoryRepository.findById(request.getInventoryId())
-                .orElseThrow(() -> new ResourceNotFoundException("Mặt hàng tồn kho", "id", request.getInventoryId()));
 
-        if (supplierItemRepository.existsBySupplierIdAndInventoryId(request.getSupplierId(), request.getInventoryId())) {
+        String gasTypeName = request.getGasTypeName().trim();
+
+        if (supplierItemRepository.existsBySupplierIdAndGasTypeName(request.getSupplierId(), gasTypeName)) {
             throw new IllegalArgumentException(
-                    "Ánh xạ NCC '" + supplier.getName() + "' với mặt hàng '" + inventory.getContainerType() + "' đã tồn tại");
+                    "NCC '" + supplier.getName() + "' đã có loại gas '" + gasTypeName + "'");
         }
 
         SupplierItem entity = SupplierItem.builder()
                 .supplier(supplier)
-                .inventory(inventory)
+                .gasTypeName(gasTypeName)
                 .unitPrice(request.getUnitPrice() != null ? request.getUnitPrice() : 0.0)
                 .leadTimeDays(request.getLeadTimeDays())
                 .isPreferred(request.getIsPreferred() != null ? request.getIsPreferred() : false)
@@ -67,7 +57,7 @@ public class SupplierItemServiceImpl implements SupplierItemService {
                 .build();
 
         SupplierItem saved = supplierItemRepository.save(entity);
-        log.info("Đã tạo ánh xạ NCC-Mặt hàng: supplier={}, inventory={}", supplier.getName(), inventory.getContainerType());
+        log.info("Đã tạo loại hàng NCC: supplier={}, gasType={}", supplier.getName(), gasTypeName);
         return SupplierItemResponse.fromEntity(saved);
     }
 
@@ -75,8 +65,19 @@ public class SupplierItemServiceImpl implements SupplierItemService {
     @Transactional
     public SupplierItemResponse update(UUID id, SupplierItemRequest request) {
         SupplierItem entity = supplierItemRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Ánh xạ NCC-Mặt hàng", "id", id));
+                .orElseThrow(() -> new ResourceNotFoundException("Loại hàng NCC", "id", id));
 
+        if (request.getGasTypeName() != null) {
+            String newName = request.getGasTypeName().trim();
+            // Kiểm tra trùng trong cùng NCC
+            supplierItemRepository.findBySupplierIdAndGasTypeName(entity.getSupplier().getId(), newName)
+                    .ifPresent(existing -> {
+                        if (!existing.getId().equals(id)) {
+                            throw new IllegalArgumentException("NCC đã có loại gas '" + newName + "'");
+                        }
+                    });
+            entity.setGasTypeName(newName);
+        }
         if (request.getUnitPrice() != null) {
             entity.setUnitPrice(request.getUnitPrice());
         }
@@ -94,7 +95,7 @@ public class SupplierItemServiceImpl implements SupplierItemService {
         }
 
         SupplierItem saved = supplierItemRepository.save(entity);
-        log.info("Đã cập nhật ánh xạ NCC-Mặt hàng id={}", id);
+        log.info("Đã cập nhật loại hàng NCC id={}", id);
         return SupplierItemResponse.fromEntity(saved);
     }
 
@@ -102,29 +103,8 @@ public class SupplierItemServiceImpl implements SupplierItemService {
     @Transactional
     public void delete(UUID id) {
         SupplierItem entity = supplierItemRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Ánh xạ NCC-Mặt hàng", "id", id));
+                .orElseThrow(() -> new ResourceNotFoundException("Loại hàng NCC", "id", id));
         supplierItemRepository.delete(entity);
-        log.info("Đã xóa ánh xạ NCC-Mặt hàng id={}", id);
-    }
-
-    @Override
-    @Transactional
-    public void ensureMapping(UUID supplierId, UUID inventoryId, Double unitPrice) {
-        if (!supplierItemRepository.existsBySupplierIdAndInventoryId(supplierId, inventoryId)) {
-            Supplier supplier = supplierRepository.findById(supplierId).orElse(null);
-            Inventory inventory = inventoryRepository.findById(inventoryId).orElse(null);
-            if (supplier != null && inventory != null) {
-                SupplierItem newItem = SupplierItem.builder()
-                        .supplier(supplier)
-                        .inventory(inventory)
-                        .unitPrice(unitPrice != null ? unitPrice : 0.0)
-                        .isPreferred(false)
-                        .isActive(true)
-                        .build();
-                supplierItemRepository.save(newItem);
-                log.info("Tự động tạo ánh xạ NCC-Mặt hàng: supplier={}, inventory={}",
-                        supplier.getName(), inventory.getContainerType());
-            }
-        }
+        log.info("Đã xóa loại hàng NCC id={}", id);
     }
 }

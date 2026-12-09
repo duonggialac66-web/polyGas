@@ -18,6 +18,7 @@ import java.util.UUID;
 public class PurchaseOrderItemResponse {
 
     private UUID id;
+    private String gasTypeName;
     private UUID inventoryId;
     private String containerType;
     private Integer quantity;
@@ -42,8 +43,9 @@ public class PurchaseOrderItemResponse {
 
         return PurchaseOrderItemResponse.builder()
                 .id(item.getId())
+                .gasTypeName(item.getGasTypeName())
                 .inventoryId(inventoryId)
-                .containerType(containerType)
+                .containerType(containerType != null ? containerType : item.getGasTypeName())
                 .quantity(item.getQuantity())
                 .emptyExchangedQty(item.getEmptyExchangedQty())
                 .emptyOwedQty(item.getEmptyOwedQty())
