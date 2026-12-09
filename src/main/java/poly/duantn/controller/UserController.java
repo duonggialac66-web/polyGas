@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 import poly.duantn.dto.ApiResponse;
@@ -34,23 +35,30 @@ public class UserController {
     private final PasswordEncoder passwordEncoder;
 
     /**
-     * Lấy danh sách nhân viên có hỗ trợ tìm kiếm và lọc
+     * Lấy danh sách nhân viên nội bộ có hỗ trợ tìm kiếm và lọc.
+     * Mặc định loại bỏ tài khoản CUSTOMER khỏi màn Quản lý nhân sự trừ khi truyền role=CUSTOMER hoặc includeCustomers=true.
      * GET /api/v1/users hoặc GET /api/v1/employees
      */
     @GetMapping
     @PreAuthorize("hasAnyRole('ADMIN','EMPLOYEE')")
     public ResponseEntity<ApiResponse<List<UserResponse>>> getAllUsers(
-            @RequestParam(required = false) Role role,
+            @RequestParam(required = false) String role,
             @RequestParam(required = false) UserStatus status,
-            @RequestParam(required = false) String keyword
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false, defaultValue = "false") boolean includeCustomers
     ) {
-        log.info("API GET users: role={}, status={}, keyword={}", role, status, keyword);
+        Role parsedRole = parseRoleParam(role);
+        log.info("API GET users: role={}, status={}, keyword={}, includeCustomers={}", parsedRole, status, keyword, includeCustomers);
         List<User> users = userRepository.findAll();
 
-        // Lọc theo role nếu có
-        if (role != null) {
+        // Mặc định màn Nhân sự chỉ hiển thị tài khoản nội bộ (ADMIN, EMPLOYEE)
+        if (parsedRole != null) {
             users = users.stream()
-                    .filter(u -> u.getRole() == role)
+                    .filter(u -> u.getRole() == parsedRole)
+                    .collect(Collectors.toList());
+        } else if (!includeCustomers) {
+            users = users.stream()
+                    .filter(u -> u.getRole() != Role.CUSTOMER)
                     .collect(Collectors.toList());
         }
 
@@ -102,6 +110,11 @@ public class UserController {
             return ResponseEntity.badRequest().body(ApiResponse.error("Tên đăng nhập không được để trống"));
         }
 
+        if (request.getRole() == Role.CUSTOMER) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(
+                    "Không thể tạo tài khoản khách hàng tại màn Quản lý nhân sự"));
+        }
+
         if (userRepository.existsByUsername(request.getUsername())) {
             return ResponseEntity.badRequest().body(ApiResponse.error("Tên đăng nhập đã tồn tại trong hệ thống"));
         }
@@ -136,9 +149,31 @@ public class UserController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<UserResponse>> updateUser(
             @PathVariable UUID id,
-            @RequestBody UserRequest request
+            @RequestBody UserRequest request,
+            Authentication authentication
     ) {
         return userRepository.findById(id).map(user -> {
+            if (user.getRole() == Role.CUSTOMER) {
+                return ResponseEntity.badRequest()
+                        .body(ApiResponse.<UserResponse>error(
+                                "Tài khoản khách hàng được quản lý riêng, không thể chuyển đổi vai trò tại màn Nhân sự"));
+            }
+            if (request.getRole() == Role.CUSTOMER) {
+                return ResponseEntity.badRequest()
+                        .body(ApiResponse.<UserResponse>error(
+                                "Không thể gán vai trò CUSTOMER cho tài khoản nhân sự nội bộ"));
+            }
+            String currentUsername = authentication != null ? authentication.getName() : null;
+            boolean isSelf = currentUsername != null && currentUsername.equalsIgnoreCase(user.getUsername());
+            if (isSelf && request.getRole() != null && request.getRole() != Role.ADMIN) {
+                return ResponseEntity.badRequest()
+                        .body(ApiResponse.<UserResponse>error("Không thể tự hạ quyền ADMIN của chính tài khoản đang đăng nhập"));
+            }
+            if (isSelf && request.getStatus() == UserStatus.INACTIVE) {
+                return ResponseEntity.badRequest()
+                        .body(ApiResponse.<UserResponse>error("Không thể tự khóa tài khoản đang đăng nhập"));
+            }
+
             if (request.getName() != null) user.setName(request.getName());
             if (request.getRole() != null) user.setRole(request.getRole());
             if (request.getPhone() != null) user.setPhone(request.getPhone());
@@ -166,8 +201,17 @@ public class UserController {
      */
     @PatchMapping("/{id}/toggle-status")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<ApiResponse<UserResponse>> toggleStatus(@PathVariable UUID id) {
+    public ResponseEntity<ApiResponse<UserResponse>> toggleStatus(
+            @PathVariable UUID id,
+            Authentication authentication
+    ) {
         return userRepository.findById(id).map(user -> {
+            String currentUsername = authentication != null ? authentication.getName() : null;
+            if (currentUsername != null && currentUsername.equalsIgnoreCase(user.getUsername())
+                    && user.getStatus() == UserStatus.ACTIVE) {
+                return ResponseEntity.badRequest()
+                        .body(ApiResponse.<UserResponse>error("Không thể tự khóa chính tài khoản đang đăng nhập"));
+            }
             user.setStatus(user.getStatus() == UserStatus.ACTIVE ? UserStatus.INACTIVE : UserStatus.ACTIVE);
             User updated = userRepository.save(user);
             return ResponseEntity.ok(ApiResponse.ok(
@@ -184,13 +228,39 @@ public class UserController {
      */
     @DeleteMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<ApiResponse<Void>> deleteUser(@PathVariable UUID id) {
+    public ResponseEntity<ApiResponse<Void>> deleteUser(
+            @PathVariable UUID id,
+            Authentication authentication
+    ) {
         return userRepository.findById(id).map(user -> {
+            String currentUsername = authentication != null ? authentication.getName() : null;
+            if (currentUsername != null && currentUsername.equalsIgnoreCase(user.getUsername())) {
+                return ResponseEntity.badRequest()
+                        .body(ApiResponse.<Void>error("Không thể tự xóa chính tài khoản đang đăng nhập"));
+            }
             userRepository.delete(user);
             log.info("Đã xóa nhân viên ID: {}", id);
             return ResponseEntity.ok(ApiResponse.<Void>ok(null, "Xóa nhân viên thành công"));
         }).orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(ApiResponse.<Void>error("Không tìm thấy nhân viên với ID: " + id)));
+    }
+
+    /**
+     * Chuẩn hóa tham số role (chấp nhận cả 'ADMIN' và 'ROLE_ADMIN')
+     */
+    private Role parseRoleParam(String role) {
+        if (role == null || role.trim().isEmpty()) {
+            return null;
+        }
+        String normalized = role.trim().toUpperCase();
+        if (normalized.startsWith("ROLE_")) {
+            normalized = normalized.substring("ROLE_".length());
+        }
+        try {
+            return Role.valueOf(normalized);
+        } catch (IllegalArgumentException ex) {
+            throw new poly.duantn.exception.BadRequestException("Vai trò không hợp lệ: " + role);
+        }
     }
 }
 
