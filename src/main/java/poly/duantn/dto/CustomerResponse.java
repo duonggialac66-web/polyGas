@@ -20,6 +20,8 @@ public class CustomerResponse {
 
     private UUID id;
     private UUID userId;
+    private String username;
+    private String accountStatus;
     private String name;
     private String phone;
     private String address;

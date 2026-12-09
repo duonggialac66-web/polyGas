@@ -122,4 +122,16 @@ public class CustomerController {
         CustomerResponse updated = customerService.updateCustomer(id, request);
         return ResponseEntity.ok(ApiResponse.ok(updated, "Cập nhật khách hàng thành công"));
     }
+
+    /**
+     * Admin khóa / mở khóa tài khoản đăng nhập Online (CUSTOMER) của khách hàng
+     * PATCH /api/v1/customers/{id}/toggle-account-status
+     */
+    @PatchMapping("/{id}/toggle-account-status")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<CustomerResponse>> toggleAccountStatus(@PathVariable UUID id) {
+        log.info("API PATCH /api/v1/customers/{}/toggle-account-status", id);
+        CustomerResponse updated = customerService.toggleCustomerAccountStatus(id);
+        return ResponseEntity.ok(ApiResponse.ok(updated, "Đã cập nhật trạng thái tài khoản khách hàng"));
+    }
 }

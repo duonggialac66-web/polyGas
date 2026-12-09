@@ -43,4 +43,9 @@ public interface CustomerService {
      * Admin cập nhật thông tin khách hàng theo ID
      */
     CustomerResponse updateCustomer(UUID id, CustomerRequest request);
+
+    /**
+     * Admin khóa / mở khóa tài khoản đăng nhập Online (CUSTOMER) gắn với khách hàng
+     */
+    CustomerResponse toggleCustomerAccountStatus(UUID id);
 }

@@ -46,10 +46,23 @@
         class="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50 transition-colors"
       >
         <div class="flex-1 min-w-0">
-          <div class="flex items-center gap-2 mb-1">
+          <div class="flex flex-wrap items-center gap-2 mb-1">
             <h4 class="text-sm font-bold text-slate-900">{{ c.name }}</h4>
             <span v-if="c.phone" class="text-[11px] font-mono text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
               {{ c.phone }}
+            </span>
+            <span
+              v-if="c.username"
+              class="text-[10px] font-bold px-2 py-0.5 rounded border"
+              :class="c.accountStatus === 'INACTIVE' ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-indigo-50 text-indigo-700 border-indigo-200'"
+            >
+              Online: @{{ c.username }} · {{ c.accountStatus === 'INACTIVE' ? 'Đang khóa' : 'Hoạt động' }}
+            </span>
+            <span
+              v-else
+              class="text-[10px] font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded border border-slate-200"
+            >
+              Khách offline
             </span>
           </div>
           <p class="text-xs text-slate-600 truncate mb-1">
@@ -69,6 +82,18 @@
           >
             Dẫn đường GPS
           </a>
+
+          <button
+            v-if="isAdmin && c.username"
+            @click="handleToggleAccount(c)"
+            class="px-2.5 py-1 rounded text-[11px] font-semibold border transition-colors"
+            :class="c.accountStatus === 'INACTIVE'
+              ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+              : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'"
+            :title="c.accountStatus === 'INACTIVE' ? 'Mở khóa tài khoản khách hàng' : 'Khóa tài khoản khách hàng'"
+          >
+            {{ c.accountStatus === 'INACTIVE' ? 'Mở TK' : 'Khóa TK' }}
+          </button>
 
           <button
             @click="openEditModal(c)"
@@ -209,9 +234,14 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import EmployeeLayout from '../components/layout/EmployeeLayout.vue'
 import customerService from '../services/customerService.js'
+
+const isAdmin = computed(() => {
+  const role = localStorage.getItem('role') || ''
+  return role === 'ADMIN' || role === 'ROLE_ADMIN'
+})
 
 const customers = ref([])
 const loading = ref(false)
@@ -345,6 +375,20 @@ async function submitSaveCustomer() {
     }
   } finally {
     submitting.value = false
+  }
+}
+
+async function handleToggleAccount(c) {
+  const isLocked = c.accountStatus === 'INACTIVE'
+  const action = isLocked ? 'MỞ KHÓA' : 'TẠM KHÓA'
+  if (!confirm(`Bạn có chắc muốn ${action} tài khoản đăng nhập [@${c.username}] của khách "${c.name}"?`)) {
+    return
+  }
+  try {
+    await customerService.toggleAccountStatus(c.id)
+    await fetchCustomers()
+  } catch (err) {
+    alert(err?.message || 'Không thể đổi trạng thái tài khoản khách hàng')
   }
 }
 

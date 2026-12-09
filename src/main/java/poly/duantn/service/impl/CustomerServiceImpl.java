@@ -8,9 +8,13 @@ import poly.duantn.dto.CustomerProfileUpdateRequest;
 import poly.duantn.dto.CustomerRequest;
 import poly.duantn.dto.CustomerResponse;
 import poly.duantn.entity.Customer;
+import poly.duantn.entity.User;
+import poly.duantn.entity.enums.Role;
+import poly.duantn.entity.enums.UserStatus;
 import poly.duantn.exception.BadRequestException;
 import poly.duantn.exception.ResourceNotFoundException;
 import poly.duantn.repository.CustomerRepository;
+import poly.duantn.repository.UserRepository;
 import poly.duantn.service.CustomerService;
 import poly.duantn.util.NameHashUtil;
 
@@ -27,6 +31,7 @@ import java.util.stream.Collectors;
 public class CustomerServiceImpl implements CustomerService {
 
     private final CustomerRepository customerRepository;
+    private final UserRepository userRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -210,6 +215,25 @@ public class CustomerServiceImpl implements CustomerService {
         return mapToResponse(saved);
     }
 
+    @Override
+    @Transactional
+    public CustomerResponse toggleCustomerAccountStatus(UUID id) {
+        Customer customer = customerRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Customer", "id", id));
+        User linkedUser = customer.getUser();
+        if (linkedUser == null) {
+            throw new BadRequestException("Khách hàng '" + customer.getName() + "' chưa có tài khoản đăng nhập Online");
+        }
+        if (linkedUser.getRole() != Role.CUSTOMER) {
+            throw new BadRequestException("Tài khoản liên kết không phải tài khoản CUSTOMER");
+        }
+        linkedUser.setStatus(linkedUser.getStatus() == UserStatus.ACTIVE ? UserStatus.INACTIVE : UserStatus.ACTIVE);
+        userRepository.save(linkedUser);
+        log.info("Admin toggled customer account status: customerId={}, username={}, status={}",
+                id, linkedUser.getUsername(), linkedUser.getStatus());
+        return mapToResponse(customer);
+    }
+
     private Customer findByUsernameOrThrow(String username) {
         if (username == null || username.isBlank()) {
             throw new BadRequestException("Không xác định được tài khoản đang đăng nhập");
@@ -219,9 +243,12 @@ public class CustomerServiceImpl implements CustomerService {
     }
 
     private CustomerResponse mapToResponse(Customer customer) {
+        User linkedUser = customer.getUser();
         return CustomerResponse.builder()
                 .id(customer.getId())
-                .userId(customer.getUser() != null ? customer.getUser().getId() : null)
+                .userId(linkedUser != null ? linkedUser.getId() : null)
+                .username(linkedUser != null ? linkedUser.getUsername() : null)
+                .accountStatus(linkedUser != null && linkedUser.getStatus() != null ? linkedUser.getStatus().name() : null)
                 .name(customer.getName())
                 .phone(customer.getPhone())
                 .address(customer.getAddress())

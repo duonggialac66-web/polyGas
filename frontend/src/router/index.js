@@ -100,13 +100,13 @@ const routes = [
     path: '/shop/orders',
     name: 'ShopOrders',
     component: ShopOrdersView,
-    meta: { title: 'Đơn Gas Của Tôi - PolyGas', requiresAuth: true }
+    meta: { title: 'Đơn Gas Của Tôi - PolyGas', requiresAuth: true, roles: ['CUSTOMER', 'ROLE_CUSTOMER'] }
   },
   {
     path: '/shop/profile',
     name: 'ShopProfile',
     component: ShopProfileView,
-    meta: { title: 'Hồ Sơ Khách Hàng - PolyGas', requiresAuth: true }
+    meta: { title: 'Hồ Sơ Khách Hàng - PolyGas', requiresAuth: true, roles: ['CUSTOMER', 'ROLE_CUSTOMER'] }
   },
 
   // ===== PROTECTED ROUTES (cần đăng nhập) =====

@@ -5,10 +5,10 @@
       <div>
         <div class="flex items-center gap-2">
           <span class="inline-block w-2.5 h-2.5 rounded-full bg-slate-900"></span>
-          <h2 class="text-xl font-bold tracking-tight text-slate-900">Quản Lý Nhân Sự & Phân Quyền</h2>
-          <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-slate-100 text-slate-700 border border-slate-200">Nhân Sự</span>
+          <h2 class="text-xl font-bold tracking-tight text-slate-900">Quản Lý Nhân Sự Nội Bộ</h2>
+          <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-slate-100 text-slate-700 border border-slate-200">Admin &amp; Nhân Viên</span>
         </div>
-        <p class="text-xs text-slate-500 mt-0.5">Quản lý hồ sơ nhân viên giao vận, phân quyền tài khoản và trạng thái hoạt động</p>
+        <p class="text-xs text-slate-500 mt-0.5">Phân quyền tài khoản Quản trị (ADMIN) và Nhân viên giao vận (EMPLOYEE). Tài khoản Khách hàng được quản lý riêng tại mục Khách Hàng.</p>
       </div>
 
       <div class="flex items-center gap-2">
@@ -127,7 +127,13 @@
           <tbody class="divide-y divide-slate-100">
             <tr v-for="u in users" :key="u.id" class="hover:bg-slate-50/70 transition-colors">
               <td class="py-3 px-4">
-                <div class="font-bold text-slate-900">{{ u.name }}</div>
+                <div class="flex items-center gap-1.5">
+                  <span class="font-bold text-slate-900">{{ u.name }}</span>
+                  <span
+                    v-if="u.username === currentUsername"
+                    class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-50 text-amber-700 border border-amber-200"
+                  >Bạn</span>
+                </div>
                 <div class="text-[10px] text-slate-400">Vào làm: {{ u.startDate || '—' }}</div>
               </td>
               <td class="py-3 px-4 font-mono font-semibold text-slate-700">
@@ -150,9 +156,10 @@
               <td class="py-3 px-4 text-center">
                 <button 
                   @click="handleToggleStatus(u)"
-                  class="px-2 py-0.5 rounded text-[10px] font-bold border transition-colors"
+                  :disabled="u.username === currentUsername"
+                  class="px-2 py-0.5 rounded text-[10px] font-bold border transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
                   :class="u.status === 'ACTIVE' ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100' : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'"
-                  title="Nhấn để đổi trạng thái khóa/mở"
+                  :title="u.username === currentUsername ? 'Không thể tự khóa tài khoản đang đăng nhập' : 'Nhấn để đổi trạng thái khóa/mở'"
                 >
                   {{ u.status === 'ACTIVE' ? 'HOẠT ĐỘNG' : 'TẠM KHÓA' }}
                 </button>
@@ -243,7 +250,8 @@
               <select 
                 v-model="form.role" 
                 required
-                class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:border-slate-800 transition-colors font-medium"
+                :disabled="modal.isEdit && form.username === currentUsername"
+                class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:border-slate-800 transition-colors font-medium disabled:opacity-60"
               >
                 <option value="EMPLOYEE">Nhân Viên Giao Gas (EMPLOYEE)</option>
                 <option value="ADMIN">Quản Trị Viên (ADMIN)</option>
@@ -296,6 +304,7 @@ const loadError = ref('')
 const keyword = ref('')
 const selectedRole = ref('')
 const selectedStatus = ref('')
+const currentUsername = ref(localStorage.getItem('username') || '')
 
 const modal = reactive({
   isOpen: false,

@@ -84,6 +84,7 @@ public class DataInitializer implements CommandLineRunner {
             seedSalaryFormula();
             seedCustomers();
             seedSampleCustomer();
+            ensureCustomerAccountsIntegrity();
             seedCustomerPrices();
             seedSuppliers();
             seedSupplierItems();
@@ -593,6 +594,26 @@ public class DataInitializer implements CommandLineRunner {
             }
         } catch (Exception ex) {
             log.warn("-> Bỏ qua nạp hồ sơ khách hàng mẫu: {}", ex.getMessage());
+        }
+    }
+
+    /**
+     * Đảm bảo các tài khoản đã liên kết trong bảng khach_hang luôn giữ đúng vai trò CUSTOMER và lương = 0
+     */
+    private void ensureCustomerAccountsIntegrity() {
+        try {
+            customerRepository.findAll().forEach(c -> {
+                User linkedUser = c.getUser();
+                if (linkedUser != null && (linkedUser.getRole() != Role.CUSTOMER
+                        || (linkedUser.getBaseSalary() != null && linkedUser.getBaseSalary() > 0))) {
+                    linkedUser.setRole(Role.CUSTOMER);
+                    linkedUser.setBaseSalary(0.0);
+                    userRepository.save(linkedUser);
+                    log.warn("-> Đã tự chuẩn hóa tài khoản khách '{}' về Role.CUSTOMER (lương 0)", linkedUser.getUsername());
+                }
+            });
+        } catch (Exception ex) {
+            log.warn("-> Không thể kiểm tra đồng bộ tài khoản khách hàng: {}", ex.getMessage());
         }
     }
 
