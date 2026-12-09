@@ -39,6 +39,9 @@ out/
 # Visual Studio Code
 .vscode/
 
+# Qoder IDE (workspace cache, repo wiki tự sinh)
+.qoder/
+
 # OS generated files
 Thumbs.db
 .DS_Store
