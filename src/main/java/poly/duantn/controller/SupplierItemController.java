@@ -47,8 +47,8 @@ public class SupplierItemController {
     public ResponseEntity<ApiResponse<SupplierItemResponse>> create(
             @Valid @RequestBody SupplierItemRequest request
     ) {
-        log.info("API POST /api/v1/supplier-items - supplier={}, inventory={}",
-                request.getSupplierId(), request.getInventoryId());
+        log.info("API POST /api/v1/supplier-items - supplier={}, gasType={}",
+                request.getSupplierId(), request.getGasTypeName());
         SupplierItemResponse created = supplierItemService.create(request);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.ok(created, "Thêm ánh xạ NCC-Mặt hàng thành công"));

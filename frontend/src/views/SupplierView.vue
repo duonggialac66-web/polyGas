@@ -202,7 +202,6 @@
                       <tr class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-b border-slate-200">
                         <th class="py-2 px-3">Loại bình</th>
                         <th class="py-2 px-3 text-right">Đơn giá</th>
-                        <th class="py-2 px-3 text-center">Số ngày giao</th>
                         <th class="py-2 px-3 text-center">Ưu tiên</th>
                         <th class="py-2 px-3 text-center">Trạng thái</th>
                         <th class="py-2 px-3 text-right">Thao tác</th>
@@ -212,7 +211,6 @@
                       <tr v-for="si in expandedItems" :key="si.id" class="hover:bg-white/50">
                         <td class="py-2 px-3 font-semibold text-slate-800">{{ si.gasTypeName || '—' }}</td>
                         <td class="py-2 px-3 text-right font-mono">{{ formatCurrency(si.unitPrice) }}</td>
-                        <td class="py-2 px-3 text-center font-mono">{{ si.leadTimeDays || '—' }}</td>
                         <td class="py-2 px-3 text-center">
                           <span v-if="si.isPreferred" class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-50 text-amber-700 border border-amber-200">ƯU TIÊN</span>
                           <span v-else class="text-slate-400">—</span>
@@ -411,16 +409,6 @@
               />
               <p v-if="itemErrors.unitPrice" class="text-rose-600 mt-1 font-medium">{{ itemErrors.unitPrice }}</p>
             </div>
-            <div>
-              <label class="block font-semibold text-slate-700 mb-1">Số Ngày Giao</label>
-              <input
-                v-model.number="itemForm.leadTimeDays"
-                type="number"
-                min="0"
-                placeholder="VD: 3"
-                class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-slate-800 font-mono"
-              />
-            </div>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -493,7 +481,7 @@ const expandedLoading = ref(false)
 
 // Supplier item modal state
 const itemModal = reactive({ isOpen: false, isEdit: false, editingId: null, supplierId: null })
-const itemForm = reactive({ gasTypeName: '', unitPrice: 0, leadTimeDays: null, isPreferred: false, isActive: true, notes: '' })
+const itemForm = reactive({ gasTypeName: '', unitPrice: 0, isPreferred: false, isActive: true, notes: '' })
 const itemErrors = ref({})
 const itemSubmitting = ref(false)
 
@@ -704,7 +692,6 @@ function openEditItemModal(si) {
   itemModal.supplierId = si.supplierId
   itemForm.gasTypeName = si.gasTypeName || ''
   itemForm.unitPrice = Number(si.unitPrice) || 0
-  itemForm.leadTimeDays = si.leadTimeDays || null
   itemForm.isPreferred = Boolean(si.isPreferred)
   itemForm.isActive = si.isActive !== false
   itemForm.notes = si.notes || ''
@@ -719,7 +706,6 @@ function closeItemModal() {
 function resetItemForm() {
   itemForm.inventoryId = ''
   itemForm.unitPrice = 0
-  itemForm.leadTimeDays = null
   itemForm.isPreferred = false
   itemForm.isActive = true
   itemForm.notes = ''
@@ -743,7 +729,6 @@ async function submitItemForm() {
       supplierId: itemModal.supplierId,
       gasTypeName: itemForm.gasTypeName.trim(),
       unitPrice: Number(itemForm.unitPrice) || 0,
-      leadTimeDays: itemForm.leadTimeDays ? Number(itemForm.leadTimeDays) : null,
       isPreferred: Boolean(itemForm.isPreferred),
       isActive: Boolean(itemForm.isActive),
       notes: itemForm.notes ? itemForm.notes.trim() : null

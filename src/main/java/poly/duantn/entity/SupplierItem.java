@@ -40,9 +40,6 @@ public class SupplierItem {
     @Column(name = "don_gia", nullable = false)
     private Double unitPrice;
 
-    @Column(name = "so_ngay_giao")
-    private Integer leadTimeDays;
-
     @Column(name = "uu_tien", nullable = false)
     private Boolean isPreferred;
 

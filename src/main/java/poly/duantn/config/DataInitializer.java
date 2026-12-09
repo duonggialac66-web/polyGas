@@ -64,6 +64,9 @@ public class DataInitializer implements CommandLineRunner {
     @Transactional
     public void run(String... args) throws Exception {
         try {
+            // Bước 0: Migration mat_hang_ncc - thay ton_kho_id bằng ten_loai_gas
+            migrateMatHangNcc();
+
             // Bước 1: Ép SQL Server chuyển đổi các cột còn là VARCHAR sang NVARCHAR
             alterColumnsToNvarchar();
 
@@ -97,6 +100,79 @@ public class DataInitializer implements CommandLineRunner {
             log.info(">>> [PolyGas Enterprise] Hoàn tất nạp 100% dữ liệu mới tiếng Việt có dấu chuẩn NVARCHAR vào SQL Server!");
         } catch (Exception e) {
             log.error(">>> [PolyGas Enterprise] Lỗi trong quá trình khởi tạo dữ liệu: {}", e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Migration: thay cột ton_kho_id bằng ten_loai_gas trong bảng mat_hang_ncc
+     * và thêm ten_loai_gas vào chi_tiet_don_nhap
+     */
+    private void migrateMatHangNcc() {
+        try {
+            log.info("-> Đang kiểm tra migration mat_hang_ncc...");
+
+            // 1. Thêm cột ten_loai_gas nếu chưa có (cho phép NULL trước)
+            Boolean colExists = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM sys.columns WHERE object_id = OBJECT_ID('mat_hang_ncc') AND name = 'ten_loai_gas'",
+                Integer.class) > 0;
+
+            if (!colExists) {
+                jdbcTemplate.execute("ALTER TABLE mat_hang_ncc ADD ten_loai_gas NVARCHAR(100) NULL");
+                log.info("  -> Đã thêm cột ten_loai_gas vào mat_hang_ncc");
+            }
+
+            // 2. Fill dữ liệu cũ
+            jdbcTemplate.execute("UPDATE mat_hang_ncc SET ten_loai_gas = N'Chưa cấu hình' WHERE ten_loai_gas IS NULL");
+
+            // 3. Chuyển sang NOT NULL
+            Boolean isNullable = jdbcTemplate.queryForObject(
+                "SELECT is_nullable FROM sys.columns WHERE object_id = OBJECT_ID('mat_hang_ncc') AND name = 'ten_loai_gas'",
+                Boolean.class);
+            if (Boolean.TRUE.equals(isNullable)) {
+                jdbcTemplate.execute("ALTER TABLE mat_hang_ncc ALTER COLUMN ten_loai_gas NVARCHAR(100) NOT NULL");
+            }
+
+            // 4. Xóa mọi FK trên cột ton_kho_id (bao gồm cả FK do Hibernate tự sinh)
+            List<String> fkNames = jdbcTemplate.queryForList(
+                "SELECT fk.name FROM sys.foreign_keys fk " +
+                "JOIN sys.foreign_key_columns fkc ON fk.object_id = fkc.constraint_object_id " +
+                "JOIN sys.columns c ON fkc.parent_object_id = c.object_id AND fkc.parent_column_id = c.column_id " +
+                "WHERE fk.parent_object_id = OBJECT_ID('mat_hang_ncc') AND c.name = 'ton_kho_id'",
+                String.class);
+            for (String fkName : fkNames) {
+                jdbcTemplate.execute("ALTER TABLE mat_hang_ncc DROP CONSTRAINT " + fkName);
+                log.info("  -> Đã xóa FK {} trên cột ton_kho_id", fkName);
+            }
+
+            // 5. Xóa cột ton_kho_id cũ
+            Boolean oldColExists = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM sys.columns WHERE object_id = OBJECT_ID('mat_hang_ncc') AND name = 'ton_kho_id'",
+                Integer.class) > 0;
+            if (oldColExists) {
+                jdbcTemplate.execute("ALTER TABLE mat_hang_ncc DROP COLUMN ton_kho_id");
+                log.info("  -> Đã xóa cột ton_kho_id khỏi mat_hang_ncc");
+            }
+
+            // 6. Thêm ten_loai_gas vào chi_tiet_don_nhap nếu chưa có
+            Boolean ctColExists = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM sys.columns WHERE object_id = OBJECT_ID('chi_tiet_don_nhap') AND name = 'ten_loai_gas'",
+                Integer.class) > 0;
+            if (!ctColExists) {
+                jdbcTemplate.execute("ALTER TABLE chi_tiet_don_nhap ADD ten_loai_gas NVARCHAR(100) NULL");
+                log.info("  -> Đã thêm cột ten_loai_gas vào chi_tiet_don_nhap");
+            }
+
+            // 7. Cho phép ton_kho_id NULL trong chi_tiet_don_nhap
+            Boolean ctNullable = jdbcTemplate.queryForObject(
+                "SELECT is_nullable FROM sys.columns WHERE object_id = OBJECT_ID('chi_tiet_don_nhap') AND name = 'ton_kho_id'",
+                Boolean.class);
+            if (Boolean.FALSE.equals(ctNullable)) {
+                jdbcTemplate.execute("ALTER TABLE chi_tiet_don_nhap ALTER COLUMN ton_kho_id UNIQUEIDENTIFIER NULL");
+            }
+
+            log.info("-> Migration mat_hang_ncc hoàn tất.");
+        } catch (Exception e) {
+            log.warn("-> Lỗi migration mat_hang_ncc (có thể đã được migration trước đó): {}", e.getMessage());
         }
     }
 
@@ -868,35 +944,33 @@ public class DataInitializer implements CommandLineRunner {
                 return;
             }
             // Petrolimex: cung cấp bình 12kg Xám, 12kg Đỏ, 45kg
-            seedSingleSupplierItem("Tổng Công Ty Gas Petrolimex", "Bình 12kg Xám", 300000.0, 3, true);
-            seedSingleSupplierItem("Tổng Công Ty Gas Petrolimex", "Bình 12kg Đỏ", 305000.0, 3, false);
-            seedSingleSupplierItem("Tổng Công Ty Gas Petrolimex", "Bình 45kg Công Nghiệp", 1150000.0, 5, true);
+            seedSingleSupplierItem("Tổng Công Ty Gas Petrolimex", "Bình 12kg Xám", 300000.0, true);
+            seedSingleSupplierItem("Tổng Công Ty Gas Petrolimex", "Bình 12kg Đỏ", 305000.0, false);
+            seedSingleSupplierItem("Tổng Công Ty Gas Petrolimex", "Bình 45kg Công Nghiệp", 1150000.0, true);
             // Saigon Petro: cung cấp bình 12kg Đỏ, 12kg Xám, Gas Lon Mini
-            seedSingleSupplierItem("Saigon Petro (SP Gas)", "Bình 12kg Đỏ", 305000.0, 2, true);
-            seedSingleSupplierItem("Saigon Petro (SP Gas)", "Bình 12kg Xám", 298000.0, 3, false);
-            seedSingleSupplierItem("Saigon Petro (SP Gas)", "Gas Lon Mini", 18000.0, 7, true);
+            seedSingleSupplierItem("Saigon Petro (SP Gas)", "Bình 12kg Đỏ", 305000.0, true);
+            seedSingleSupplierItem("Saigon Petro (SP Gas)", "Bình 12kg Xám", 298000.0, false);
+            seedSingleSupplierItem("Saigon Petro (SP Gas)", "Gas Lon Mini", 18000.0, true);
             // TotalEnergies: cung cấp bình 12kg Xám, 45kg
-            seedSingleSupplierItem("TotalEnergies LPG Việt Nam", "Bình 12kg Xám", 298000.0, 4, false);
-            seedSingleSupplierItem("TotalEnergies LPG Việt Nam", "Bình 45kg Công Nghiệp", 1140000.0, 5, false);
-            seedSingleSupplierItem("TotalEnergies LPG Việt Nam", "Gas Lon Mini", 17500.0, 7, true);
+            seedSingleSupplierItem("TotalEnergies LPG Việt Nam", "Bình 12kg Xám", 298000.0, false);
+            seedSingleSupplierItem("TotalEnergies LPG Việt Nam", "Bình 45kg Công Nghiệp", 1140000.0, false);
+            seedSingleSupplierItem("TotalEnergies LPG Việt Nam", "Gas Lon Mini", 17500.0, true);
             log.info("-> Đã seed ánh xạ NCC-Mặt hàng mẫu");
         } catch (Exception ex) {
             log.warn("-> Bỏ qua nạp ánh xạ NCC-Mặt hàng mẫu: {}", ex.getMessage());
         }
     }
 
-    private void seedSingleSupplierItem(String supplierName, String containerType, double unitPrice, int leadTimeDays, boolean isPreferred) {
+    private void seedSingleSupplierItem(String supplierName, String gasTypeName, double unitPrice, boolean isPreferred) {
         Supplier supplier = supplierRepository.findByNameIgnoreCase(supplierName).orElse(null);
-        Inventory inventory = inventoryRepository.findByContainerType(containerType).orElse(null);
-        if (supplier == null || inventory == null) {
+        if (supplier == null) {
             return;
         }
-        if (!supplierItemRepository.existsBySupplierIdAndInventoryId(supplier.getId(), inventory.getId())) {
+        if (!supplierItemRepository.existsBySupplierIdAndGasTypeName(supplier.getId(), gasTypeName)) {
             supplierItemRepository.save(SupplierItem.builder()
                     .supplier(supplier)
-                    .inventory(inventory)
+                    .gasTypeName(gasTypeName)
                     .unitPrice(unitPrice)
-                    .leadTimeDays(leadTimeDays)
                     .isPreferred(isPreferred)
                     .isActive(true)
                     .build());
