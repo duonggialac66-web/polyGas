@@ -11,8 +11,6 @@ import poly.duantn.entity.Inventory;
 import poly.duantn.entity.Stocktake;
 import poly.duantn.entity.StocktakeItem;
 import poly.duantn.entity.User;
-import poly.duantn.entity.enums.StockQuantityType;
-import poly.duantn.entity.enums.StockTransactionType;
 import poly.duantn.entity.enums.StocktakeStatus;
 import poly.duantn.exception.BadRequestException;
 import poly.duantn.exception.ResourceNotFoundException;
@@ -20,7 +18,6 @@ import poly.duantn.repository.InventoryRepository;
 import poly.duantn.repository.StocktakeRepository;
 import poly.duantn.repository.UserRepository;
 import poly.duantn.service.DocumentChangeLogService;
-import poly.duantn.service.StockTransactionService;
 import poly.duantn.service.StocktakeService;
 
 import java.time.LocalDate;
@@ -40,7 +37,6 @@ public class StocktakeServiceImpl implements StocktakeService {
     private final InventoryRepository inventoryRepository;
     private final UserRepository userRepository;
     private final DocumentChangeLogService documentChangeLogService;
-    private final StockTransactionService stockTransactionService;
 
     @Override
     public List<StocktakeResponse> getAllStocktakes(
@@ -374,17 +370,6 @@ public class StocktakeServiceImpl implements StocktakeService {
                 inv.setFullQuantity(fullAfter);
                 inv.setEmptyQuantity(emptyAfter);
                 inventoryRepository.save(inv);
-
-                // Nhật ký kho: chênh lệch kiểm kê được ghi riêng cho từng chiều
-                String code = stocktake.getStocktakeCode();
-                if (fullAfter != fullBefore) {
-                    stockTransactionService.recordChange(inv, StockTransactionType.STOCKTAKE, StockQuantityType.FULL,
-                            fullBefore, fullAfter, code, "Chốt kiểm kê " + code);
-                }
-                if (emptyAfter != emptyBefore) {
-                    stockTransactionService.recordChange(inv, StockTransactionType.STOCKTAKE, StockQuantityType.EMPTY,
-                            emptyBefore, emptyAfter, code, "Chốt kiểm kê " + code);
-                }
             }
         }
     }

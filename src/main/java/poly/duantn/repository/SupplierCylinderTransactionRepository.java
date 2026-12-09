@@ -22,4 +22,9 @@ public interface SupplierCylinderTransactionRepository extends JpaRepository<Sup
     Optional<SupplierCylinderTransaction> findFirstBySupplierIdOrderByCreatedAtDesc(UUID supplierId);
 
     long countBySupplierId(UUID supplierId);
+
+    /**
+     * Kiểm tra đã có giao dịch nợ vỏ cho đơn nhập hàng chưa
+     */
+    boolean existsByPurchaseOrderIdAndTransactionType(UUID purchaseOrderId, poly.duantn.entity.enums.SupplierCylinderTransactionType transactionType);
 }

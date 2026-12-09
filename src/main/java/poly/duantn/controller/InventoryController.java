@@ -12,23 +12,15 @@ import org.springframework.web.bind.annotation.*;
 import poly.duantn.dto.ApiResponse;
 import poly.duantn.dto.InventoryRequest;
 import poly.duantn.dto.InventoryResponse;
-import poly.duantn.dto.InventoryStockRequest;
-import poly.duantn.dto.SupplierItemResponse;
 import poly.duantn.entity.Inventory;
-import poly.duantn.entity.enums.StockQuantityType;
-import poly.duantn.entity.enums.StockTransactionType;
 import poly.duantn.exception.BadRequestException;
 import poly.duantn.exception.ResourceNotFoundException;
 import poly.duantn.repository.CustomerOrderItemRepository;
 import poly.duantn.repository.InventoryRepository;
 import poly.duantn.repository.PurchaseOrderItemRepository;
-import poly.duantn.repository.StockTransactionRepository;
 import poly.duantn.repository.UserRepository;
 import poly.duantn.service.DocumentChangeLogService;
-import poly.duantn.service.StockTransactionService;
-import poly.duantn.service.SupplierItemService;
 
-import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -52,11 +44,8 @@ public class InventoryController {
     private final InventoryRepository inventoryRepository;
     private final UserRepository userRepository;
     private final DocumentChangeLogService documentChangeLogService;
-    private final StockTransactionService stockTransactionService;
-    private final StockTransactionRepository stockTransactionRepository;
     private final PurchaseOrderItemRepository purchaseOrderItemRepository;
     private final CustomerOrderItemRepository customerOrderItemRepository;
-    private final SupplierItemService supplierItemService;
 
     /**
      * Lấy toàn bộ danh sách tồn kho bình gas kèm trạng thái cảnh báo thiếu hàng
@@ -103,10 +92,11 @@ public class InventoryController {
             throw new BadRequestException("Loại bình '" + containerType + "' đã tồn tại trong kho");
         }
 
+        // Tồn kho chỉ tạo cấu hình, số lượng bình = 0 (nhập qua đơn NCC mới có hàng)
         Inventory inventory = Inventory.builder()
                 .containerType(containerType)
-                .fullQuantity(request.getFullQuantity() != null ? request.getFullQuantity() : 0)
-                .emptyQuantity(request.getEmptyQuantity() != null ? request.getEmptyQuantity() : 0)
+                .fullQuantity(0)
+                .emptyQuantity(0)
                 .warningThreshold(request.getWarningThreshold() != null ? request.getWarningThreshold() : 10)
                 .defaultMinPrice(request.getDefaultMinPrice() != null ? request.getDefaultMinPrice() : 0.0)
                 .description(request.getDescription())
@@ -136,155 +126,20 @@ public class InventoryController {
         }
 
         Map<String, Object> before = inventorySnapshot(inventory);
-        int fullBefore = inventory.getFullQuantity() != null ? inventory.getFullQuantity() : 0;
-        int emptyBefore = inventory.getEmptyQuantity() != null ? inventory.getEmptyQuantity() : 0;
 
+        // Chỉ cho phép sửa cấu hình (tên, mô tả, ngưỡng, giá, ảnh) — KHÔNG cho sửa trực tiếp số tồn
         inventory.setContainerType(newType);
-        if (request.getFullQuantity() != null) inventory.setFullQuantity(request.getFullQuantity());
-        if (request.getEmptyQuantity() != null) inventory.setEmptyQuantity(request.getEmptyQuantity());
         if (request.getWarningThreshold() != null) inventory.setWarningThreshold(request.getWarningThreshold());
         if (request.getDefaultMinPrice() != null) inventory.setDefaultMinPrice(request.getDefaultMinPrice());
         if (request.getDescription() != null) inventory.setDescription(request.getDescription());
         if (request.getImageUrl() != null) inventory.setImageUrl(request.getImageUrl());
 
         Inventory updated = inventoryRepository.save(inventory);
-        log.info("Đã cập nhật tồn kho / cấu hình loại bình: {}", updated.getContainerType());
-
-        // Nếu sửa trực tiếp số tồn trên form cấu hình thì vẫn phải ghi nhật ký kho
-        if (updated.getFullQuantity() != fullBefore) {
-            stockTransactionService.recordChange(updated, StockTransactionType.ADJUST, StockQuantityType.FULL,
-                    fullBefore, updated.getFullQuantity(), null, "Sửa tồn bình đầy từ màn Kho");
-        }
-        if (updated.getEmptyQuantity() != emptyBefore) {
-            stockTransactionService.recordChange(updated, StockTransactionType.ADJUST, StockQuantityType.EMPTY,
-                    emptyBefore, updated.getEmptyQuantity(), null, "Sửa tồn vỏ rỗng từ màn Kho");
-        }
+        log.info("Đã cập nhật cấu hình loại bình: {}", updated.getContainerType());
 
         recordInventoryChange(authentication, updated, "UPDATE",
                 "Cập nhật thông tin/cấu hình loại bình " + updated.getContainerType(), before);
         return ResponseEntity.ok(ApiResponse.ok(InventoryResponse.fromEntity(updated), "Cập nhật kho thành công"));
-    }
-
-    /**
-     * Cập nhật điều chỉnh tồn kho (Nhập/Xuất bình đầy & vỏ rỗng)
-     * PUT /api/v1/inventories/{id}/stock
-     */
-    @PutMapping("/{id}/stock")
-    @Transactional
-    public ResponseEntity<ApiResponse<InventoryResponse>> updateStock(
-            @PathVariable UUID id,
-            @Valid @RequestBody InventoryStockRequest request,
-            Authentication authentication
-    ) {
-        log.info("Điều chỉnh tồn kho ID: {}, SL: {}, Loại: {}", id, request.getQuantity(), request.getType());
-
-        Inventory inventory = inventoryRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Tồn kho bình gas", "id", id));
-
-        int qty = request.getQuantity();
-        String type = request.getType().toUpperCase().trim();
-        Map<String, Object> before = inventorySnapshot(inventory);
-        int fullBefore = inventory.getFullQuantity() != null ? inventory.getFullQuantity() : 0;
-        int emptyBefore = inventory.getEmptyQuantity() != null ? inventory.getEmptyQuantity() : 0;
-
-        switch (type) {
-            case "IMPORT_FULL":
-                inventory.setFullQuantity(inventory.getFullQuantity() + qty);
-                break;
-
-            case "EXPORT_FULL":
-                if (inventory.getFullQuantity() < qty) {
-                    throw new BadRequestException("Số lượng bình đầy trong kho (" + inventory.getFullQuantity() + ") không đủ để xuất!");
-                }
-                inventory.setFullQuantity(inventory.getFullQuantity() - qty);
-                break;
-
-            case "IMPORT_EMPTY":
-                inventory.setEmptyQuantity(inventory.getEmptyQuantity() + qty);
-                break;
-
-            case "EXPORT_EMPTY":
-                if (inventory.getEmptyQuantity() < qty) {
-                    throw new BadRequestException("Số lượng vỏ rỗng trong kho (" + inventory.getEmptyQuantity() + ") không đủ để xuất!");
-                }
-                inventory.setEmptyQuantity(inventory.getEmptyQuantity() - qty);
-                break;
-
-            default:
-                throw new BadRequestException("Loại thao tác kho không hợp lệ: " + type + ". Cho phép: IMPORT_FULL, EXPORT_FULL, IMPORT_EMPTY, EXPORT_EMPTY");
-        }
-
-        inventory.setUpdatedAt(LocalDateTime.now());
-        Inventory saved = inventoryRepository.save(inventory);
-
-        if (saved.getFullQuantity() != fullBefore) {
-            stockTransactionService.recordChange(saved, StockTransactionType.ADJUST, StockQuantityType.FULL,
-                    fullBefore, saved.getFullQuantity(), null, "Điều chỉnh kho " + type + " " + saved.getContainerType());
-        }
-        if (saved.getEmptyQuantity() != emptyBefore) {
-            stockTransactionService.recordChange(saved, StockTransactionType.ADJUST, StockQuantityType.EMPTY,
-                    emptyBefore, saved.getEmptyQuantity(), null, "Điều chỉnh kho " + type + " " + saved.getContainerType());
-        }
-
-        recordInventoryChange(authentication, saved, "ADJUST",
-                "Điều chỉnh kho " + type + " " + qty + " bình " + saved.getContainerType(), before);
-        return ResponseEntity.ok(ApiResponse.ok(InventoryResponse.fromEntity(saved), "Cập nhật tồn kho thành công"));
-    }
-
-    /**
-     * Nhập kho linh hoạt (Tự động thêm loại bình mới nếu chưa có trong danh mục)
-     * POST /api/v1/inventories/import-flexible
-     */
-    @PostMapping("/import-flexible")
-    @Transactional
-    public ResponseEntity<ApiResponse<InventoryResponse>> importFlexible(
-            @RequestBody Map<String, Object> body,
-            Authentication authentication
-    ) {
-        String containerType = (String) body.get("containerType");
-        if (containerType == null || containerType.trim().isEmpty()) {
-            throw new BadRequestException("Tên loại bình gas không được để trống");
-        }
-        containerType = containerType.trim();
-        int qty = body.get("quantity") != null ? Integer.parseInt(body.get("quantity").toString()) : 0;
-        String type = body.get("type") != null ? body.get("type").toString().toUpperCase() : "IMPORT_FULL";
-        int threshold = body.get("warningThreshold") != null ? Integer.parseInt(body.get("warningThreshold").toString()) : 10;
-
-        String finalContainerType = containerType;
-        Inventory inventory = inventoryRepository.findByContainerType(containerType)
-                .orElseGet(() -> inventoryRepository.save(Inventory.builder()
-                        .containerType(finalContainerType)
-                        .fullQuantity(0)
-                        .emptyQuantity(0)
-                        .warningThreshold(threshold)
-                        .build()));
-        Map<String, Object> before = inventorySnapshot(inventory);
-        int fullBefore = inventory.getFullQuantity() != null ? inventory.getFullQuantity() : 0;
-        int emptyBefore = inventory.getEmptyQuantity() != null ? inventory.getEmptyQuantity() : 0;
-
-        if ("IMPORT_EMPTY".equalsIgnoreCase(type)) {
-            inventory.setEmptyQuantity(emptyBefore + qty);
-        } else {
-            inventory.setFullQuantity(fullBefore + qty);
-        }
-        if (threshold > 0) {
-            inventory.setWarningThreshold(threshold);
-        }
-        inventory.setUpdatedAt(LocalDateTime.now());
-        Inventory saved = inventoryRepository.save(inventory);
-
-        if (saved.getFullQuantity() != fullBefore) {
-            stockTransactionService.recordChange(saved, StockTransactionType.ADJUST, StockQuantityType.FULL,
-                    fullBefore, saved.getFullQuantity(), null, "Nhập kho linh hoạt " + saved.getContainerType());
-        }
-        if (saved.getEmptyQuantity() != emptyBefore) {
-            stockTransactionService.recordChange(saved, StockTransactionType.ADJUST, StockQuantityType.EMPTY,
-                    emptyBefore, saved.getEmptyQuantity(), null, "Nhập kho linh hoạt " + saved.getContainerType());
-        }
-
-        recordInventoryChange(authentication, saved, "ADJUST",
-                "Nhập kho linh hoạt " + type + " " + qty + " bình " + saved.getContainerType(), before);
-        return ResponseEntity.ok(ApiResponse.ok(InventoryResponse.fromEntity(saved), "Nhập kho linh hoạt thành công"));
     }
 
     /**
@@ -298,12 +153,11 @@ public class InventoryController {
         Inventory inventory = inventoryRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Tồn kho bình gas", "id", id));
 
-        // Kiểm tra ràng buộc khóa ngoại: nếu đã có giao dịch thì không cho xóa cứng
-        boolean hasStockTx = stockTransactionRepository.existsByInventoryId(id);
+        // Kiểm tra ràng buộc khóa ngoại: nếu đã có đơn hàng thì không cho xóa cứng
         boolean hasPurchaseOrder = purchaseOrderItemRepository.existsByInventoryId(id);
         boolean hasCustomerOrder = customerOrderItemRepository.existsByInventoryId(id);
 
-        if (hasStockTx || hasPurchaseOrder || hasCustomerOrder) {
+        if (hasPurchaseOrder || hasCustomerOrder) {
             throw new BadRequestException(
                     "Không thể xóa loại bình '" + inventory.getContainerType() +
                     "' vì đã có lịch sử giao dịch (nhập/xuất kho, đơn đặt hàng hoặc đơn khách hàng). " +

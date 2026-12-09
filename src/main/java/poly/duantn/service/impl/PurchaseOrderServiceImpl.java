@@ -11,19 +11,19 @@ import poly.duantn.entity.Inventory;
 import poly.duantn.entity.PurchaseOrder;
 import poly.duantn.entity.PurchaseOrderItem;
 import poly.duantn.entity.Supplier;
+import poly.duantn.entity.SupplierCylinderTransaction;
 import poly.duantn.entity.User;
 import poly.duantn.entity.enums.PurchaseOrderStatus;
 import poly.duantn.entity.enums.Role;
-import poly.duantn.entity.enums.StockQuantityType;
-import poly.duantn.entity.enums.StockTransactionType;
+import poly.duantn.entity.enums.SupplierCylinderTransactionType;
 import poly.duantn.exception.BadRequestException;
 import poly.duantn.exception.ResourceNotFoundException;
 import poly.duantn.repository.InventoryRepository;
 import poly.duantn.repository.PurchaseOrderRepository;
+import poly.duantn.repository.SupplierCylinderTransactionRepository;
 import poly.duantn.repository.SupplierRepository;
 import poly.duantn.repository.UserRepository;
 import poly.duantn.service.PurchaseOrderService;
-import poly.duantn.service.StockTransactionService;
 import poly.duantn.service.SupplierCylinderService;
 import poly.duantn.service.SupplierItemService;
 
@@ -49,8 +49,8 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     private final InventoryRepository inventoryRepository;
     private final UserRepository userRepository;
     private final SupplierCylinderService supplierCylinderService;
-    private final StockTransactionService stockTransactionService;
     private final SupplierItemService supplierItemService;
+    private final SupplierCylinderTransactionRepository supplierCylinderTransactionRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -232,16 +232,37 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
 
         Supplier supplier = po.getSupplier();
         int totalOwedToSupplier = 0;
+        int totalDebtReduction = 0;
         // Số dư vỏ hiện tại của NCC, cộng dần để mỗi dòng sổ vỏ đều có balanceAfter chính xác
         int runningOwedBalance = supplier != null && supplier.getOwedEmptyQty() != null
                 ? supplier.getOwedEmptyQty()
                 : 0;
 
         for (PurchaseOrderItem item : po.getItems()) {
+            // Lookup Inventory theo gasTypeName (khớp containerType)
             Inventory inventory = item.getInventory();
+            if (inventory == null && item.getGasTypeName() != null) {
+                inventory = inventoryRepository.findByContainerType(item.getGasTypeName().trim()).orElse(null);
+            }
+            // Tự động tạo mới loại bình trong kho nếu chưa có (flexible import)
+            if (inventory == null && item.getGasTypeName() != null && !item.getGasTypeName().isBlank()) {
+                String newType = item.getGasTypeName().trim();
+                inventory = inventoryRepository.save(Inventory.builder()
+                        .containerType(newType)
+                        .fullQuantity(0)
+                        .emptyQuantity(0)
+                        .warningThreshold(10)
+                        .defaultMinPrice(0.0)
+                        .description("Tự động tạo khi nhập hàng từ NCC")
+                        .build());
+                log.info("Tự động tạo mới tồn kho: {} (chưa có trong danh mục kho)", newType);
+            }
             if (inventory == null) {
+                log.warn("Bỏ qua dòng nhập kho: không xác định được loại bình cho gasTypeName={}", item.getGasTypeName());
                 continue;
             }
+            // Gán lại inventory vào item để các thao tác sau (sổ vỏ, nhật ký kho) hoạt động đúng
+            item.setInventory(inventory);
 
             int quantity = item.getQuantity() != null ? item.getQuantity() : 0;
             int exchanged = item.getEmptyExchangedQty() != null ? item.getEmptyExchangedQty() : 0;
@@ -250,22 +271,25 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             int fullBefore = inventory.getFullQuantity() != null ? inventory.getFullQuantity() : 0;
             int emptyBefore = inventory.getEmptyQuantity() != null ? inventory.getEmptyQuantity() : 0;
 
-            inventory.setFullQuantity(fullBefore + quantity);
-            if (exchanged > 0) {
-                inventory.setEmptyQuantity(Math.max(0, emptyBefore - exchanged));
+            // Xử lý trả vỏ: nếu trả vượt quá số nhập thì phần vượt trừ nợ NCC trước, còn lại cộng tồn kho vỏ rỗng
+            int excessOverReceived = Math.max(0, exchanged - quantity);
+            int debtReduction = 0;
+            int excessAfterDebt = 0;
+            if (excessOverReceived > 0 && runningOwedBalance > 0) {
+                debtReduction = Math.min(excessOverReceived, runningOwedBalance);
+                excessAfterDebt = excessOverReceived - debtReduction;
+                runningOwedBalance -= debtReduction;
             }
+
+            inventory.setFullQuantity(fullBefore + quantity);
+            // Vỏ rỗng trong kho: trừ phần trả NCC (không vượt quá tồn), cộng phần vượt sau khi trừ nợ
+            int newEmptyQty = Math.max(0, emptyBefore - (exchanged - excessOverReceived)) + excessAfterDebt;
+            inventory.setEmptyQuantity(newEmptyQty);
             inventory.setUpdatedAt(LocalDateTime.now());
             inventoryRepository.save(inventory);
 
-            // Nhật ký kho: ghi riêng từng chiều biến động để đối chiếu tồn đầu/cuối kỳ
-            stockTransactionService.recordChange(inventory, supplier, StockTransactionType.IMPORT, StockQuantityType.FULL,
-                    fullBefore, inventory.getFullQuantity(), po.getOrderCode(), "Nhập hàng");
-            if (inventory.getEmptyQuantity() != emptyBefore) {
-                stockTransactionService.recordChange(inventory, supplier, StockTransactionType.IMPORT, StockQuantityType.EMPTY,
-                        emptyBefore, inventory.getEmptyQuantity(), po.getOrderCode(), "Đổi vỏ trả NCC");
-            }
-
             totalOwedToSupplier += owed;
+            totalDebtReduction += debtReduction;
 
             // Ghi sổ công nợ vỏ NCC cho riêng loại bình này để đối chiếu được chi tiết
             if (supplier != null && owed > 0) {
@@ -274,31 +298,85 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                         supplier, po, inventory, owed, runningOwedBalance, null);
             }
 
-            log.info("Nhập kho {}: +{} bình đầy, -{} vỏ đổi", inventory.getContainerType(), quantity, exchanged);
+            log.info("Nhập kho {}: +{} bình đầy, -{} vỏ đổi, trừ nợ {} vỏ",
+                    inventory.getContainerType(), quantity, exchanged, debtReduction);
         }
 
-        if (supplier != null && totalOwedToSupplier > 0) {
+        // Ghi giao dịch RETURN cho phần trừ nợ NCC (exchanged > received)
+        if (supplier != null && totalDebtReduction > 0) {
+            for (PurchaseOrderItem item : po.getItems()) {
+                int qty = item.getQuantity() != null ? item.getQuantity() : 0;
+                int exc = item.getEmptyExchangedQty() != null ? item.getEmptyExchangedQty() : 0;
+                int excess = Math.max(0, exc - qty);
+                if (excess <= 0) continue;
+
+                int itemDebtReduction = Math.min(excess, totalDebtReduction);
+                if (itemDebtReduction <= 0) continue;
+
+                Inventory inv = item.getInventory();
+                String note = "Trả vỏ trừ nợ " + po.getOrderCode();
+                if (inv != null && inv.getContainerType() != null) {
+                    note += " · " + inv.getContainerType().trim();
+                }
+
+                supplierCylinderTransactionRepository.save(SupplierCylinderTransaction.builder()
+                        .supplier(supplier)
+                        .transactionType(SupplierCylinderTransactionType.RETURN)
+                        .quantityChange(-itemDebtReduction)
+                        .balanceAfter(runningOwedBalance)
+                        .purchaseOrder(po)
+                        .inventory(inv)
+                        .notes(note)
+                        .build());
+            }
+        }
+
+        if (supplier != null && (totalOwedToSupplier > 0 || totalDebtReduction > 0)) {
             supplier.setOwedEmptyQty(runningOwedBalance);
             supplierRepository.save(supplier);
-            log.info("Ghi nhận nợ vỏ NCC {}: +{} → số dư {}", supplier.getName(), totalOwedToSupplier, runningOwedBalance);
+            log.info("Công nợ vỏ NCC {}: nợ mới +{}, trừ nợ -{}, số dư {}",
+                    supplier.getName(), totalOwedToSupplier, totalDebtReduction, runningOwedBalance);
         }
     }
 
     private void populateOrderItems(PurchaseOrder po, List<PurchaseOrderItemRequest> itemRequests, boolean allowEmptyDebt) {
         for (PurchaseOrderItemRequest itemReq : itemRequests) {
-            // Lấy thông tin loại gas từ request (gasTypeName hoặc inventoryId)
             String gasTypeName = itemReq.getGasTypeName();
             Inventory inventory = null;
+            // Ưu tiên lookup theo inventoryId nếu có, ngược lại lookup theo gasTypeName
             if (itemReq.getInventoryId() != null) {
-                inventory = inventoryRepository.findById(itemReq.getInventoryId())
-                        .orElseThrow(() -> new ResourceNotFoundException("Loại bình gas", "id", itemReq.getInventoryId()));
+                inventory = inventoryRepository.findById(itemReq.getInventoryId()).orElse(null);
+            }
+            if (inventory == null && gasTypeName != null && !gasTypeName.isBlank()) {
+                inventory = inventoryRepository.findByContainerType(gasTypeName.trim()).orElse(null);
+            }
+            // Tự động tạo mới loại bình trong kho nếu chưa có (flexible import)
+            if (inventory == null && gasTypeName != null && !gasTypeName.isBlank()) {
+                String newType = gasTypeName.trim();
+                if (!inventoryRepository.existsByContainerType(newType)) {
+                    inventory = inventoryRepository.save(Inventory.builder()
+                            .containerType(newType)
+                            .fullQuantity(0)
+                            .emptyQuantity(0)
+                            .warningThreshold(10)
+                            .defaultMinPrice(0.0)
+                            .description("Tự động tạo khi lập đơn nhập từ NCC")
+                            .build());
+                    log.info("Tự động tạo mới tồn kho: {} (chưa có trong danh mục kho)", newType);
+                }
             }
 
             int qty = itemReq.getQuantity() != null ? itemReq.getQuantity() : 0;
             int exchanged = itemReq.getEmptyExchangedQty() != null ? itemReq.getEmptyExchangedQty() : 0;
             int owed = itemReq.getEmptyOwedQty() != null ? itemReq.getEmptyOwedQty() : 0;
 
-            if (exchanged + owed > qty) {
+            if (exchanged > qty) {
+                // Trả vượt quá số nhập: chỉ cho phép khi không phát sinh nợ mới (phần vượt sẽ trừ nợ NCC)
+                if (owed > 0) {
+                    String displayName = gasTypeName != null ? gasTypeName : (inventory != null ? inventory.getContainerType() : "?");
+                    throw new BadRequestException("'" + displayName + "': số vỏ đổi trả vượt quá số bình nhập thì không được phép nợ thêm");
+                }
+            } else if (exchanged + owed > qty) {
                 String displayName = gasTypeName != null ? gasTypeName : (inventory != null ? inventory.getContainerType() : "?");
                 throw new BadRequestException("Tổng số vỏ đổi và vỏ nợ của '" + displayName
                         + "' không được vượt quá số lượng bình nhập (" + qty + ")");

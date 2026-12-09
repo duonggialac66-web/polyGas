@@ -11,15 +11,12 @@ import poly.duantn.dto.CustomerOrderStatusRequest;
 import poly.duantn.entity.*;
 import poly.duantn.entity.enums.CustomerOrderStatus;
 import poly.duantn.entity.enums.Role;
-import poly.duantn.entity.enums.StockQuantityType;
-import poly.duantn.entity.enums.StockTransactionType;
 import poly.duantn.entity.enums.UserStatus;
 import poly.duantn.exception.BadRequestException;
 import poly.duantn.exception.ResourceNotFoundException;
 import poly.duantn.repository.*;
 import poly.duantn.service.CustomerOrderService;
 import poly.duantn.service.NotificationService;
-import poly.duantn.service.StockTransactionService;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -40,7 +37,6 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
     private final UserRepository userRepository;
     private final DeliveryReportRepository deliveryReportRepository;
     private final NotificationService notificationService;
-    private final StockTransactionService stockTransactionService;
 
     @Override
     public List<CustomerOrderResponse> getOrders(
@@ -258,11 +254,6 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
             inventory.setEmptyQuantity(emptyAfter);
             inventory.setUpdatedAt(LocalDateTime.now());
             inventoryRepository.save(inventory);
-
-            stockTransactionService.recordChange(inventory, StockTransactionType.SALE, StockQuantityType.FULL,
-                    fullBefore, fullAfter, order.getOrderCode(), "Xuất bán theo đơn " + order.getOrderCode());
-            stockTransactionService.recordChange(inventory, StockTransactionType.SALE, StockQuantityType.EMPTY,
-                    emptyBefore, emptyAfter, order.getOrderCode(), "Thu vỏ theo đơn " + order.getOrderCode());
 
             log.info("Chốt đơn {}: kho {} -{} bình đầy, +{} vỏ rỗng",
                     order.getOrderCode(), inventory.getContainerType(), quantity, quantity);

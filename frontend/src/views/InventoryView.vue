@@ -8,7 +8,7 @@
           <h2 class="text-xl font-bold tracking-tight text-slate-900">Quản Lý Kho Gas & Vỏ Rỗng</h2>
           <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-slate-100 text-slate-700 border border-slate-200">Kho Bãi</span>
         </div>
-        <p class="text-xs text-slate-500 mt-0.5">Kiểm soát xuất nhập bình gas đầy, luân chuyển vỏ rỗng và cảnh báo ngưỡng an toàn chống đứt hàng</p>
+        <p class="text-xs text-slate-500 mt-0.5">Tổng hợp tồn kho bình gas đầy, vỏ rỗng và cảnh báo ngưỡng an toàn chống đứt hàng. Nhập/xuất qua đơn NCC và phiếu giao hàng.</p>
       </div>
 
       <div class="flex items-center gap-2 flex-wrap">
@@ -20,26 +20,6 @@
             <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
           </svg>
           <span>Thêm Mặt Hàng</span>
-        </button>
-
-        <button 
-          @click="openStockModalWithMode('IMPORT', null)"
-          class="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold rounded-lg shadow-2xs transition-colors"
-        >
-          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3" />
-          </svg>
-          <span>Nhập Kho Gas</span>
-        </button>
-
-        <button 
-          @click="openStockModalWithMode('EXPORT', null)"
-          class="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg shadow-2xs transition-colors"
-        >
-          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M5 10l7-7m0 0l7 7m-7-7v18" />
-          </svg>
-          <span>Xuất Kho Gas</span>
         </button>
       </div>
     </div>
@@ -120,7 +100,6 @@
               <th class="py-2.5 px-4 text-center">Vỏ Rỗng</th>
               <th class="py-2.5 px-4 text-center">Tổng Vỏ & Bình</th>
               <th class="py-2.5 px-4 text-center">Ngưỡng Báo Động</th>
-              <th class="py-2.5 px-4 text-right">Giá Nhập Gần Nhất</th>
               <th class="py-2.5 px-4 text-center">Trạng Thái Kho</th>
               <th class="py-2.5 px-4 text-right">Thao Tác Kho</th>
             </tr>
@@ -157,16 +136,6 @@
                 &le; {{ item.warningThreshold }}
               </td>
 
-              <td class="py-3.5 px-4 text-right whitespace-nowrap">
-                <template v-if="priceOf(item.id)">
-                  <div class="font-mono font-bold text-slate-800">{{ formatCurrency(priceOf(item.id).unitPrice) }}</div>
-                  <div class="text-[10px] text-slate-400">
-                    {{ priceOf(item.id).supplierName || '—' }} · {{ formatDate(priceOf(item.id).orderDate) }}
-                  </div>
-                </template>
-                <span v-else class="text-[10px] text-slate-400">Chưa nhập lần nào</span>
-              </td>
-
               <td class="py-3.5 px-4 text-center">
                 <span 
                   v-if="item.fullQuantity <= item.warningThreshold"
@@ -198,21 +167,9 @@
                 </button>
                 <button 
                   @click="openDeleteConfirm(item)"
-                  class="px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 border border-rose-200 rounded transition-colors mr-1.5"
-                >
-                  Xóa
-                </button>
-                <button 
-                  @click="openStockModalWithMode('IMPORT', item)"
-                  class="px-2 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 border border-emerald-200 rounded transition-colors mr-1.5"
-                >
-                  + Nhập
-                </button>
-                <button 
-                  @click="openStockModalWithMode('EXPORT', item)"
                   class="px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 border border-rose-200 rounded transition-colors"
                 >
-                  - Xuất
+                  Xóa
                 </button>
               </td>
             </tr>
@@ -224,93 +181,6 @@
             </tr>
           </tbody>
         </table>
-      </div>
-    </div>
-
-    <!-- Stock Modal Dialog (Corporate Clean) -->
-    <div 
-      v-if="stockModal.isOpen" 
-      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs"
-    >
-      <div class="bg-white rounded-xl shadow-xl border border-slate-200 max-w-md w-full p-6 overflow-hidden">
-        <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
-          <h3 class="text-sm font-bold text-slate-900 uppercase tracking-tight">
-            {{ stockModal.mode === 'IMPORT' ? 'Phiếu Nhập Kho Gas' : 'Phiếu Xuất Kho Gas' }}
-          </h3>
-          <button @click="closeStockModal" class="text-slate-400 hover:text-slate-600 text-lg leading-none">
-            ✕
-          </button>
-        </div>
-
-        <div v-if="stockModal.error" class="mb-4 p-2.5 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-lg">
-          {{ stockModal.error }}
-        </div>
-
-        <form @submit.prevent="submitStockAdjustment" class="space-y-3.5 text-xs">
-          <!-- Chọn Mặt Hàng -->
-          <div>
-            <label class="block font-semibold text-slate-700 mb-1">Loại Bình Gas *</label>
-            <select 
-              v-model="stockModal.inventoryId" 
-              class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:border-slate-800 transition-colors"
-              required
-            >
-              <option v-for="inv in inventories" :key="inv.id" :value="inv.id">
-                {{ inv.containerType }} (Đầy: {{ inv.fullQuantity }} | Vỏ: {{ inv.emptyQuantity }})
-              </option>
-            </select>
-          </div>
-
-          <!-- Hình Thức Nghiệp Vụ -->
-          <div>
-            <label class="block font-semibold text-slate-700 mb-1">Hình Thức Thao Tác *</label>
-            <select 
-              v-model="stockModal.operationType" 
-              class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:border-slate-800 transition-colors font-medium"
-              required
-            >
-              <template v-if="stockModal.mode === 'IMPORT'">
-                <option value="IMPORT_FULL">Nhập bình gas đầy (Từ nhà máy / trạm chiết về kho)</option>
-                <option value="IMPORT_EMPTY">Nhập vỏ rỗng (Thu gom từ khách hàng / đại lý)</option>
-              </template>
-              <template v-else>
-                <option value="EXPORT_FULL">Xuất bình đầy (Giao khách hàng / xuất cho tài xế)</option>
-                <option value="EXPORT_EMPTY">Xuất vỏ rỗng (Chuyển xe tải đi nạp lại tại trạm chiết)</option>
-              </template>
-            </select>
-          </div>
-
-          <!-- Số Lượng -->
-          <div>
-            <label class="block font-semibold text-slate-700 mb-1">Số Lượng (Bình/Vỏ) *</label>
-            <input 
-              type="number" 
-              v-model.number="stockModal.quantity" 
-              min="1" 
-              required
-              placeholder="VD: 10, 20..."
-              class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:border-slate-800 transition-colors"
-            />
-          </div>
-
-          <!-- Actions -->
-          <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
-            <button 
-              type="button" 
-              @click="closeStockModal"
-              class="px-3.5 py-1.5 text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded-lg font-semibold transition-colors"
-            >
-              Hủy
-            </button>
-            <button 
-              type="submit" 
-              :disabled="stockModal.submitting"
-              class="px-4 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white rounded-lg font-semibold shadow-2xs transition-colors"
-            >
-              {{ stockModal.submitting ? 'Đang thực hiện...' : 'Xác Nhận' }}
-            </button>
-          </div>
-        </form>
       </div>
     </div>
 
@@ -343,27 +213,8 @@
             />
           </div>
 
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="block font-semibold text-slate-700 mb-1">Số lượng bình đầy</label>
-              <input
-                v-model.number="itemModal.form.fullQuantity"
-                type="number"
-                min="0"
-                placeholder="0"
-                class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:border-slate-800 transition-colors"
-              />
-            </div>
-            <div>
-              <label class="block font-semibold text-slate-700 mb-1">Số lượng vỏ rỗng</label>
-              <input
-                v-model.number="itemModal.form.emptyQuantity"
-                type="number"
-                min="0"
-                placeholder="0"
-                class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:border-slate-800 transition-colors"
-              />
-            </div>
+          <div v-if="itemModal.isEdit" class="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-[11px] text-amber-700">
+            Số lượng bình đầy / vỏ rỗng được tự động cập nhật qua đơn đặt hàng NCC và phiếu giao hàng, không sửa trực tiếp tại đây.
           </div>
 
           <div class="grid grid-cols-2 gap-3">
@@ -480,28 +331,15 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import EmployeeLayout from '../components/layout/EmployeeLayout.vue'
 import { inventoryService } from '../services/inventoryService.js'
-import { reportService } from '../services/reportService.js'
 import { FALLBACK_IMAGE, formatCurrency, resolveImageUrl } from '../utils/shop.js'
 
 const inventories = ref([])
 const imageInputRef = ref(null)
-// Giá nhập gần nhất theo inventoryId, lấy từ đơn NCC đã nhập kho mới nhất
-const latestPrices = ref({})
 
 // Trạng thái tải ảnh đại diện sản phẩm theo từng dòng kho
 const imageUpload = reactive({
   targetId: '',
   uploadingId: '',
-  error: ''
-})
-
-const stockModal = reactive({
-  isOpen: false,
-  mode: 'IMPORT', // 'IMPORT' hoặc 'EXPORT'
-  inventoryId: '',
-  operationType: 'IMPORT_FULL',
-  quantity: 1,
-  submitting: false,
   error: ''
 })
 
@@ -513,8 +351,6 @@ const itemModal = reactive({
   error: '',
   form: {
     containerType: '',
-    fullQuantity: 0,
-    emptyQuantity: 0,
     warningThreshold: 10,
     defaultMinPrice: 0,
     description: ''
@@ -544,54 +380,11 @@ async function fetchInventories() {
   }
 }
 
-async function fetchLatestPrices() {
-  try {
-    latestPrices.value = await reportService.getLatestImportPriceMap()
-  } catch (err) {
-    console.warn('Lỗi nạp giá nhập gần nhất:', err)
-  }
-}
-
-function priceOf(inventoryId) {
-  return latestPrices.value[inventoryId] || null
-}
-
 function formatDate(value) {
   if (!value) return '—'
   const [year, month, day] = String(value).split('-')
   if (!year || !month || !day) return value
   return `${day}/${month}/${year}`
-}
-
-function openStockModalWithMode(mode, item) {
-  stockModal.error = ''
-  stockModal.mode = mode
-  stockModal.isOpen = true
-  stockModal.quantity = 1
-  stockModal.inventoryId = item ? item.id : (inventories.value[0]?.id || '')
-  stockModal.operationType = mode === 'IMPORT' ? 'IMPORT_FULL' : 'EXPORT_FULL'
-}
-
-function closeStockModal() {
-  stockModal.isOpen = false
-  stockModal.error = ''
-}
-
-async function submitStockAdjustment() {
-  stockModal.error = ''
-  stockModal.submitting = true
-  try {
-    await inventoryService.updateStock(stockModal.inventoryId, {
-      quantity: stockModal.quantity,
-      type: stockModal.operationType
-    })
-    closeStockModal()
-    await fetchInventories()
-  } catch (err) {
-    stockModal.error = err.message || 'Thao tác kho thất bại!'
-  } finally {
-    stockModal.submitting = false
-  }
 }
 
 function triggerImagePick(item) {
@@ -620,7 +413,7 @@ async function handleImageSelected(event) {
   imageUpload.uploadingId = item.id
   try {
     const uploaded = await inventoryService.uploadImage(file, 'products')
-    await inventoryService.updateInventory(item.id, { ...item, imageUrl: uploaded.url })
+    await inventoryService.updateInventory(item.id, { imageUrl: uploaded.url, containerType: item.containerType })
     await fetchInventories()
   } catch (err) {
     imageUpload.error = err.message || 'Tải ảnh sản phẩm thất bại'
@@ -631,7 +424,6 @@ async function handleImageSelected(event) {
 
 onMounted(() => {
   fetchInventories()
-  fetchLatestPrices()
 })
 
 // --- Create / Edit mặt hàng ---
@@ -641,8 +433,6 @@ function openCreateModal() {
   itemModal.editId = null
   itemModal.form = {
     containerType: '',
-    fullQuantity: 0,
-    emptyQuantity: 0,
     warningThreshold: 10,
     defaultMinPrice: 0,
     description: ''
@@ -656,8 +446,6 @@ function openEditModal(item) {
   itemModal.editId = item.id
   itemModal.form = {
     containerType: item.containerType || '',
-    fullQuantity: item.fullQuantity || 0,
-    emptyQuantity: item.emptyQuantity || 0,
     warningThreshold: item.warningThreshold || 10,
     defaultMinPrice: item.defaultMinPrice || 0,
     description: item.description || ''

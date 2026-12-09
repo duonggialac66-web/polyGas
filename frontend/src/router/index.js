@@ -9,8 +9,6 @@ const EmploymentView = () => import('../views/EmploymentView.vue')
 const InventoryView = () => import('../views/InventoryView.vue')
 const SupplierView = () => import('../views/SupplierView.vue')
 const SupplierDebtView = () => import('../views/SupplierDebtView.vue')
-const StockLedgerView = () => import('../views/StockLedgerView.vue')
-const PurchaseReportView = () => import('../views/PurchaseReportView.vue')
 const PurchaseOrderView = () => import('../views/PurchaseOrderView.vue')
 const StocktakeView = () => import('../views/StocktakeView.vue')
 const OrderManagementView = () => import('../views/OrderManagementView.vue')
@@ -150,22 +148,10 @@ const routes = [
     meta: { title: 'Sổ Công Nợ Vỏ Nhà Cung Cấp - PolyGas Enterprise', requiresAuth: true, roles: STAFF_ROLES }
   },
   {
-    path: '/stock-ledger',
-    name: 'StockLedger',
-    component: StockLedgerView,
-    meta: { title: 'Nhật Ký Kho Bình Gas - PolyGas Enterprise', requiresAuth: true, roles: STAFF_ROLES }
-  },
-  {
     path: '/purchase-orders',
     name: 'PurchaseOrders',
     component: PurchaseOrderView,
     meta: { title: 'Đơn Đặt Hàng Nhà Cung Cấp - PolyGas Enterprise', requiresAuth: true, roles: STAFF_ROLES }
-  },
-  {
-    path: '/purchase-report',
-    name: 'PurchaseReport',
-    component: PurchaseReportView,
-    meta: { title: 'Báo Cáo Nhập Hàng Theo NCC - PolyGas Enterprise', requiresAuth: true, roles: STAFF_ROLES }
   },
   {
     path: '/stocktakes',
