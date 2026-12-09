@@ -6,10 +6,10 @@ import lombok.*;
 import java.util.UUID;
 
 /**
- * Entity bảng stocktake_items: Chi tiết đối chiếu tồn hệ thống vs thực tế theo từng loại bình
+ * Entity bảng chi_tiet_kiem_ke: Chi tiết đối chiếu tồn hệ thống vs thực tế theo từng loại bình
  */
 @Entity
-@Table(name = "stocktake_items")
+@Table(name = "chi_tiet_kiem_ke")
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -24,38 +24,38 @@ public class StocktakeItem {
     private UUID id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "stocktake_id", nullable = false)
+    @JoinColumn(name = "phieu_kiem_ke_id", nullable = false)
     private Stocktake stocktake;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "inventory_id", nullable = false)
+    @JoinColumn(name = "ton_kho_id", nullable = false)
     private Inventory inventory;
 
-    @Column(name = "system_full_qty", nullable = false)
+    @Column(name = "so_day_he_thong", nullable = false)
     @Builder.Default
     private Integer systemFullQty = 0;
 
-    @Column(name = "actual_full_qty", nullable = false)
+    @Column(name = "so_day_thuc_te", nullable = false)
     @Builder.Default
     private Integer actualFullQty = 0;
 
-    @Column(name = "system_empty_qty", nullable = false)
+    @Column(name = "so_vo_he_thong", nullable = false)
     @Builder.Default
     private Integer systemEmptyQty = 0;
 
-    @Column(name = "actual_empty_qty", nullable = false)
+    @Column(name = "so_vo_thuc_te", nullable = false)
     @Builder.Default
     private Integer actualEmptyQty = 0;
 
-    @Column(name = "diff_full", nullable = false)
+    @Column(name = "chenh_lech_day", nullable = false)
     @Builder.Default
     private Integer diffFull = 0;
 
-    @Column(name = "diff_empty", nullable = false)
+    @Column(name = "chenh_lech_vo", nullable = false)
     @Builder.Default
     private Integer diffEmpty = 0;
 
-    @Column(name = "notes", length = 500, columnDefinition = "NVARCHAR(500)")
+    @Column(name = "ghi_chu", length = 500, columnDefinition = "NVARCHAR(500)")
     private String notes;
 
     /**

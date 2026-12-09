@@ -1,7 +1,7 @@
 -- =========================================================================
--- HỆ THỐNG POLYGAS ENTERPRISE V3 - GAS DELIVERY MANAGEMENT SYSTEM
--- KỊCH BẢN KHỞI TẠO & NÂNG CẤP CSDL MS SQL SERVER (21 BẢNG CHUẨN 3NF)
--- Ghi chú: Hỗ trợ chạy an toàn trên cả CSDL mới và CSDL đã có sẵn 8 bảng cũ.
+-- HỆ THỐNG POLYGAS ENTERPRISE V4 - HỆ THỐNG QUẢN LÝ GIAO GAS
+-- KỊCH BẢN KHỞI TẠO & NÂNG CẤP CSDL MS SQL SERVER (24 BẢNG CHUẨN 3NF)
+-- Toàn bộ tên bảng và cột đã đổi sang tiếng Việt không dấu.
 -- =========================================================================
 
 IF NOT EXISTS (SELECT name FROM sys.databases WHERE name = N'polyGasDB')
@@ -14,473 +14,495 @@ USE [polyGasDB];
 GO
 
 -- =========================================================================
--- PHẦN 1: 8 BẢNG NỀN TẢNG (Tạo mới nếu chưa có + ALTER cột mở rộng V3)
+-- PHẦN 1: 8 BẢNG NỀN TẢNG
 -- =========================================================================
 
--- 1. BẢNG USERS (Người dùng, Nhân viên & Khách hàng)
-IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'users')
+-- 1. BẢNG nguoi_dung
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = N'nguoi_dung')
 BEGIN
-    CREATE TABLE users (
+    CREATE TABLE nguoi_dung (
         id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
-        name NVARCHAR(255) NOT NULL,
-        username NVARCHAR(100) NOT NULL UNIQUE,
-        password NVARCHAR(255) NOT NULL,
-        role NVARCHAR(50) NOT NULL DEFAULT 'EMPLOYEE',
-        phone NVARCHAR(20) NULL,
-        start_date DATE NULL,
-        status NVARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
-        base_salary FLOAT NOT NULL DEFAULT 0,
-        avatar_url NVARCHAR(500) NULL,
-        created_at DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
-        updated_at DATETIME2 NOT NULL DEFAULT SYSDATETIME()
+        ten NVARCHAR(255) NOT NULL,
+        ten_dang_nhap NVARCHAR(100) NOT NULL UNIQUE,
+        mat_khau NVARCHAR(255) NOT NULL,
+        vai_tro NVARCHAR(50) NOT NULL DEFAULT N'EMPLOYEE',
+        so_dien_thoai NVARCHAR(20) NULL,
+        ngay_vao_lam DATE NULL,
+        trang_thai NVARCHAR(20) NOT NULL DEFAULT N'ACTIVE',
+        luong_co_ban FLOAT NOT NULL DEFAULT 0,
+        anh_dai_dien NVARCHAR(500) NULL,
+        ngay_tao DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
+        ngay_cap_nhat DATETIME2 NOT NULL DEFAULT SYSDATETIME()
     );
 END
 GO
 
--- 2. BẢNG CUSTOMERS (Danh bạ Khách hàng)
-IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'customers')
+-- 2. BẢNG khach_hang
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = N'khach_hang')
 BEGIN
-    CREATE TABLE customers (
+    CREATE TABLE khach_hang (
         id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
-        user_id UNIQUEIDENTIFIER NULL FOREIGN KEY REFERENCES users(id),
-        name NVARCHAR(255) NOT NULL,
-        phone NVARCHAR(20) NULL,
-        address NVARCHAR(500) NULL,
-        latitude FLOAT NULL,
-        longitude FLOAT NULL,
-        customer_tier NVARCHAR(20) NOT NULL DEFAULT 'LE',
-        owed_empty_qty INT NOT NULL DEFAULT 0 CHECK (owed_empty_qty >= 0),
-        avg_refill_days INT NULL,
-        last_order_date DATE NULL,
-        notes NVARCHAR(MAX) NULL,
-        name_hash NVARCHAR(255) NULL,
-        created_at DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
-        updated_at DATETIME2 NOT NULL DEFAULT SYSDATETIME()
+        nguoi_dung_id UNIQUEIDENTIFIER NULL FOREIGN KEY REFERENCES nguoi_dung(id),
+        ten NVARCHAR(255) NOT NULL,
+        so_dien_thoai NVARCHAR(20) NULL,
+        dia_chi NVARCHAR(500) NULL,
+        vi_do FLOAT NULL,
+        kinh_do FLOAT NULL,
+        hang_khach NVARCHAR(20) NOT NULL DEFAULT N'LE',
+        no_vo INT NOT NULL DEFAULT 0 CHECK (no_vo >= 0),
+        so_ngay_nap_tb INT NULL,
+        lan_dat_cuoi DATE NULL,
+        ghi_chu NVARCHAR(MAX) NULL,
+        bam_ten NVARCHAR(255) NULL,
+        ngay_tao DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
+        ngay_cap_nhat DATETIME2 NOT NULL DEFAULT SYSDATETIME()
     );
-    CREATE UNIQUE NONCLUSTERED INDEX IX_Customers_NameHash ON customers(name_hash) WHERE name_hash IS NOT NULL;
-    CREATE UNIQUE NONCLUSTERED INDEX IX_Customers_UserId ON customers(user_id) WHERE user_id IS NOT NULL;
-END
-ELSE
-BEGIN
-    IF COL_LENGTH('customers', 'user_id') IS NULL
-        ALTER TABLE customers ADD user_id UNIQUEIDENTIFIER NULL FOREIGN KEY REFERENCES users(id);
-    IF COL_LENGTH('customers', 'customer_tier') IS NULL
-        ALTER TABLE customers ADD customer_tier NVARCHAR(20) NOT NULL DEFAULT 'LE';
-    IF COL_LENGTH('customers', 'owed_empty_qty') IS NULL
-        ALTER TABLE customers ADD owed_empty_qty INT NOT NULL DEFAULT 0;
-    IF COL_LENGTH('customers', 'avg_refill_days') IS NULL
-        ALTER TABLE customers ADD avg_refill_days INT NULL;
-    IF COL_LENGTH('customers', 'last_order_date') IS NULL
-        ALTER TABLE customers ADD last_order_date DATE NULL;
-    IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_Customers_UserId' AND object_id = OBJECT_ID('customers'))
-        CREATE UNIQUE NONCLUSTERED INDEX IX_Customers_UserId ON customers(user_id) WHERE user_id IS NOT NULL;
+    CREATE UNIQUE NONCLUSTERED INDEX IX_KhachHang_BamTen ON khach_hang(bam_ten) WHERE bam_ten IS NOT NULL;
+    CREATE UNIQUE NONCLUSTERED INDEX IX_KhachHang_NguoiDung ON khach_hang(nguoi_dung_id) WHERE nguoi_dung_id IS NOT NULL;
 END
 GO
 
--- 3. BẢNG INVENTORIES (Kho hàng bình gas)
-IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'inventories')
+-- 3. BẢNG ton_kho
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = N'ton_kho')
 BEGIN
-    CREATE TABLE inventories (
+    CREATE TABLE ton_kho (
         id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
-        container_type NVARCHAR(100) NOT NULL UNIQUE,
-        full_quantity INT NOT NULL DEFAULT 0 CHECK (full_quantity >= 0),
-        empty_quantity INT NOT NULL DEFAULT 0 CHECK (empty_quantity >= 0),
-        warning_threshold INT NOT NULL DEFAULT 10,
-        default_min_price FLOAT NOT NULL DEFAULT 0,
-        description NVARCHAR(500) NULL,
-        image_url NVARCHAR(500) NULL,
-        updated_at DATETIME2 NOT NULL DEFAULT SYSDATETIME()
-    );
-END
-ELSE
-BEGIN
-    IF COL_LENGTH('inventories', 'default_min_price') IS NULL
-        ALTER TABLE inventories ADD default_min_price FLOAT NOT NULL DEFAULT 0;
-    IF COL_LENGTH('inventories', 'description') IS NULL
-        ALTER TABLE inventories ADD description NVARCHAR(500) NULL;
-    IF COL_LENGTH('inventories', 'image_url') IS NULL
-        ALTER TABLE inventories ADD image_url NVARCHAR(500) NULL;
-END
-GO
-
--- 4. BẢNG DELIVERY_REPORTS (Báo cáo Giao hàng & Thu hồi vỏ)
-IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'delivery_reports')
-BEGIN
-    CREATE TABLE delivery_reports (
-        id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
-        employee_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES users(id),
-        report_date DATE NOT NULL,
-        customer_id UNIQUEIDENTIFIER NULL FOREIGN KEY REFERENCES customers(id),
-        customer_name NVARCHAR(255) NOT NULL,
-        inventory_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES inventories(id),
-        customer_order_id UNIQUEIDENTIFIER NULL,
-        quantity INT NOT NULL CHECK (quantity > 0),
-        empty_returned_qty INT NOT NULL DEFAULT 0 CHECK (empty_returned_qty >= 0),
-        damaged_empty_qty INT NOT NULL DEFAULT 0 CHECK (damaged_empty_qty >= 0),
-        unit_price FLOAT NOT NULL DEFAULT 0,
-        total FLOAT NOT NULL DEFAULT 0,
-        actual_received FLOAT NOT NULL DEFAULT 0,
-        payment_status NVARCHAR(20) NOT NULL DEFAULT 'PAID',
-        notes NVARCHAR(MAX) NULL,
-        receipt_url NVARCHAR(500) NULL,
-        created_at DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
-        updated_at DATETIME2 NOT NULL DEFAULT SYSDATETIME()
-    );
-    CREATE NONCLUSTERED INDEX IX_DeliveryReports_Employee_Date ON delivery_reports(employee_id, report_date);
-    CREATE NONCLUSTERED INDEX IX_DeliveryReports_PaymentStatus ON delivery_reports(payment_status);
-    CREATE NONCLUSTERED INDEX IX_DeliveryReports_Inventory ON delivery_reports(inventory_id);
-END
-ELSE
-BEGIN
-    IF COL_LENGTH('delivery_reports', 'customer_order_id') IS NULL
-        ALTER TABLE delivery_reports ADD customer_order_id UNIQUEIDENTIFIER NULL;
-    IF COL_LENGTH('delivery_reports', 'empty_returned_qty') IS NULL
-        ALTER TABLE delivery_reports ADD empty_returned_qty INT NOT NULL DEFAULT 0;
-    IF COL_LENGTH('delivery_reports', 'damaged_empty_qty') IS NULL
-        ALTER TABLE delivery_reports ADD damaged_empty_qty INT NOT NULL DEFAULT 0;
-END
-GO
-
--- 5. BẢNG EXPENSES (Chi phí phát sinh hàng ngày)
-IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'expenses')
-BEGIN
-    CREATE TABLE expenses (
-        id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
-        employee_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES users(id),
-        expense_date DATE NOT NULL,
-        description NVARCHAR(500) NOT NULL,
-        amount FLOAT NOT NULL CHECK (amount > 0),
-        notes NVARCHAR(MAX) NULL,
-        created_at DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
-        updated_at DATETIME2 NOT NULL DEFAULT SYSDATETIME()
-    );
-    CREATE NONCLUSTERED INDEX IX_Expenses_Employee_Date ON expenses(employee_id, expense_date);
-END
-GO
-
--- 6. BẢNG SALARY_FORMULAS (Công thức tính lương động SpEL)
-IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'salary_formulas')
-BEGIN
-    CREATE TABLE salary_formulas (
-        id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
-        name NVARCHAR(255) NOT NULL,
-        formula_expression NVARCHAR(1000) NOT NULL,
-        is_active BIT NOT NULL DEFAULT 1,
-        effective_date DATE NOT NULL,
-        description NVARCHAR(1000) NULL,
-        created_at DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
-        updated_at DATETIME2 NOT NULL DEFAULT SYSDATETIME()
+        loai_binh NVARCHAR(100) NOT NULL UNIQUE,
+        so_binh_day INT NOT NULL DEFAULT 0 CHECK (so_binh_day >= 0),
+        so_vo_rong INT NOT NULL DEFAULT 0 CHECK (so_vo_rong >= 0),
+        nguong_canh_bao INT NOT NULL DEFAULT 10,
+        gia_toi_thieu_mac_dinh FLOAT NOT NULL DEFAULT 0,
+        mo_ta NVARCHAR(500) NULL,
+        anh_minh_hoa NVARCHAR(500) NULL,
+        ngay_cap_nhat DATETIME2 NOT NULL DEFAULT SYSDATETIME()
     );
 END
 GO
 
--- 7. BẢNG MONTHLY_SALARY_INPUTS (Biến số & Bảng Lương Tháng)
-IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'monthly_salary_inputs')
+-- 4. BẢNG bao_cao_giao_hang
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = N'bao_cao_giao_hang')
 BEGIN
-    CREATE TABLE monthly_salary_inputs (
+    CREATE TABLE bao_cao_giao_hang (
         id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
-        employee_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES users(id),
-        salary_formula_id UNIQUEIDENTIFIER NULL FOREIGN KEY REFERENCES salary_formulas(id),
-        month NVARCHAR(7) NOT NULL,
-        work_days FLOAT NOT NULL DEFAULT 26.0,
-        overtime FLOAT NOT NULL DEFAULT 1.0,
-        bonus FLOAT NOT NULL DEFAULT 0,
-        calculated_salary FLOAT NOT NULL DEFAULT 0,
-        updated_at DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
-        CONSTRAINT UK_Salary_Employee_Month UNIQUE (employee_id, month)
+        nhan_vien_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES nguoi_dung(id),
+        ngay_giao DATE NOT NULL,
+        khach_hang_id UNIQUEIDENTIFIER NULL FOREIGN KEY REFERENCES khach_hang(id),
+        ten_khach NVARCHAR(255) NOT NULL,
+        ton_kho_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES ton_kho(id),
+        don_khach_id UNIQUEIDENTIFIER NULL,
+        so_luong INT NOT NULL CHECK (so_luong > 0),
+        vo_tra_lai INT NOT NULL DEFAULT 0 CHECK (vo_tra_lai >= 0),
+        vo_hu INT NOT NULL DEFAULT 0 CHECK (vo_hu >= 0),
+        don_gia FLOAT NOT NULL DEFAULT 0,
+        tong_tien FLOAT NOT NULL DEFAULT 0,
+        thuc_nhan FLOAT NOT NULL DEFAULT 0,
+        trang_thai_thanh_toan NVARCHAR(20) NOT NULL DEFAULT N'PAID',
+        ghi_chu NVARCHAR(MAX) NULL,
+        duong_dan_bien_lai NVARCHAR(500) NULL,
+        ngay_tao DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
+        ngay_cap_nhat DATETIME2 NOT NULL DEFAULT SYSDATETIME()
     );
-    CREATE NONCLUSTERED INDEX IX_Salary_Formula ON monthly_salary_inputs(salary_formula_id);
+    CREATE NONCLUSTERED INDEX IX_BaoCaoGH_NhanVien_NgayGiao ON bao_cao_giao_hang(nhan_vien_id, ngay_giao);
+    CREATE NONCLUSTERED INDEX IX_BaoCaoGH_TrangThaiTT ON bao_cao_giao_hang(trang_thai_thanh_toan);
+    CREATE NONCLUSTERED INDEX IX_BaoCaoGH_TonKho ON bao_cao_giao_hang(ton_kho_id);
 END
 GO
 
--- 8. BẢNG SALARY_CONFIGS (Cấu hình hoa hồng theo loại bình)
-IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'salary_configs')
+-- 5. BẢNG chi_phi
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = N'chi_phi')
 BEGIN
-    CREATE TABLE salary_configs (
+    CREATE TABLE chi_phi (
         id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
-        inventory_id UNIQUEIDENTIFIER NOT NULL UNIQUE FOREIGN KEY REFERENCES inventories(id),
-        commission_per_unit FLOAT NOT NULL DEFAULT 0,
-        milestone_bonus_threshold INT NULL,
-        milestone_bonus_amount FLOAT NULL,
-        updated_at DATETIME2 NOT NULL DEFAULT SYSDATETIME()
+        nhan_vien_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES nguoi_dung(id),
+        ngay_chi DATE NOT NULL,
+        mo_ta NVARCHAR(500) NOT NULL,
+        so_tien FLOAT NOT NULL CHECK (so_tien > 0),
+        ghi_chu NVARCHAR(MAX) NULL,
+        ngay_tao DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
+        ngay_cap_nhat DATETIME2 NOT NULL DEFAULT SYSDATETIME()
+    );
+    CREATE NONCLUSTERED INDEX IX_ChiPhi_NhanVien_NgayChi ON chi_phi(nhan_vien_id, ngay_chi);
+END
+GO
+
+-- 6. BẢNG cong_thuc_luong
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = N'cong_thuc_luong')
+BEGIN
+    CREATE TABLE cong_thuc_luong (
+        id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
+        ten NVARCHAR(255) NOT NULL,
+        bieu_thuc NVARCHAR(1000) NOT NULL,
+        hieu_luc BIT NOT NULL DEFAULT 1,
+        ngay_hieu_luc DATE NOT NULL,
+        mo_ta NVARCHAR(1000) NULL,
+        ngay_tao DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
+        ngay_cap_nhat DATETIME2 NOT NULL DEFAULT SYSDATETIME()
+    );
+END
+GO
+
+-- 7. BẢNG bang_luong_thang
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = N'bang_luong_thang')
+BEGIN
+    CREATE TABLE bang_luong_thang (
+        id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
+        nhan_vien_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES nguoi_dung(id),
+        cong_thuc_luong_id UNIQUEIDENTIFIER NULL FOREIGN KEY REFERENCES cong_thuc_luong(id),
+        thang NVARCHAR(7) NOT NULL,
+        ngay_cong FLOAT NOT NULL DEFAULT 26.0,
+        he_so_tang_ca FLOAT NOT NULL DEFAULT 1.0,
+        thuong FLOAT NOT NULL DEFAULT 0,
+        luong_tinh FLOAT NOT NULL DEFAULT 0,
+        ngay_cap_nhat DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
+        CONSTRAINT UK_BangLuong_NhanVien_Thang UNIQUE (nhan_vien_id, thang)
+    );
+END
+GO
+
+-- 8. BẢNG cau_hinh_hoa_hong
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = N'cau_hinh_hoa_hong')
+BEGIN
+    CREATE TABLE cau_hinh_hoa_hong (
+        id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
+        ton_kho_id UNIQUEIDENTIFIER NOT NULL UNIQUE FOREIGN KEY REFERENCES ton_kho(id),
+        hoa_hong_moi_don FLOAT NOT NULL DEFAULT 0,
+        nguong_moc_thuong INT NULL,
+        tien_thuong_moc FLOAT NULL,
+        ngay_cap_nhat DATETIME2 NOT NULL DEFAULT SYSDATETIME()
     );
 END
 GO
 
 -- =========================================================================
--- PHẦN 2: 13 BẢNG MỚI POLYGAS ENTERPRISE V3
+-- PHẦN 2: 13 BẢNG NGHIỆP VỤ V3
 -- =========================================================================
 
--- 9. BẢNG CUSTOMER_PRICES (Giá riêng từng khách hàng theo loại bình)
-IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'customer_prices')
+-- 9. BẢNG gia_rieng_khach
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = N'gia_rieng_khach')
 BEGIN
-    CREATE TABLE customer_prices (
+    CREATE TABLE gia_rieng_khach (
         id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
-        customer_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES customers(id),
-        inventory_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES inventories(id),
-        current_price FLOAT NOT NULL DEFAULT 0,
-        previous_price FLOAT NULL,
-        updated_at DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
-        CONSTRAINT UK_CustomerPrices_Customer_Inventory UNIQUE (customer_id, inventory_id)
+        khach_hang_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES khach_hang(id),
+        ton_kho_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES ton_kho(id),
+        gia_hien_tai FLOAT NOT NULL DEFAULT 0,
+        gia_truoc FLOAT NULL,
+        ngay_cap_nhat DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
+        CONSTRAINT UK_GiaRiengKhach_Khach_TonKho UNIQUE (khach_hang_id, ton_kho_id)
     );
 END
 GO
 
--- 10. BẢNG CUSTOMER_ORDERS (Đơn đặt gas online của khách hàng)
-IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'customer_orders')
+-- 10. BẢNG don_dat_khach
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = N'don_dat_khach')
 BEGIN
-    CREATE TABLE customer_orders (
+    CREATE TABLE don_dat_khach (
         id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
-        order_code NVARCHAR(50) NOT NULL UNIQUE,
-        customer_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES customers(id),
-        assigned_employee_id UNIQUEIDENTIFIER NULL FOREIGN KEY REFERENCES users(id),
-        delivery_address NVARCHAR(500) NOT NULL,
-        latitude FLOAT NULL,
-        longitude FLOAT NULL,
-        total_amount FLOAT NOT NULL DEFAULT 0,
-        status NVARCHAR(20) NOT NULL DEFAULT 'PENDING',
-        cancel_reason NVARCHAR(500) NULL,
-        notes NVARCHAR(1000) NULL,
-        created_at DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
-        updated_at DATETIME2 NOT NULL DEFAULT SYSDATETIME()
+        ma_don NVARCHAR(50) NOT NULL UNIQUE,
+        khach_hang_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES khach_hang(id),
+        nhan_vien_phan_cong_id UNIQUEIDENTIFIER NULL FOREIGN KEY REFERENCES nguoi_dung(id),
+        dia_chi_giao NVARCHAR(500) NOT NULL,
+        vi_do FLOAT NULL,
+        kinh_do FLOAT NULL,
+        tong_tien FLOAT NOT NULL DEFAULT 0,
+        trang_thai NVARCHAR(20) NOT NULL DEFAULT N'PENDING',
+        ly_do_huy NVARCHAR(500) NULL,
+        ghi_chu NVARCHAR(1000) NULL,
+        ngay_tao DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
+        ngay_cap_nhat DATETIME2 NOT NULL DEFAULT SYSDATETIME()
     );
-    CREATE NONCLUSTERED INDEX IX_CustomerOrders_Status ON customer_orders(status);
-    CREATE NONCLUSTERED INDEX IX_CustomerOrders_Employee ON customer_orders(assigned_employee_id);
+    CREATE NONCLUSTERED INDEX IX_DonDatKhach_TrangThai ON don_dat_khach(trang_thai);
+    CREATE NONCLUSTERED INDEX IX_DonDatKhach_NhanVien ON don_dat_khach(nhan_vien_phan_cong_id);
 END
 GO
 
--- Bổ sung FK từ delivery_reports(customer_order_id) -> customer_orders(id)
-IF NOT EXISTS (SELECT * FROM sys.foreign_keys WHERE name = 'FK_DeliveryReports_CustomerOrder')
+-- FK từ bao_cao_giao_hang(don_khach_id) -> don_dat_khach(id)
+IF NOT EXISTS (SELECT * FROM sys.foreign_keys WHERE name = N'FK_BaoCaoGH_DonDatKhach')
 BEGIN
-    ALTER TABLE delivery_reports
-    ADD CONSTRAINT FK_DeliveryReports_CustomerOrder
-    FOREIGN KEY (customer_order_id) REFERENCES customer_orders(id);
+    ALTER TABLE bao_cao_giao_hang
+    ADD CONSTRAINT FK_BaoCaoGH_DonDatKhach
+    FOREIGN KEY (don_khach_id) REFERENCES don_dat_khach(id);
 END
 GO
 
--- 11. BẢNG CUSTOMER_ORDER_ITEMS (Chi tiết sản phẩm trong đơn khách đặt)
-IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'customer_order_items')
+-- 11. BẢNG chi_tiet_don_khach
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = N'chi_tiet_don_khach')
 BEGIN
-    CREATE TABLE customer_order_items (
+    CREATE TABLE chi_tiet_don_khach (
         id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
-        customer_order_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES customer_orders(id),
-        inventory_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES inventories(id),
-        quantity INT NOT NULL CHECK (quantity > 0),
-        unit_price FLOAT NOT NULL DEFAULT 0,
-        subtotal FLOAT NOT NULL DEFAULT 0
-    );
-END
-GO
-
--- 12. BẢNG SUPPLIERS (Nhà cung cấp & Theo dõi nợ vỏ NCC)
-IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'suppliers')
-BEGIN
-    CREATE TABLE suppliers (
-        id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
-        name NVARCHAR(255) NOT NULL,
-        phone NVARCHAR(20) NULL,
-        address NVARCHAR(500) NULL,
-        tax_code NVARCHAR(50) NULL,
-        contact_person NVARCHAR(255) NULL,
-        owed_empty_qty INT NOT NULL DEFAULT 0 CHECK (owed_empty_qty >= 0),
-        is_active BIT NOT NULL DEFAULT 1,
-        created_at DATETIME2 NOT NULL DEFAULT SYSDATETIME()
+        don_khach_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES don_dat_khach(id),
+        ton_kho_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES ton_kho(id),
+        so_luong INT NOT NULL CHECK (so_luong > 0),
+        don_gia FLOAT NOT NULL DEFAULT 0,
+        thanh_tien FLOAT NOT NULL DEFAULT 0
     );
 END
 GO
 
--- 13. BẢNG PURCHASE_ORDERS (Đơn nhập hàng Nhà cung cấp)
-IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'purchase_orders')
+-- 12. BẢNG nha_cung_cap
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = N'nha_cung_cap')
 BEGIN
-    CREATE TABLE purchase_orders (
+    CREATE TABLE nha_cung_cap (
         id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
-        order_code NVARCHAR(50) NOT NULL UNIQUE,
-        supplier_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES suppliers(id),
-        created_by UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES users(id),
-        order_date DATE NOT NULL,
-        expected_date DATE NULL,
-        status NVARCHAR(20) NOT NULL DEFAULT 'DRAFT',
-        allow_empty_debt BIT NOT NULL DEFAULT 0,
-        total_amount FLOAT NOT NULL DEFAULT 0,
-        notes NVARCHAR(1000) NULL,
-        created_at DATETIME2 NOT NULL DEFAULT SYSDATETIME()
+        ten NVARCHAR(255) NOT NULL,
+        so_dien_thoai NVARCHAR(20) NULL,
+        dia_chi NVARCHAR(500) NULL,
+        ma_so_thue NVARCHAR(50) NULL,
+        nguoi_lien_he NVARCHAR(255) NULL,
+        no_vo INT NOT NULL DEFAULT 0 CHECK (no_vo >= 0),
+        hieu_luc BIT NOT NULL DEFAULT 1,
+        ngay_tao DATETIME2 NOT NULL DEFAULT SYSDATETIME()
     );
 END
 GO
 
--- 14. BẢNG PURCHASE_ORDER_ITEMS (Chi tiết mặt hàng nhập & đổi/nợ vỏ NCC)
-IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'purchase_order_items')
+-- 13. BẢNG don_nhap_hang
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = N'don_nhap_hang')
 BEGIN
-    CREATE TABLE purchase_order_items (
+    CREATE TABLE don_nhap_hang (
         id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
-        purchase_order_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES purchase_orders(id),
-        inventory_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES inventories(id),
-        quantity INT NOT NULL CHECK (quantity > 0),
-        empty_exchanged_qty INT NOT NULL DEFAULT 0 CHECK (empty_exchanged_qty >= 0),
-        empty_owed_qty INT NOT NULL DEFAULT 0 CHECK (empty_owed_qty >= 0),
-        unit_price FLOAT NOT NULL DEFAULT 0,
-        subtotal FLOAT NOT NULL DEFAULT 0
+        ma_don NVARCHAR(50) NOT NULL UNIQUE,
+        nha_cung_cap_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES nha_cung_cap(id),
+        nguoi_tao_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES nguoi_dung(id),
+        ngay_dat DATE NOT NULL,
+        ngay_mong DATE NULL,
+        trang_thai NVARCHAR(20) NOT NULL DEFAULT N'DRAFT',
+        cho_phep_no_vo BIT NOT NULL DEFAULT 0,
+        tong_tien FLOAT NOT NULL DEFAULT 0,
+        ghi_chu NVARCHAR(1000) NULL,
+        ngay_tao DATETIME2 NOT NULL DEFAULT SYSDATETIME()
     );
 END
 GO
 
--- 15. BẢNG INVENTORY_BATCHES (Phân lô nhập kho & Hạn kiểm định)
-IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'inventory_batches')
+-- 14. BẢNG chi_tiet_don_nhap
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = N'chi_tiet_don_nhap')
 BEGIN
-    CREATE TABLE inventory_batches (
+    CREATE TABLE chi_tiet_don_nhap (
         id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
-        batch_code NVARCHAR(50) NOT NULL UNIQUE,
-        purchase_order_id UNIQUEIDENTIFIER NULL FOREIGN KEY REFERENCES purchase_orders(id),
-        supplier_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES suppliers(id),
-        inventory_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES inventories(id),
-        import_date DATE NOT NULL,
-        quantity_imported INT NOT NULL CHECK (quantity_imported >= 0),
-        remaining_quantity INT NOT NULL CHECK (remaining_quantity >= 0),
-        import_price FLOAT NOT NULL DEFAULT 0,
-        inspection_expiry DATE NULL,
-        notes NVARCHAR(500) NULL,
-        created_at DATETIME2 NOT NULL DEFAULT SYSDATETIME()
+        don_nhap_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES don_nhap_hang(id),
+        ton_kho_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES ton_kho(id),
+        so_luong INT NOT NULL CHECK (so_luong > 0),
+        vo_doi_tra INT NOT NULL DEFAULT 0 CHECK (vo_doi_tra >= 0),
+        vo_no INT NOT NULL DEFAULT 0 CHECK (vo_no >= 0),
+        don_gia FLOAT NOT NULL DEFAULT 0,
+        thanh_tien FLOAT NOT NULL DEFAULT 0
     );
 END
 GO
 
--- 16. BẢNG STOCK_TRANSACTIONS (Nhật ký xuất/nhập/điều chỉnh kho)
-IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'stock_transactions')
+-- 15. BẢNG lo_nhap_kho
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = N'lo_nhap_kho')
 BEGIN
-    CREATE TABLE stock_transactions (
+    CREATE TABLE lo_nhap_kho (
         id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
-        inventory_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES inventories(id),
-        batch_id UNIQUEIDENTIFIER NULL FOREIGN KEY REFERENCES inventory_batches(id),
-        performed_by UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES users(id),
-        transaction_type NVARCHAR(20) NOT NULL,
-        quantity_change INT NOT NULL,
-        quantity_before INT NOT NULL,
-        quantity_after INT NOT NULL,
-        reference_id NVARCHAR(100) NULL,
-        notes NVARCHAR(500) NULL,
-        created_at DATETIME2 NOT NULL DEFAULT SYSDATETIME()
-    );
-    CREATE NONCLUSTERED INDEX IX_StockTransactions_Inventory_Date ON stock_transactions(inventory_id, created_at);
-END
-GO
-
--- 17. BẢNG STOCKTAKES (Phiếu kiểm kê kho định kỳ)
-IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'stocktakes')
-BEGIN
-    CREATE TABLE stocktakes (
-        id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
-        stocktake_code NVARCHAR(50) NOT NULL UNIQUE,
-        created_by UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES users(id),
-        stocktake_date DATE NOT NULL,
-        status NVARCHAR(20) NOT NULL DEFAULT 'DRAFT',
-        notes NVARCHAR(1000) NULL,
-        created_at DATETIME2 NOT NULL DEFAULT SYSDATETIME()
+        ma_lo NVARCHAR(50) NOT NULL UNIQUE,
+        don_nhap_id UNIQUEIDENTIFIER NULL FOREIGN KEY REFERENCES don_nhap_hang(id),
+        nha_cung_cap_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES nha_cung_cap(id),
+        ton_kho_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES ton_kho(id),
+        ngay_nhap DATE NOT NULL,
+        so_luong_nhap INT NOT NULL CHECK (so_luong_nhap >= 0),
+        so_luong_con INT NOT NULL CHECK (so_luong_con >= 0),
+        gia_nhap FLOAT NOT NULL DEFAULT 0,
+        han_kiem_dinh DATE NULL,
+        ghi_chu NVARCHAR(500) NULL,
+        ngay_tao DATETIME2 NOT NULL DEFAULT SYSDATETIME()
     );
 END
 GO
 
--- 18. BẢNG STOCKTAKE_ITEMS (Chi tiết đối chiếu tồn hệ thống vs thực tế)
-IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'stocktake_items')
+-- 16. BẢNG nhat_ky_kho
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = N'nhat_ky_kho')
 BEGIN
-    CREATE TABLE stocktake_items (
+    CREATE TABLE nhat_ky_kho (
         id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
-        stocktake_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES stocktakes(id),
-        inventory_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES inventories(id),
-        system_full_qty INT NOT NULL DEFAULT 0,
-        actual_full_qty INT NOT NULL DEFAULT 0,
-        system_empty_qty INT NOT NULL DEFAULT 0,
-        actual_empty_qty INT NOT NULL DEFAULT 0,
-        diff_full INT NOT NULL DEFAULT 0,
-        diff_empty INT NOT NULL DEFAULT 0,
-        notes NVARCHAR(500) NULL
+        ton_kho_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES ton_kho(id),
+        lo_id UNIQUEIDENTIFIER NULL FOREIGN KEY REFERENCES lo_nhap_kho(id),
+        nha_cung_cap_id UNIQUEIDENTIFIER NULL FOREIGN KEY REFERENCES nha_cung_cap(id),
+        nguoi_thuc_hien_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES nguoi_dung(id),
+        loai_giao_dich NVARCHAR(20) NOT NULL,
+        chieu_ton NVARCHAR(10) NULL,
+        bien_dong INT NOT NULL,
+        truoc_khi INT NOT NULL,
+        sau_khi INT NOT NULL,
+        ma_tham_chieu NVARCHAR(100) NULL,
+        ghi_chu NVARCHAR(500) NULL,
+        ngay_tao DATETIME2 NOT NULL DEFAULT SYSDATETIME()
+    );
+    CREATE NONCLUSTERED INDEX IX_NhatKyKho_TonKho_NgayTao ON nhat_ky_kho(ton_kho_id, ngay_tao);
+END
+GO
+
+-- 17. BẢNG phieu_kiem_ke
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = N'phieu_kiem_ke')
+BEGIN
+    CREATE TABLE phieu_kiem_ke (
+        id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
+        ma_phieu NVARCHAR(50) NOT NULL UNIQUE,
+        nguoi_tao_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES nguoi_dung(id),
+        ngay_kiem_ke DATE NOT NULL,
+        trang_thai NVARCHAR(20) NOT NULL DEFAULT N'DRAFT',
+        ghi_chu NVARCHAR(1000) NULL,
+        ngay_tao DATETIME2 NOT NULL DEFAULT SYSDATETIME()
     );
 END
 GO
 
--- 19. BẢNG DOCUMENT_CHANGE_LOGS (Nhật ký sửa/hủy phiếu bắt buộc lý do)
-IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'document_change_logs')
+-- 18. BẢNG chi_tiet_kiem_ke
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = N'chi_tiet_kiem_ke')
 BEGIN
-    CREATE TABLE document_change_logs (
+    CREATE TABLE chi_tiet_kiem_ke (
         id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
-        performed_by UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES users(id),
-        document_type NVARCHAR(50) NOT NULL,
-        document_id UNIQUEIDENTIFIER NOT NULL,
-        document_code NVARCHAR(100) NULL,
-        action_type NVARCHAR(20) NOT NULL,
-        reason NVARCHAR(1000) NOT NULL,
-        old_data_json NVARCHAR(MAX) NULL,
-        new_data_json NVARCHAR(MAX) NULL,
-        created_at DATETIME2 NOT NULL DEFAULT SYSDATETIME()
-    );
-    CREATE NONCLUSTERED INDEX IX_DocumentChangeLogs_Type_Id ON document_change_logs(document_type, document_id);
-END
-GO
-
--- 20. BẢNG EMPLOYEE_LOCATIONS (Định vị GPS trực tiếp của Shipper)
-IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'employee_locations')
-BEGIN
-    CREATE TABLE employee_locations (
-        id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
-        employee_id UNIQUEIDENTIFIER NOT NULL UNIQUE FOREIGN KEY REFERENCES users(id),
-        latitude FLOAT NOT NULL,
-        longitude FLOAT NOT NULL,
-        availability_status NVARCHAR(20) NOT NULL DEFAULT 'OFFLINE',
-        active_orders_count INT NOT NULL DEFAULT 0,
-        updated_at DATETIME2 NOT NULL DEFAULT SYSDATETIME()
+        phieu_kiem_ke_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES phieu_kiem_ke(id),
+        ton_kho_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES ton_kho(id),
+        so_day_he_thong INT NOT NULL DEFAULT 0,
+        so_day_thuc_te INT NOT NULL DEFAULT 0,
+        so_vo_he_thong INT NOT NULL DEFAULT 0,
+        so_vo_thuc_te INT NOT NULL DEFAULT 0,
+        chenh_lech_day INT NOT NULL DEFAULT 0,
+        chenh_lech_vo INT NOT NULL DEFAULT 0,
+        ghi_chu NVARCHAR(500) NULL
     );
 END
 GO
 
--- 21. BẢNG NOTIFICATIONS (Thông báo Real-time)
-IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'notifications')
+-- 19. BẢNG nhat_ky_thay_doi
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = N'nhat_ky_thay_doi')
 BEGIN
-    CREATE TABLE notifications (
+    CREATE TABLE nhat_ky_thay_doi (
         id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
-        recipient_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES users(id),
-        title NVARCHAR(255) NOT NULL,
-        message NVARCHAR(1000) NOT NULL,
-        type NVARCHAR(50) NOT NULL,
-        reference_id NVARCHAR(100) NULL,
-        is_read BIT NOT NULL DEFAULT 0,
-        created_at DATETIME2 NOT NULL DEFAULT SYSDATETIME()
+        nguoi_thuc_hien_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES nguoi_dung(id),
+        loai_tai_lieu NVARCHAR(50) NOT NULL,
+        tai_lieu_id UNIQUEIDENTIFIER NOT NULL,
+        ma_tai_lieu NVARCHAR(100) NULL,
+        loai_hanh_dong NVARCHAR(20) NOT NULL,
+        ly_do NVARCHAR(1000) NOT NULL,
+        du_lieu_cu NVARCHAR(MAX) NULL,
+        du_lieu_moi NVARCHAR(MAX) NULL,
+        ngay_tao DATETIME2 NOT NULL DEFAULT SYSDATETIME()
     );
-    CREATE NONCLUSTERED INDEX IX_Notifications_Recipient_Read ON notifications(recipient_id, is_read);
+    CREATE NONCLUSTERED INDEX IX_NhatKyTD_Loai_TaiLieu ON nhat_ky_thay_doi(loai_tai_lieu, tai_lieu_id);
+END
+GO
+
+-- 20. BẢNG vi_tri_nhan_vien
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = N'vi_tri_nhan_vien')
+BEGIN
+    CREATE TABLE vi_tri_nhan_vien (
+        id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
+        nhan_vien_id UNIQUEIDENTIFIER NOT NULL UNIQUE FOREIGN KEY REFERENCES nguoi_dung(id),
+        vi_do FLOAT NOT NULL,
+        kinh_do FLOAT NOT NULL,
+        trang_thai_san_sang NVARCHAR(20) NOT NULL DEFAULT N'OFFLINE',
+        so_don_dang_giao INT NOT NULL DEFAULT 0,
+        ngay_cap_nhat DATETIME2 NOT NULL DEFAULT SYSDATETIME()
+    );
+END
+GO
+
+-- 21. BẢNG thong_bao
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = N'thong_bao')
+BEGIN
+    CREATE TABLE thong_bao (
+        id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
+        nguoi_nhan_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES nguoi_dung(id),
+        tieu_de NVARCHAR(255) NOT NULL,
+        noi_dung NVARCHAR(1000) NOT NULL,
+        loai NVARCHAR(50) NOT NULL,
+        ma_tham_chieu NVARCHAR(100) NULL,
+        da_doc BIT NOT NULL DEFAULT 0,
+        ngay_tao DATETIME2 NOT NULL DEFAULT SYSDATETIME()
+    );
+    CREATE NONCLUSTERED INDEX IX_ThongBao_NguoiNhan_DaDoc ON thong_bao(nguoi_nhan_id, da_doc);
+END
+GO
+
+-- 22. BẢNG giao_dich_vo_ncc
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = N'giao_dich_vo_ncc')
+BEGIN
+    CREATE TABLE giao_dich_vo_ncc (
+        id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
+        nha_cung_cap_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES nha_cung_cap(id),
+        loai_giao_dich NVARCHAR(20) NOT NULL,
+        bien_dong INT NOT NULL,
+        so_du_sau INT NOT NULL CHECK (so_du_sau >= 0),
+        don_nhap_id UNIQUEIDENTIFIER NULL FOREIGN KEY REFERENCES don_nhap_hang(id),
+        nguoi_thuc_hien_id UNIQUEIDENTIFIER NULL FOREIGN KEY REFERENCES nguoi_dung(id),
+        ton_kho_id UNIQUEIDENTIFIER NULL FOREIGN KEY REFERENCES ton_kho(id),
+        ghi_chu NVARCHAR(500) NULL,
+        ngay_tao DATETIME2 NOT NULL DEFAULT SYSDATETIME()
+    );
+    CREATE NONCLUSTERED INDEX IX_GiaoDichVoNCC_NCC_NgayTao ON giao_dich_vo_ncc(nha_cung_cap_id, ngay_tao);
 END
 GO
 
 -- =========================================================================
--- PHẦN 3: DỮ LIỆU BAN ĐẦU MẪU (INITIAL SEED DATA CHUẨN POLYGAS)
--- Lưu ý: DataInitializer.java trong Spring Boot cũng tự động seed khi khởi động.
+-- PHẦN 3: BẢNG BỔ SUNG V4
 -- =========================================================================
 
-IF NOT EXISTS (SELECT * FROM users WHERE username = 'admin')
+-- 23. BẢNG mat_hang_ncc
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = N'mat_hang_ncc')
 BEGIN
-    INSERT INTO users (id, name, username, password, role, phone, start_date, status, base_salary)
-    VALUES (NEWID(), N'Quản trị viên PolyGas', 'admin', '$2a$10$7zBfWq2R9jA7K7k1rMv.yeJ1a4L1nO6hE9x2V3c4bYyR9Qc1O6789', 'ADMIN', '0901234567', '2026-01-01', 'ACTIVE', 15000000);
+    CREATE TABLE mat_hang_ncc (
+        id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
+        nha_cung_cap_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES nha_cung_cap(id),
+        ton_kho_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES ton_kho(id),
+        don_gia FLOAT NOT NULL DEFAULT 0,
+        so_ngay_giao INT NULL,
+        uu_tien BIT NOT NULL DEFAULT 0,
+        hieu_luc BIT NOT NULL DEFAULT 1,
+        ghi_chu NVARCHAR(500) NULL,
+        ngay_tao DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
+        ngay_cap_nhat DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
+        CONSTRAINT UK_MatHangNCC_NCC_TonKho UNIQUE (nha_cung_cap_id, ton_kho_id)
+    );
+    CREATE NONCLUSTERED INDEX IX_MatHangNCC_TonKho ON mat_hang_ncc(ton_kho_id);
+    CREATE NONCLUSTERED INDEX IX_MatHangNCC_NCC ON mat_hang_ncc(nha_cung_cap_id);
+END
+GO
+
+-- 24. BẢNG cau_hinh_cua_hang
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = N'cau_hinh_cua_hang')
+BEGIN
+    CREATE TABLE cau_hinh_cua_hang (
+        khoa_cau_hinh NVARCHAR(100) PRIMARY KEY,
+        gia_tri NVARCHAR(MAX) NULL,
+        ngay_cap_nhat DATETIME2 NOT NULL DEFAULT SYSDATETIME()
+    );
+END
+GO
+
+-- =========================================================================
+-- PHẦN 4: DỮ LIỆU BAN ĐẦU MẪU
+-- =========================================================================
+
+IF NOT EXISTS (SELECT * FROM nguoi_dung WHERE ten_dang_nhap = N'admin')
+BEGIN
+    INSERT INTO nguoi_dung (id, ten, ten_dang_nhap, mat_khau, vai_tro, so_dien_thoai, ngay_vao_lam, trang_thai, luong_co_ban)
+    VALUES (NEWID(), N'Quản trị viên PolyGas', N'admin', '$2a$10$7zBfWq2R9jA7K7k1rMv.yeJ1a4L1nO6hE9x2V3c4bYyR9Qc1O6789', N'ADMIN', '0901234567', '2026-01-01', N'ACTIVE', 15000000);
 END
 
-IF NOT EXISTS (SELECT * FROM users WHERE username = 'shipper01')
+IF NOT EXISTS (SELECT * FROM nguoi_dung WHERE ten_dang_nhap = N'shipper01')
 BEGIN
-    INSERT INTO users (id, name, username, password, role, phone, start_date, status, base_salary)
-    VALUES (NEWID(), N'Nguyễn Văn Giao', 'shipper01', '$2a$10$7zBfWq2R9jA7K7k1rMv.yeJ1a4L1nO6hE9x2V3c4bYyR9Qc1O6789', 'EMPLOYEE', '0987654321', '2026-02-01', 'ACTIVE', 7000000);
+    INSERT INTO nguoi_dung (id, ten, ten_dang_nhap, mat_khau, vai_tro, so_dien_thoai, ngay_vao_lam, trang_thai, luong_co_ban)
+    VALUES (NEWID(), N'Nguyễn Văn Giao', N'shipper01', '$2a$10$7zBfWq2R9jA7K7k1rMv.yeJ1a4L1nO6hE9x2V3c4bYyR9Qc1O6789', N'EMPLOYEE', '0987654321', '2026-02-01', N'ACTIVE', 7000000);
 END
 
-IF NOT EXISTS (SELECT * FROM users WHERE username = 'shipper02')
+IF NOT EXISTS (SELECT * FROM nguoi_dung WHERE ten_dang_nhap = N'shipper02')
 BEGIN
-    INSERT INTO users (id, name, username, password, role, phone, start_date, status, base_salary)
-    VALUES (NEWID(), N'Trần Văn Tốc', 'shipper02', '$2a$10$7zBfWq2R9jA7K7k1rMv.yeJ1a4L1nO6hE9x2V3c4bYyR9Qc1O6789', 'EMPLOYEE', '0933445566', '2026-03-01', 'ACTIVE', 6800000);
+    INSERT INTO nguoi_dung (id, ten, ten_dang_nhap, mat_khau, vai_tro, so_dien_thoai, ngay_vao_lam, trang_thai, luong_co_ban)
+    VALUES (NEWID(), N'Trần Văn Tốc', N'shipper02', '$2a$10$7zBfWq2R9jA7K7k1rMv.yeJ1a4L1nO6hE9x2V3c4bYyR9Qc1O6789', N'EMPLOYEE', '0933445566', '2026-03-01', N'ACTIVE', 6800000);
 END
 
-IF NOT EXISTS (SELECT * FROM users WHERE username = 'accountant01')
+IF NOT EXISTS (SELECT * FROM nguoi_dung WHERE ten_dang_nhap = N'accountant01')
 BEGIN
-    INSERT INTO users (id, name, username, password, role, phone, start_date, status, base_salary)
-    VALUES (NEWID(), N'Trần Thị Hạnh', 'accountant01', '$2a$10$7zBfWq2R9jA7K7k1rMv.yeJ1a4L1nO6hE9x2V3c4bYyR9Qc1O6789', 'ADMIN', '0912345678', '2026-02-15', 'ACTIVE', 10000000);
+    INSERT INTO nguoi_dung (id, ten, ten_dang_nhap, mat_khau, vai_tro, so_dien_thoai, ngay_vao_lam, trang_thai, luong_co_ban)
+    VALUES (NEWID(), N'Trần Thị Hạnh', N'accountant01', '$2a$10$7zBfWq2R9jA7K7k1rMv.yeJ1a4L1nO6hE9x2V3c4bYyR9Qc1O6789', N'ADMIN', '0912345678', '2026-02-15', N'ACTIVE', 10000000);
 END
 
-IF NOT EXISTS (SELECT * FROM users WHERE username = 'customer01')
+IF NOT EXISTS (SELECT * FROM nguoi_dung WHERE ten_dang_nhap = N'customer01')
 BEGIN
-    INSERT INTO users (id, name, username, password, role, phone, start_date, status, base_salary)
-    VALUES (NEWID(), N'Quán Ăn Bình Dân Cô Ba', 'customer01', '$2a$10$7zBfWq2R9jA7K7k1rMv.yeJ1a4L1nO6hE9x2V3c4bYyR9Qc1O6789', 'CUSTOMER', '0912345679', '2026-03-01', 'ACTIVE', 0);
+    INSERT INTO nguoi_dung (id, ten, ten_dang_nhap, mat_khau, vai_tro, so_dien_thoai, ngay_vao_lam, trang_thai, luong_co_ban)
+    VALUES (NEWID(), N'Quán Ăn Bình Dân Cô Ba', N'customer01', '$2a$10$7zBfWq2R9jA7K7k1rMv.yeJ1a4L1nO6hE9x2V3c4bYyR9Qc1O6789', N'CUSTOMER', '0912345679', '2026-03-01', N'ACTIVE', 0);
 END
 
 DECLARE @idXam UNIQUEIDENTIFIER = NEWID();
@@ -488,77 +510,77 @@ DECLARE @idDo UNIQUEIDENTIFIER = NEWID();
 DECLARE @id45kg UNIQUEIDENTIFIER = NEWID();
 DECLARE @idMini UNIQUEIDENTIFIER = NEWID();
 
-IF NOT EXISTS (SELECT * FROM inventories WHERE container_type = N'Bình 12kg Xám')
+IF NOT EXISTS (SELECT * FROM ton_kho WHERE loai_binh = N'Bình 12kg Xám')
 BEGIN
-    INSERT INTO inventories (id, container_type, full_quantity, empty_quantity, warning_threshold, default_min_price, image_url)
+    INSERT INTO ton_kho (id, loai_binh, so_binh_day, so_vo_rong, nguong_canh_bao, gia_toi_thieu_mac_dinh, anh_minh_hoa)
     VALUES (@idXam, N'Bình 12kg Xám', 100, 30, 15, 380000, N'/products/binh-12kg-xam.jpg');
 
-    INSERT INTO salary_configs (id, inventory_id, commission_per_unit, milestone_bonus_threshold, milestone_bonus_amount)
+    INSERT INTO cau_hinh_hoa_hong (id, ton_kho_id, hoa_hong_moi_don, nguong_moc_thuong, tien_thuong_moc)
     VALUES (NEWID(), @idXam, 15000, 100, 500000);
 END
 
-IF NOT EXISTS (SELECT * FROM inventories WHERE container_type = N'Bình 12kg Đỏ')
+IF NOT EXISTS (SELECT * FROM ton_kho WHERE loai_binh = N'Bình 12kg Đỏ')
 BEGIN
-    INSERT INTO inventories (id, container_type, full_quantity, empty_quantity, warning_threshold, default_min_price, image_url)
+    INSERT INTO ton_kho (id, loai_binh, so_binh_day, so_vo_rong, nguong_canh_bao, gia_toi_thieu_mac_dinh, anh_minh_hoa)
     VALUES (@idDo, N'Bình 12kg Đỏ', 80, 25, 15, 390000, N'/products/binh-12kg-do.jpg');
 
-    INSERT INTO salary_configs (id, inventory_id, commission_per_unit, milestone_bonus_threshold, milestone_bonus_amount)
+    INSERT INTO cau_hinh_hoa_hong (id, ton_kho_id, hoa_hong_moi_don, nguong_moc_thuong, tien_thuong_moc)
     VALUES (NEWID(), @idDo, 15000, 100, 500000);
 END
 
-IF NOT EXISTS (SELECT * FROM inventories WHERE container_type = N'Bình 45kg Công Nghiệp')
+IF NOT EXISTS (SELECT * FROM ton_kho WHERE loai_binh = N'Bình 45kg Công Nghiệp')
 BEGIN
-    INSERT INTO inventories (id, container_type, full_quantity, empty_quantity, warning_threshold, default_min_price, image_url)
+    INSERT INTO ton_kho (id, loai_binh, so_binh_day, so_vo_rong, nguong_canh_bao, gia_toi_thieu_mac_dinh, anh_minh_hoa)
     VALUES (@id45kg, N'Bình 45kg Công Nghiệp', 30, 10, 5, 1350000, N'/products/binh-45kg-cong-nghiep.jpg');
 
-    INSERT INTO salary_configs (id, inventory_id, commission_per_unit, milestone_bonus_threshold, milestone_bonus_amount)
+    INSERT INTO cau_hinh_hoa_hong (id, ton_kho_id, hoa_hong_moi_don, nguong_moc_thuong, tien_thuong_moc)
     VALUES (NEWID(), @id45kg, 50000, 30, 1000000);
 END
 
-IF NOT EXISTS (SELECT * FROM inventories WHERE container_type = N'Gas Lon Mini')
+IF NOT EXISTS (SELECT * FROM ton_kho WHERE loai_binh = N'Gas Lon Mini')
 BEGIN
-    INSERT INTO inventories (id, container_type, full_quantity, empty_quantity, warning_threshold, default_min_price, image_url)
+    INSERT INTO ton_kho (id, loai_binh, so_binh_day, so_vo_rong, nguong_canh_bao, gia_toi_thieu_mac_dinh, anh_minh_hoa)
     VALUES (@idMini, N'Gas Lon Mini', 200, 50, 30, 25000, N'/products/gas-lon-mini.jpg');
 
-    INSERT INTO salary_configs (id, inventory_id, commission_per_unit)
+    INSERT INTO cau_hinh_hoa_hong (id, ton_kho_id, hoa_hong_moi_don)
     VALUES (NEWID(), @idMini, 2000);
 END
 
--- Bổ sung ảnh hiển thị cho 4 loại bình chuẩn (áp dụng cả với DB đã có sẵn dữ liệu)
-UPDATE inventories SET image_url = N'/products/binh-12kg-xam.jpg'
-    WHERE container_type = N'Bình 12kg Xám' AND (image_url IS NULL OR LTRIM(RTRIM(image_url)) = '');
-UPDATE inventories SET image_url = N'/products/binh-12kg-do.jpg'
-    WHERE container_type = N'Bình 12kg Đỏ' AND (image_url IS NULL OR LTRIM(RTRIM(image_url)) = '');
-UPDATE inventories SET image_url = N'/products/binh-45kg-cong-nghiep.jpg'
-    WHERE container_type = N'Bình 45kg Công Nghiệp' AND (image_url IS NULL OR LTRIM(RTRIM(image_url)) = '');
-UPDATE inventories SET image_url = N'/products/gas-lon-mini.jpg'
-    WHERE container_type = N'Gas Lon Mini' AND (image_url IS NULL OR LTRIM(RTRIM(image_url)) = '');
+-- Ảnh hiển thị cho 4 loại bình chuẩn
+UPDATE ton_kho SET anh_minh_hoa = N'/products/binh-12kg-xam.jpg'
+    WHERE loai_binh = N'Bình 12kg Xám' AND (anh_minh_hoa IS NULL OR LTRIM(RTRIM(anh_minh_hoa)) = '');
+UPDATE ton_kho SET anh_minh_hoa = N'/products/binh-12kg-do.jpg'
+    WHERE loai_binh = N'Bình 12kg Đỏ' AND (anh_minh_hoa IS NULL OR LTRIM(RTRIM(anh_minh_hoa)) = '');
+UPDATE ton_kho SET anh_minh_hoa = N'/products/binh-45kg-cong-nghiep.jpg'
+    WHERE loai_binh = N'Bình 45kg Công Nghiệp' AND (anh_minh_hoa IS NULL OR LTRIM(RTRIM(anh_minh_hoa)) = '');
+UPDATE ton_kho SET anh_minh_hoa = N'/products/gas-lon-mini.jpg'
+    WHERE loai_binh = N'Gas Lon Mini' AND (anh_minh_hoa IS NULL OR LTRIM(RTRIM(anh_minh_hoa)) = '');
 
-IF NOT EXISTS (SELECT * FROM salary_formulas WHERE name = N'Công thức lương chuẩn PolyGas 2026')
+IF NOT EXISTS (SELECT * FROM cong_thuc_luong WHERE ten = N'Công thức lương chuẩn PolyGas 2026')
 BEGIN
-    INSERT INTO salary_formulas (id, name, formula_expression, is_active, effective_date, description)
+    INSERT INTO cong_thuc_luong (id, ten, bieu_thuc, hieu_luc, ngay_hieu_luc, mo_ta)
     VALUES (NEWID(), N'Công thức lương chuẩn PolyGas 2026',
             N'(#baseSalary / 26 * #workDays) + (#commissionTotal * #overtime) + #bonus',
             1, '2026-01-01',
             N'Công thức chuẩn: (Lương cơ bản / 26 * Ngày công) + (Hoa hồng * Hệ số tăng ca) + Thưởng/Phụ cấp');
 END
 
--- 3 NHÀ CUNG CẤP MẪU (Petrolimex, Saigon Petro, TotalEnergies)
-IF NOT EXISTS (SELECT * FROM suppliers WHERE name = N'Tổng Công Ty Gas Petrolimex')
+-- 3 NHÀ CUNG CẤP MẪU
+IF NOT EXISTS (SELECT * FROM nha_cung_cap WHERE ten = N'Tổng Công Ty Gas Petrolimex')
 BEGIN
-    INSERT INTO suppliers (id, name, phone, address, tax_code, contact_person, owed_empty_qty, is_active)
+    INSERT INTO nha_cung_cap (id, ten, so_dien_thoai, dia_chi, ma_so_thue, nguoi_lien_he, no_vo, hieu_luc)
     VALUES (NEWID(), N'Tổng Công Ty Gas Petrolimex', '02838291234', N'Số 1 Khâm Thiên, Đống Đa, Hà Nội', '0101234567', N'Ông Trần Minh Tuấn', 0, 1);
 END
 
-IF NOT EXISTS (SELECT * FROM suppliers WHERE name = N'Saigon Petro (SP Gas)')
+IF NOT EXISTS (SELECT * FROM nha_cung_cap WHERE ten = N'Saigon Petro (SP Gas)')
 BEGIN
-    INSERT INTO suppliers (id, name, phone, address, tax_code, contact_person, owed_empty_qty, is_active)
+    INSERT INTO nha_cung_cap (id, ten, so_dien_thoai, dia_chi, ma_so_thue, nguoi_lien_he, no_vo, hieu_luc)
     VALUES (NEWID(), N'Saigon Petro (SP Gas)', '02838225566', N'27 Nguyễn Thông, Quận 3, TP.HCM', '0300588991', N'Bà Nguyễn Thị Lan', 0, 1);
 END
 
-IF NOT EXISTS (SELECT * FROM suppliers WHERE name = N'TotalEnergies LPG Việt Nam')
+IF NOT EXISTS (SELECT * FROM nha_cung_cap WHERE ten = N'TotalEnergies LPG Việt Nam')
 BEGIN
-    INSERT INTO suppliers (id, name, phone, address, tax_code, contact_person, owed_empty_qty, is_active)
+    INSERT INTO nha_cung_cap (id, ten, so_dien_thoai, dia_chi, ma_so_thue, nguoi_lien_he, no_vo, hieu_luc)
     VALUES (NEWID(), N'TotalEnergies LPG Việt Nam', '02838123456', N'Lô A2 Khu Công Nghiệp Cát Lái, TP. Thủ Đức, TP.HCM', '0302445577', N'Ông Lê Hoàng Nam', 0, 1);
 END
 GO

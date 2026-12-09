@@ -11,14 +11,18 @@ import poly.duantn.dto.CustomerOrderStatusRequest;
 import poly.duantn.entity.*;
 import poly.duantn.entity.enums.CustomerOrderStatus;
 import poly.duantn.entity.enums.Role;
+import poly.duantn.entity.enums.StockQuantityType;
+import poly.duantn.entity.enums.StockTransactionType;
 import poly.duantn.entity.enums.UserStatus;
 import poly.duantn.exception.BadRequestException;
 import poly.duantn.exception.ResourceNotFoundException;
 import poly.duantn.repository.*;
 import poly.duantn.service.CustomerOrderService;
 import poly.duantn.service.NotificationService;
+import poly.duantn.service.StockTransactionService;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -34,7 +38,9 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
     private final InventoryRepository inventoryRepository;
     private final CustomerPriceRepository customerPriceRepository;
     private final UserRepository userRepository;
+    private final DeliveryReportRepository deliveryReportRepository;
     private final NotificationService notificationService;
+    private final StockTransactionService stockTransactionService;
 
     @Override
     public List<CustomerOrderResponse> getOrders(
@@ -184,6 +190,11 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
             }
         }
 
+        // Chốt đơn: trừ tồn bình đầy, cộng vỏ rỗng thu về và ghi nhật ký kho
+        if (nextStatus == CustomerOrderStatus.COMPLETED) {
+            applyCompletionToInventory(order);
+        }
+
         order.setStatus(nextStatus);
         CustomerOrderEntity saved = customerOrderRepository.save(order);
         log.info("Đã chuyển trạng thái đơn {} từ {} -> {}", saved.getOrderCode(), currentStatus, nextStatus);
@@ -204,6 +215,58 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
 
         customerOrderRepository.delete(order);
         log.info("Đã xóa đơn đặt gas {}", order.getOrderCode());
+    }
+
+    /**
+     * Chốt đơn khách hàng sang COMPLETED: đồng bộ tồn kho và ghi nhật ký kho.
+     * Mỗi bình giao đi trừ 1 bình đầy và cộng 1 vỏ rỗng thu về.
+     * Nếu đơn đã có phiếu giao gas thì phiếu đó đã trừ tồn — bỏ qua để tránh trừ hai lần.
+     */
+    private void applyCompletionToInventory(CustomerOrderEntity order) {
+        if (order.getItems() == null || order.getItems().isEmpty()) {
+            return;
+        }
+
+        if (deliveryReportRepository.existsByCustomerOrderId(order.getId())) {
+            log.info("Đơn {} đã có phiếu giao gas, bỏ qua trừ tồn kho khi chốt đơn", order.getOrderCode());
+            return;
+        }
+
+        for (CustomerOrderItemEntity item : order.getItems()) {
+            Inventory inventory = item.getInventory();
+            if (inventory == null) {
+                continue;
+            }
+
+            int quantity = item.getQuantity() != null ? item.getQuantity() : 0;
+            if (quantity <= 0) {
+                continue;
+            }
+
+            int fullBefore = inventory.getFullQuantity() != null ? inventory.getFullQuantity() : 0;
+            int emptyBefore = inventory.getEmptyQuantity() != null ? inventory.getEmptyQuantity() : 0;
+
+            if (fullBefore < quantity) {
+                throw new BadRequestException("Số lượng bình '" + inventory.getContainerType()
+                        + "' trong kho (" + fullBefore + ") không đủ để chốt đơn " + order.getOrderCode());
+            }
+
+            int fullAfter = fullBefore - quantity;
+            int emptyAfter = emptyBefore + quantity;
+
+            inventory.setFullQuantity(fullAfter);
+            inventory.setEmptyQuantity(emptyAfter);
+            inventory.setUpdatedAt(LocalDateTime.now());
+            inventoryRepository.save(inventory);
+
+            stockTransactionService.recordChange(inventory, StockTransactionType.SALE, StockQuantityType.FULL,
+                    fullBefore, fullAfter, order.getOrderCode(), "Xuất bán theo đơn " + order.getOrderCode());
+            stockTransactionService.recordChange(inventory, StockTransactionType.SALE, StockQuantityType.EMPTY,
+                    emptyBefore, emptyAfter, order.getOrderCode(), "Thu vỏ theo đơn " + order.getOrderCode());
+
+            log.info("Chốt đơn {}: kho {} -{} bình đầy, +{} vỏ rỗng",
+                    order.getOrderCode(), inventory.getContainerType(), quantity, quantity);
+        }
     }
 
     private void buildOrderItems(

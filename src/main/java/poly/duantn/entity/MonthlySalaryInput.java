@@ -7,8 +7,8 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 @Entity
-@Table(name = "monthly_salary_inputs", uniqueConstraints = {
-    @UniqueConstraint(name = "UK_Salary_Employee_Month", columnNames = {"employee_id", "month"})
+@Table(name = "bang_luong_thang", uniqueConstraints = {
+    @UniqueConstraint(name = "UK_BangLuong_NhanVien_Thang", columnNames = {"nhan_vien_id", "thang"})
 })
 @Data
 @NoArgsConstructor
@@ -22,7 +22,7 @@ public class MonthlySalaryInput {
     private UUID id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "employee_id", nullable = false)
+    @JoinColumn(name = "nhan_vien_id", nullable = false)
     private User employee;
 
     /**
@@ -30,29 +30,29 @@ public class MonthlySalaryInput {
      * Đảm bảo tính minh bạch, lưu vết lịch sử (Audit Trail) khi công thức lương thay đổi theo năm.
      */
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "salary_formula_id")
+    @JoinColumn(name = "cong_thuc_luong_id")
     private SalaryFormula salaryFormula;
 
-    @Column(name = "month", nullable = false, length = 7)
+    @Column(name = "thang", nullable = false, length = 7)
     private String month;
 
-    @Column(name = "work_days", nullable = false)
+    @Column(name = "ngay_cong", nullable = false)
     @Builder.Default
     private Double workDays = 26.0;
 
-    @Column(name = "overtime", nullable = false)
+    @Column(name = "he_so_tang_ca", nullable = false)
     @Builder.Default
     private Double overtime = 1.0;
 
-    @Column(name = "bonus", nullable = false)
+    @Column(name = "thuong", nullable = false)
     @Builder.Default
     private Double bonus = 0.0;
 
-    @Column(name = "calculated_salary", nullable = false)
+    @Column(name = "luong_tinh", nullable = false)
     @Builder.Default
     private Double calculatedSalary = 0.0;
 
-    @Column(name = "updated_at", nullable = false)
+    @Column(name = "ngay_cap_nhat", nullable = false)
     private LocalDateTime updatedAt;
 
     @PrePersist

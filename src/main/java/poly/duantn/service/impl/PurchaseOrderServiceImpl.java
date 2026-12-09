@@ -14,6 +14,8 @@ import poly.duantn.entity.Supplier;
 import poly.duantn.entity.User;
 import poly.duantn.entity.enums.PurchaseOrderStatus;
 import poly.duantn.entity.enums.Role;
+import poly.duantn.entity.enums.StockQuantityType;
+import poly.duantn.entity.enums.StockTransactionType;
 import poly.duantn.exception.BadRequestException;
 import poly.duantn.exception.ResourceNotFoundException;
 import poly.duantn.repository.InventoryRepository;
@@ -21,6 +23,9 @@ import poly.duantn.repository.PurchaseOrderRepository;
 import poly.duantn.repository.SupplierRepository;
 import poly.duantn.repository.UserRepository;
 import poly.duantn.service.PurchaseOrderService;
+import poly.duantn.service.StockTransactionService;
+import poly.duantn.service.SupplierCylinderService;
+import poly.duantn.service.SupplierItemService;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -43,6 +48,9 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     private final SupplierRepository supplierRepository;
     private final InventoryRepository inventoryRepository;
     private final UserRepository userRepository;
+    private final SupplierCylinderService supplierCylinderService;
+    private final StockTransactionService stockTransactionService;
+    private final SupplierItemService supplierItemService;
 
     @Override
     @Transactional(readOnly = true)
@@ -224,6 +232,10 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
 
         Supplier supplier = po.getSupplier();
         int totalOwedToSupplier = 0;
+        // Số dư vỏ hiện tại của NCC, cộng dần để mỗi dòng sổ vỏ đều có balanceAfter chính xác
+        int runningOwedBalance = supplier != null && supplier.getOwedEmptyQty() != null
+                ? supplier.getOwedEmptyQty()
+                : 0;
 
         for (PurchaseOrderItem item : po.getItems()) {
             Inventory inventory = item.getInventory();
@@ -235,22 +247,40 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             int exchanged = item.getEmptyExchangedQty() != null ? item.getEmptyExchangedQty() : 0;
             int owed = item.getEmptyOwedQty() != null ? item.getEmptyOwedQty() : 0;
 
-            inventory.setFullQuantity(inventory.getFullQuantity() + quantity);
+            int fullBefore = inventory.getFullQuantity() != null ? inventory.getFullQuantity() : 0;
+            int emptyBefore = inventory.getEmptyQuantity() != null ? inventory.getEmptyQuantity() : 0;
+
+            inventory.setFullQuantity(fullBefore + quantity);
             if (exchanged > 0) {
-                inventory.setEmptyQuantity(Math.max(0, inventory.getEmptyQuantity() - exchanged));
+                inventory.setEmptyQuantity(Math.max(0, emptyBefore - exchanged));
             }
             inventory.setUpdatedAt(LocalDateTime.now());
             inventoryRepository.save(inventory);
 
+            // Nhật ký kho: ghi riêng từng chiều biến động để đối chiếu tồn đầu/cuối kỳ
+            stockTransactionService.recordChange(inventory, supplier, StockTransactionType.IMPORT, StockQuantityType.FULL,
+                    fullBefore, inventory.getFullQuantity(), po.getOrderCode(), "Nhập hàng");
+            if (inventory.getEmptyQuantity() != emptyBefore) {
+                stockTransactionService.recordChange(inventory, supplier, StockTransactionType.IMPORT, StockQuantityType.EMPTY,
+                        emptyBefore, inventory.getEmptyQuantity(), po.getOrderCode(), "Đổi vỏ trả NCC");
+            }
+
             totalOwedToSupplier += owed;
+
+            // Ghi sổ công nợ vỏ NCC cho riêng loại bình này để đối chiếu được chi tiết
+            if (supplier != null && owed > 0) {
+                runningOwedBalance += owed;
+                supplierCylinderService.recordDebtImport(
+                        supplier, po, inventory, owed, runningOwedBalance, null);
+            }
 
             log.info("Nhập kho {}: +{} bình đầy, -{} vỏ đổi", inventory.getContainerType(), quantity, exchanged);
         }
 
         if (supplier != null && totalOwedToSupplier > 0) {
-            supplier.setOwedEmptyQty(supplier.getOwedEmptyQty() + totalOwedToSupplier);
+            supplier.setOwedEmptyQty(runningOwedBalance);
             supplierRepository.save(supplier);
-            log.info("Ghi nhận nợ vỏ NCC {}: +{}", supplier.getName(), totalOwedToSupplier);
+            log.info("Ghi nhận nợ vỏ NCC {}: +{} → số dư {}", supplier.getName(), totalOwedToSupplier, runningOwedBalance);
         }
     }
 
@@ -281,6 +311,12 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                     .build();
             item.calculateSubtotal();
             po.addItem(item);
+
+            // Duy trì ánh xạ NCC - Mặt hàng tự động khi tạo đơn nhập hàng
+            if (po.getSupplier() != null) {
+                supplierItemService.ensureMapping(
+                        po.getSupplier().getId(), inventory.getId(), itemReq.getUnitPrice());
+            }
         }
     }
 

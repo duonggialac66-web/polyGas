@@ -8,8 +8,8 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 @Entity
-@Table(name = "expenses", indexes = {
-    @Index(name = "IX_Expenses_Employee_Date", columnList = "employee_id, expense_date")
+@Table(name = "chi_phi", indexes = {
+    @Index(name = "IX_ChiPhi_NhanVien_NgayChi", columnList = "nhan_vien_id, ngay_chi")
 })
 @Data
 @NoArgsConstructor
@@ -23,26 +23,26 @@ public class Expense {
     private UUID id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "employee_id", nullable = false)
+    @JoinColumn(name = "nhan_vien_id", nullable = false)
     private User employee;
 
-    @Column(name = "expense_date", nullable = false)
+    @Column(name = "ngay_chi", nullable = false)
     private LocalDate expenseDate;
 
-    @Column(name = "description", nullable = false, length = 500, columnDefinition = "NVARCHAR(500)")
+    @Column(name = "mo_ta", nullable = false, length = 500, columnDefinition = "NVARCHAR(500)")
     private String description;
 
-    @Column(name = "amount", nullable = false)
+    @Column(name = "so_tien", nullable = false)
     @Builder.Default
     private Double amount = 0.0;
 
-    @Column(name = "notes", columnDefinition = "NVARCHAR(MAX)")
+    @Column(name = "ghi_chu", columnDefinition = "NVARCHAR(MAX)")
     private String notes;
 
-    @Column(name = "created_at", nullable = false, updatable = false)
+    @Column(name = "ngay_tao", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
-    @Column(name = "updated_at", nullable = false)
+    @Column(name = "ngay_cap_nhat", nullable = false)
     private LocalDateTime updatedAt;
 
     @PrePersist

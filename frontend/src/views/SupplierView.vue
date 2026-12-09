@@ -111,11 +111,14 @@
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100">
-            <tr v-for="item in suppliers" :key="item.id" class="hover:bg-slate-50/70 transition-colors">
+            <tr v-for="item in suppliers" :key="item.id" class="hover:bg-slate-50/70 transition-colors cursor-pointer" @click="toggleExpand(item.id)">
               <td class="py-3 px-4">
-                <div class="font-bold text-slate-900">{{ item.name }}</div>
-                <div class="text-[11px] text-slate-500 font-mono">
-                  MST: {{ item.taxCode || '—' }}
+                <div class="flex items-center gap-2">
+                  <span class="text-slate-400 text-[10px]" :class="expandedId === item.id ? 'rotate-90' : ''">▶</span>
+                  <div>
+                    <div class="font-bold text-slate-900">{{ item.name }}</div>
+                    <div class="text-[11px] text-slate-500 font-mono">MST: {{ item.taxCode || '—' }}</div>
+                  </div>
                 </div>
               </td>
 
@@ -152,7 +155,13 @@
                 </span>
               </td>
 
-              <td class="py-3 px-4 text-right whitespace-nowrap">
+              <td class="py-3 px-4 text-right whitespace-nowrap" @click.stop>
+                <button
+                  @click="toggleExpand(item.id)"
+                  class="px-2 py-1 text-[11px] font-semibold text-sky-700 hover:bg-sky-50 border border-sky-200 rounded transition-colors mr-1.5"
+                >
+                  {{ expandedId === item.id ? 'Ẩn' : 'Loại hàng' }}
+                </button>
                 <button
                   @click="openEditModal(item)"
                   class="px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 border border-slate-200 rounded transition-colors mr-1.5"
@@ -165,6 +174,61 @@
                 >
                   Xoá
                 </button>
+              </td>
+            </tr>
+            <!-- Expanded panel for supplier items -->
+            <tr v-if="expandedId === item.id">
+              <td colspan="6" class="p-0 bg-slate-50/50">
+                <div class="px-6 py-4 border-t border-slate-200">
+                  <div class="flex items-center justify-between mb-3">
+                    <h4 class="text-xs font-bold text-slate-700 uppercase tracking-wider">Loại Hàng Cung Cấp</h4>
+                    <button
+                      @click="openItemModal(expandedId)"
+                      class="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-semibold rounded transition-colors"
+                    >
+                      <ShopIcon name="plus" size="sm" />
+                      <span>Thêm loại hàng</span>
+                    </button>
+                  </div>
+                  <div v-if="expandedLoading" class="text-center py-4">
+                    <div class="w-4 h-4 border-2 border-slate-300 border-t-slate-800 rounded-full animate-spin mx-auto"></div>
+                  </div>
+                  <div v-else-if="expandedItems.length === 0" class="text-center py-4 text-xs text-slate-500">
+                    Chưa cấu hình loại hàng. Bấm "Thêm loại hàng" để bắt đầu.
+                  </div>
+                  <table v-else class="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider border-b border-slate-200">
+                        <th class="py-2 px-3">Loại bình</th>
+                        <th class="py-2 px-3 text-right">Đơn giá</th>
+                        <th class="py-2 px-3 text-center">Số ngày giao</th>
+                        <th class="py-2 px-3 text-center">Ưu tiên</th>
+                        <th class="py-2 px-3 text-center">Trạng thái</th>
+                        <th class="py-2 px-3 text-right">Thao tác</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                      <tr v-for="si in expandedItems" :key="si.id" class="hover:bg-white/50">
+                        <td class="py-2 px-3 font-semibold text-slate-800">{{ si.containerType || '—' }}</td>
+                        <td class="py-2 px-3 text-right font-mono">{{ formatCurrency(si.unitPrice) }}</td>
+                        <td class="py-2 px-3 text-center font-mono">{{ si.leadTimeDays || '—' }}</td>
+                        <td class="py-2 px-3 text-center">
+                          <span v-if="si.isPreferred" class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-50 text-amber-700 border border-amber-200">ƯU TIÊN</span>
+                          <span v-else class="text-slate-400">—</span>
+                        </td>
+                        <td class="py-2 px-3 text-center">
+                          <span :class="si.isActive ? 'text-emerald-600' : 'text-slate-400'" class="font-semibold">
+                            {{ si.isActive ? 'Active' : 'Inactive' }}
+                          </span>
+                        </td>
+                        <td class="py-2 px-3 text-right whitespace-nowrap">
+                          <button @click="openEditItemModal(si)" class="px-2 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-slate-100 border border-slate-200 rounded transition-colors mr-1">Sửa</button>
+                          <button @click="confirmDeleteItem(si)" class="px-2 py-0.5 text-[10px] font-semibold text-rose-700 hover:bg-rose-50 border border-rose-200 rounded transition-colors">Xoá</button>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
               </td>
             </tr>
           </tbody>
@@ -292,6 +356,114 @@
         </form>
       </div>
     </div>
+
+    <!-- Modal for supplier items -->
+    <div
+      v-if="itemModal.isOpen"
+      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs"
+      @click.self="closeItemModal"
+    >
+      <div class="bg-white w-full max-w-md rounded-xl shadow-lg border border-slate-200 overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+          <h3 class="text-sm font-bold text-slate-900 uppercase tracking-tight">
+            {{ itemModal.isEdit ? 'Cập Nhật Loại Hàng' : 'Thêm Loại Hàng Cung Cấp' }}
+          </h3>
+          <button @click="closeItemModal" class="text-slate-400 hover:text-slate-600" aria-label="Đóng">
+            <ShopIcon name="close" size="sm" />
+          </button>
+        </div>
+
+        <form @submit.prevent="submitItemForm" class="p-5 space-y-3.5 text-xs">
+          <div v-if="itemErrors.general" class="p-2.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-lg">
+            {{ itemErrors.general }}
+          </div>
+
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Loại Bình Gas <span class="text-rose-500">*</span></label>
+            <select
+              v-model="itemForm.inventoryId"
+              :disabled="itemModal.isEdit"
+              :class="[
+                'w-full px-3 py-2 bg-white border rounded-lg focus:outline-none transition-colors font-medium',
+                itemErrors.inventoryId ? 'border-rose-500 bg-rose-50/20' : 'border-slate-300 focus:border-slate-800',
+                itemModal.isEdit ? 'bg-slate-100 cursor-not-allowed' : ''
+              ]"
+            >
+              <option value="">— Chọn loại bình —</option>
+              <option v-for="inv in inventories" :key="inv.id" :value="inv.id">
+                {{ inv.containerType }}
+              </option>
+            </select>
+            <p v-if="itemErrors.inventoryId" class="text-rose-600 mt-1 font-medium">{{ itemErrors.inventoryId }}</p>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Đơn Giá Nhập <span class="text-rose-500">*</span></label>
+              <input
+                v-model.number="itemForm.unitPrice"
+                type="number"
+                min="0"
+                step="1000"
+                :class="[
+                  'w-full px-3 py-2 bg-white border rounded-lg focus:outline-none transition-colors font-mono',
+                  itemErrors.unitPrice ? 'border-rose-500 bg-rose-50/20' : 'border-slate-300 focus:border-slate-800'
+                ]"
+              />
+              <p v-if="itemErrors.unitPrice" class="text-rose-600 mt-1 font-medium">{{ itemErrors.unitPrice }}</p>
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Số Ngày Giao</label>
+              <input
+                v-model.number="itemForm.leadTimeDays"
+                type="number"
+                min="0"
+                placeholder="VD: 3"
+                class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-slate-800 font-mono"
+              />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 font-semibold text-slate-700 select-none">
+              <input v-model="itemForm.isPreferred" type="checkbox" class="h-3.5 w-3.5 rounded border-slate-300 text-slate-900 focus:ring-slate-800" />
+              Ưu tiên (NCC chính cho loại này)
+            </label>
+            <label class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 font-semibold text-slate-700 select-none">
+              <input v-model="itemForm.isActive" type="checkbox" class="h-3.5 w-3.5 rounded border-slate-300 text-slate-900 focus:ring-slate-800" />
+              Đang áp dụng
+            </label>
+          </div>
+
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Ghi Chú</label>
+            <input
+              v-model="itemForm.notes"
+              type="text"
+              placeholder="VD: Giá áp dụng từ tháng 12/2026"
+              class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-slate-800 font-medium"
+            />
+          </div>
+
+          <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+            <button
+              type="button"
+              @click="closeItemModal"
+              class="px-3.5 py-1.5 text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded-lg font-semibold transition-colors"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              :disabled="itemSubmitting"
+              class="px-4 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white rounded-lg font-semibold shadow-2xs transition-colors"
+            >
+              {{ itemSubmitting ? 'Đang lưu...' : (itemModal.isEdit ? 'Lưu Thay Đổi' : 'Thêm Loại Hàng') }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
   </EmployeeLayout>
 </template>
 
@@ -300,8 +472,12 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import EmployeeLayout from '../components/layout/EmployeeLayout.vue'
 import ShopIcon from '../components/shop/ShopIcon.vue'
 import supplierService from '../services/supplierService.js'
+import { supplierItemService } from '../services/supplierItemService.js'
+import { inventoryService } from '../services/inventoryService.js'
+import { formatCurrency } from '../utils/shop.js'
 
 const suppliers = ref([])
+const inventories = ref([])
 const loading = ref(false)
 const submitting = ref(false)
 const errors = ref({})
@@ -310,6 +486,17 @@ const toast = reactive({ message: '', type: 'success' })
 const filters = reactive({ keyword: '', activeOnly: false })
 
 const modal = reactive({ isOpen: false, isEdit: false, editingId: null })
+
+// Expanded supplier items state
+const expandedId = ref(null)
+const expandedItems = ref([])
+const expandedLoading = ref(false)
+
+// Supplier item modal state
+const itemModal = reactive({ isOpen: false, isEdit: false, editingId: null, supplierId: null })
+const itemForm = reactive({ inventoryId: '', unitPrice: 0, leadTimeDays: null, isPreferred: false, isActive: true, notes: '' })
+const itemErrors = ref({})
+const itemSubmitting = ref(false)
 
 const form = reactive({
   name: '',
@@ -467,10 +654,135 @@ async function confirmDelete(item) {
 
 onMounted(() => {
   fetchSuppliers()
+  fetchInventories()
 })
 
 onBeforeUnmount(() => {
   clearTimeout(debounceTimer)
   clearTimeout(toastTimer)
 })
+
+async function fetchInventories() {
+  try {
+    const res = await inventoryService.getInventories()
+    inventories.value = res.data || res || []
+  } catch (err) {
+    console.warn('Không tải được danh sách kho:', err)
+  }
+}
+
+// === Expanded supplier items ===
+async function toggleExpand(supplierId) {
+  if (expandedId.value === supplierId) {
+    expandedId.value = null
+    expandedItems.value = []
+    return
+  }
+  expandedId.value = supplierId
+  expandedLoading.value = true
+  try {
+    expandedItems.value = await supplierItemService.getBySupplier(supplierId)
+  } catch (err) {
+    showToast(err.message || 'Không tải được loại hàng', 'error')
+    expandedItems.value = []
+  } finally {
+    expandedLoading.value = false
+  }
+}
+
+function openItemModal(supplierId) {
+  resetItemForm()
+  itemModal.supplierId = supplierId
+  itemModal.isEdit = false
+  itemModal.editingId = null
+  itemModal.isOpen = true
+}
+
+function openEditItemModal(si) {
+  resetItemForm()
+  itemModal.isEdit = true
+  itemModal.editingId = si.id
+  itemModal.supplierId = si.supplierId
+  itemForm.inventoryId = si.inventoryId || ''
+  itemForm.unitPrice = Number(si.unitPrice) || 0
+  itemForm.leadTimeDays = si.leadTimeDays || null
+  itemForm.isPreferred = Boolean(si.isPreferred)
+  itemForm.isActive = si.isActive !== false
+  itemForm.notes = si.notes || ''
+  itemModal.isOpen = true
+}
+
+function closeItemModal() {
+  itemModal.isOpen = false
+  itemErrors.value = {}
+}
+
+function resetItemForm() {
+  itemForm.inventoryId = ''
+  itemForm.unitPrice = 0
+  itemForm.leadTimeDays = null
+  itemForm.isPreferred = false
+  itemForm.isActive = true
+  itemForm.notes = ''
+  itemErrors.value = {}
+}
+
+function validateItemForm() {
+  const errs = {}
+  if (!itemForm.inventoryId) errs.inventoryId = 'Vui lòng chọn loại bình'
+  if (!itemForm.unitPrice || itemForm.unitPrice <= 0) errs.unitPrice = 'Đơn giá phải lớn hơn 0'
+  itemErrors.value = errs
+  return Object.keys(errs).length === 0
+}
+
+async function submitItemForm() {
+  if (!validateItemForm()) return
+  itemSubmitting.value = true
+  itemErrors.value = {}
+  try {
+    const payload = {
+      supplierId: itemModal.supplierId,
+      inventoryId: itemForm.inventoryId,
+      unitPrice: Number(itemForm.unitPrice) || 0,
+      leadTimeDays: itemForm.leadTimeDays ? Number(itemForm.leadTimeDays) : null,
+      isPreferred: Boolean(itemForm.isPreferred),
+      isActive: Boolean(itemForm.isActive),
+      notes: itemForm.notes ? itemForm.notes.trim() : null
+    }
+    if (itemModal.isEdit) {
+      await supplierItemService.update(itemModal.editingId, payload)
+      showToast('Đã cập nhật loại hàng')
+    } else {
+      await supplierItemService.create(payload)
+      showToast('Đã thêm loại hàng cung cấp')
+    }
+    closeItemModal()
+    // Refresh expanded items
+    if (expandedId.value) {
+      expandedItems.value = await supplierItemService.getBySupplier(expandedId.value)
+    }
+  } catch (err) {
+    if (err.fieldErrors && Object.keys(err.fieldErrors).length > 0) {
+      itemErrors.value = err.fieldErrors
+    } else {
+      itemErrors.value = { general: err.message || 'Lưu loại hàng thất bại' }
+    }
+  } finally {
+    itemSubmitting.value = false
+  }
+}
+
+async function confirmDeleteItem(si) {
+  const accepted = window.confirm(`Xoá loại hàng "${si.containerType || 'này'}" khỏi NCC?`)
+  if (!accepted) return
+  try {
+    await supplierItemService.delete(si.id)
+    showToast('Đã xoá loại hàng')
+    if (expandedId.value) {
+      expandedItems.value = await supplierItemService.getBySupplier(expandedId.value)
+    }
+  } catch (err) {
+    showToast(err.message || 'Xoá loại hàng thất bại', 'error')
+  }
+}
 </script>

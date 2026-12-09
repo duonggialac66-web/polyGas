@@ -19,4 +19,9 @@ public interface CustomerOrderItemRepository extends JpaRepository<CustomerOrder
      * Xóa toàn bộ chi tiết sản phẩm thuộc một đơn hàng
      */
     void deleteByCustomerOrderId(UUID customerOrderId);
+
+    /**
+     * Kiểm tra loại bình đã có trong đơn hàng khách chưa
+     */
+    boolean existsByInventoryId(UUID inventoryId);
 }

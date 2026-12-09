@@ -38,4 +38,9 @@ public interface CustomerService {
      * Khách hàng tự cập nhật hồ sơ (tên, SĐT, địa chỉ giao mặc định, ghi chú)
      */
     CustomerResponse updateMyProfile(String username, CustomerProfileUpdateRequest request);
+
+    /**
+     * Admin cập nhật thông tin khách hàng theo ID
+     */
+    CustomerResponse updateCustomer(UUID id, CustomerRequest request);
 }

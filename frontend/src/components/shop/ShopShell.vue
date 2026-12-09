@@ -1,7 +1,7 @@
 <template>
-  <div class="flex min-h-screen flex-col bg-shop-canvas">
+  <div class="shop-root flex min-h-screen flex-col">
     <ShopHeader />
-    <main class="flex-1">
+    <main class="shop-page-enter flex-1">
       <slot />
     </main>
     <ShopFooter />

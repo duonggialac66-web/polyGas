@@ -8,10 +8,10 @@ import java.util.UUID;
 
 /**
  * Entity lưu thông báo Real-time cho người dùng trong hệ thống PolyGas Enterprise
- * Bảng: notifications
+ * Bảng: thong_bao
  */
 @Entity
-@Table(name = "notifications")
+@Table(name = "thong_bao")
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -24,26 +24,26 @@ public class Notification {
     private UUID id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "recipient_id", nullable = false)
+    @JoinColumn(name = "nguoi_nhan_id", nullable = false)
     private User recipient;
 
-    @Column(name = "title", nullable = false, length = 255, columnDefinition = "NVARCHAR(255)")
+    @Column(name = "tieu_de", nullable = false, length = 255, columnDefinition = "NVARCHAR(255)")
     private String title;
 
-    @Column(name = "message", nullable = false, length = 1000, columnDefinition = "NVARCHAR(1000)")
+    @Column(name = "noi_dung", nullable = false, length = 1000, columnDefinition = "NVARCHAR(1000)")
     private String message;
 
-    @Column(name = "type", nullable = false, length = 50, columnDefinition = "NVARCHAR(50)")
+    @Column(name = "loai", nullable = false, length = 50, columnDefinition = "NVARCHAR(50)")
     private String type;
 
-    @Column(name = "reference_id", length = 100, columnDefinition = "NVARCHAR(100)")
+    @Column(name = "ma_tham_chieu", length = 100, columnDefinition = "NVARCHAR(100)")
     private String referenceId;
 
-    @Column(name = "is_read", nullable = false)
+    @Column(name = "da_doc", nullable = false)
     @Builder.Default
     private Boolean isRead = false;
 
-    @Column(name = "created_at", nullable = false, updatable = false)
+    @Column(name = "ngay_tao", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
     @PrePersist

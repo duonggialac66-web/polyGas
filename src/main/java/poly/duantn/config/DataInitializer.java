@@ -11,12 +11,17 @@ import org.springframework.transaction.annotation.Transactional;
 import poly.duantn.entity.*;
 import poly.duantn.entity.enums.CustomerOrderStatus;
 import poly.duantn.entity.enums.PaymentStatus;
+import poly.duantn.entity.enums.PurchaseOrderStatus;
 import poly.duantn.entity.enums.Role;
+import poly.duantn.entity.enums.StockQuantityType;
+import poly.duantn.entity.enums.StockTransactionType;
+import poly.duantn.entity.enums.SupplierCylinderTransactionType;
 import poly.duantn.entity.enums.UserStatus;
 import poly.duantn.repository.*;
 import poly.duantn.util.NameHashUtil;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -41,10 +46,14 @@ public class DataInitializer implements CommandLineRunner {
     private final ExpenseRepository expenseRepository;
     private final MonthlySalaryInputRepository monthlySalaryInputRepository;
     private final SupplierRepository supplierRepository;
+    private final PurchaseOrderRepository purchaseOrderRepository;
+    private final SupplierCylinderTransactionRepository supplierCylinderTransactionRepository;
+    private final StockTransactionRepository stockTransactionRepository;
     private final NotificationRepository notificationRepository;
     private final CustomerOrderRepository customerOrderRepository;
     private final DocumentChangeLogRepository documentChangeLogRepository;
     private final EmployeeLocationRepository employeeLocationRepository;
+    private final SupplierItemRepository supplierItemRepository;
     private final PasswordEncoder passwordEncoder;
     private final JdbcTemplate jdbcTemplate;
 
@@ -74,6 +83,10 @@ public class DataInitializer implements CommandLineRunner {
             seedSampleCustomer();
             seedCustomerPrices();
             seedSuppliers();
+            seedSupplierItems();
+            seedSupplierCylinderTransactions();
+            seedPurchaseOrders();
+            seedStockTransactions();
             seedDeliveryReports();
             seedExpenses();
             seedNotifications();
@@ -93,21 +106,21 @@ public class DataInitializer implements CommandLineRunner {
     private void alterColumnsToNvarchar() {
         try {
             log.info("-> Đang kiểm tra và chuyển đổi các cột sang NVARCHAR trong CSDL...");
-            jdbcTemplate.execute("ALTER TABLE users ALTER COLUMN name NVARCHAR(255) NOT NULL");
-            jdbcTemplate.execute("ALTER TABLE customers ALTER COLUMN name NVARCHAR(255) NOT NULL");
-            jdbcTemplate.execute("ALTER TABLE customers ALTER COLUMN address NVARCHAR(500) NULL");
-            jdbcTemplate.execute("ALTER TABLE delivery_reports ALTER COLUMN customer_name NVARCHAR(255) NOT NULL");
-            jdbcTemplate.execute("ALTER TABLE expenses ALTER COLUMN description NVARCHAR(500) NOT NULL");
-            jdbcTemplate.execute("ALTER TABLE salary_formulas ALTER COLUMN name NVARCHAR(255) NOT NULL");
-            jdbcTemplate.execute("ALTER TABLE salary_formulas ALTER COLUMN description NVARCHAR(1000) NULL");
+            jdbcTemplate.execute("ALTER TABLE nguoi_dung ALTER COLUMN ten NVARCHAR(255) NOT NULL");
+            jdbcTemplate.execute("ALTER TABLE khach_hang ALTER COLUMN ten NVARCHAR(255) NOT NULL");
+            jdbcTemplate.execute("ALTER TABLE khach_hang ALTER COLUMN dia_chi NVARCHAR(500) NULL");
+            jdbcTemplate.execute("ALTER TABLE bao_cao_giao_hang ALTER COLUMN ten_khach NVARCHAR(255) NOT NULL");
+            jdbcTemplate.execute("ALTER TABLE chi_phi ALTER COLUMN mo_ta NVARCHAR(500) NOT NULL");
+            jdbcTemplate.execute("ALTER TABLE cong_thuc_luong ALTER COLUMN ten NVARCHAR(255) NOT NULL");
+            jdbcTemplate.execute("ALTER TABLE cong_thuc_luong ALTER COLUMN mo_ta NVARCHAR(1000) NULL");
 
             String alterInventorySql =
                 "DECLARE @cName NVARCHAR(200); " +
-                "SELECT @cName = name FROM sys.key_constraints WHERE parent_object_id = OBJECT_ID('inventories') AND type = 'UQ'; " +
-                "IF @cName IS NOT NULL EXEC('ALTER TABLE inventories DROP CONSTRAINT ' + @cName); " +
-                "ALTER TABLE inventories ALTER COLUMN container_type NVARCHAR(100) NOT NULL; " +
-                "IF NOT EXISTS (SELECT * FROM sys.key_constraints WHERE parent_object_id = OBJECT_ID('inventories') AND type = 'UQ') " +
-                "    ALTER TABLE inventories ADD CONSTRAINT UQ_inventories_container_type UNIQUE (container_type);";
+                "SELECT @cName = name FROM sys.key_constraints WHERE parent_object_id = OBJECT_ID('ton_kho') AND type = 'UQ'; " +
+                "IF @cName IS NOT NULL EXEC('ALTER TABLE ton_kho DROP CONSTRAINT ' + @cName); " +
+                "ALTER TABLE ton_kho ALTER COLUMN loai_binh NVARCHAR(100) NOT NULL; " +
+                "IF NOT EXISTS (SELECT * FROM sys.key_constraints WHERE parent_object_id = OBJECT_ID('ton_kho') AND type = 'UQ') " +
+                "    ALTER TABLE ton_kho ADD CONSTRAINT UQ_ton_kho_loai_binh UNIQUE (loai_binh);";
             jdbcTemplate.execute(alterInventorySql);
 
             log.info("-> Đã chuyển đổi thành công các cột sang kiểu dữ liệu NVARCHAR!");
@@ -136,15 +149,18 @@ public class DataInitializer implements CommandLineRunner {
         try {
             // Xoá các bảng nghiệp vụ tham chiếu users/customers/inventories trước để tránh lỗi khoá ngoại
             deleteRowsIfExists(
-                    "notifications",
-                    "document_change_logs",
-                    "customer_order_items",
-                    "customer_orders",
-                    "purchase_order_items",
-                    "purchase_orders",
-                    "stocktake_items",
-                    "stocktakes",
-                    "employee_locations"
+                    "mat_hang_ncc",
+                    "giao_dich_vo_ncc",
+                    "nhat_ky_kho",
+                    "thong_bao",
+                    "nhat_ky_thay_doi",
+                    "chi_tiet_don_khach",
+                    "don_dat_khach",
+                    "chi_tiet_don_nhap",
+                    "don_nhap_hang",
+                    "chi_tiet_kiem_ke",
+                    "phieu_kiem_ke",
+                    "vi_tri_nhan_vien"
             );
             monthlySalaryInputRepository.deleteAllInBatch();
             deliveryReportRepository.deleteAllInBatch();
@@ -281,8 +297,8 @@ public class DataInitializer implements CommandLineRunner {
         if (minutesAgo > 0) {
             try {
                 jdbcTemplate.update(
-                        "UPDATE customer_orders SET created_at = DATEADD(minute, ?, created_at), "
-                                + "updated_at = DATEADD(minute, ?, updated_at) WHERE id = ?",
+                        "UPDATE don_dat_khach SET ngay_tao = DATEADD(minute, ?, ngay_tao), "
+                                + "ngay_cap_nhat = DATEADD(minute, ?, ngay_cap_nhat) WHERE id = ?",
                         -minutesAgo, -minutesAgo, saved.getId().toString());
             } catch (Exception ex) {
                 log.debug("-> Không lùi được thời gian đơn {}: {}", orderCode, ex.getMessage());
@@ -841,5 +857,255 @@ public class DataInitializer implements CommandLineRunner {
                     .build());
             log.info("-> Đã seed Nhà cung cấp mẫu: {}", name);
         }
+    }
+
+    /**
+     * Seed bảng ánh xạ NCC - Mặt hàng: mỗi NCC cung cấp một số loại bình chính
+     */
+    private void seedSupplierItems() {
+        try {
+            if (supplierItemRepository.count() > 0) {
+                return;
+            }
+            // Petrolimex: cung cấp bình 12kg Xám, 12kg Đỏ, 45kg
+            seedSingleSupplierItem("Tổng Công Ty Gas Petrolimex", "Bình 12kg Xám", 300000.0, 3, true);
+            seedSingleSupplierItem("Tổng Công Ty Gas Petrolimex", "Bình 12kg Đỏ", 305000.0, 3, false);
+            seedSingleSupplierItem("Tổng Công Ty Gas Petrolimex", "Bình 45kg Công Nghiệp", 1150000.0, 5, true);
+            // Saigon Petro: cung cấp bình 12kg Đỏ, 12kg Xám, Gas Lon Mini
+            seedSingleSupplierItem("Saigon Petro (SP Gas)", "Bình 12kg Đỏ", 305000.0, 2, true);
+            seedSingleSupplierItem("Saigon Petro (SP Gas)", "Bình 12kg Xám", 298000.0, 3, false);
+            seedSingleSupplierItem("Saigon Petro (SP Gas)", "Gas Lon Mini", 18000.0, 7, true);
+            // TotalEnergies: cung cấp bình 12kg Xám, 45kg
+            seedSingleSupplierItem("TotalEnergies LPG Việt Nam", "Bình 12kg Xám", 298000.0, 4, false);
+            seedSingleSupplierItem("TotalEnergies LPG Việt Nam", "Bình 45kg Công Nghiệp", 1140000.0, 5, false);
+            seedSingleSupplierItem("TotalEnergies LPG Việt Nam", "Gas Lon Mini", 17500.0, 7, true);
+            log.info("-> Đã seed ánh xạ NCC-Mặt hàng mẫu");
+        } catch (Exception ex) {
+            log.warn("-> Bỏ qua nạp ánh xạ NCC-Mặt hàng mẫu: {}", ex.getMessage());
+        }
+    }
+
+    private void seedSingleSupplierItem(String supplierName, String containerType, double unitPrice, int leadTimeDays, boolean isPreferred) {
+        Supplier supplier = supplierRepository.findByNameIgnoreCase(supplierName).orElse(null);
+        Inventory inventory = inventoryRepository.findByContainerType(containerType).orElse(null);
+        if (supplier == null || inventory == null) {
+            return;
+        }
+        if (!supplierItemRepository.existsBySupplierIdAndInventoryId(supplier.getId(), inventory.getId())) {
+            supplierItemRepository.save(SupplierItem.builder()
+                    .supplier(supplier)
+                    .inventory(inventory)
+                    .unitPrice(unitPrice)
+                    .leadTimeDays(leadTimeDays)
+                    .isPreferred(isPreferred)
+                    .isActive(true)
+                    .build());
+        }
+    }
+
+    /**
+     * Seed lịch sử sổ công nợ vỏ NCC để màn đối chiếu có dữ liệu ngay sau khi reset
+     */
+    private void seedSupplierCylinderTransactions() {
+        try {
+            if (supplierCylinderTransactionRepository.count() > 0) {
+                return;
+            }
+            User admin = userRepository.findByUsername("admin").orElse(null);
+            seedCylinderHistory("Tổng Công Ty Gas Petrolimex", 20, 12, admin);
+            seedCylinderHistory("Saigon Petro (SP Gas)", 30, 18, admin);
+        } catch (Exception ex) {
+            log.warn("-> Bỏ qua nạp lịch sử sổ vỏ NCC: {}", ex.getMessage());
+        }
+    }
+
+    /**
+     * Seed vài đơn nhập hàng NCC để màn Báo cáo nhập hàng và cột "Giá nhập gần nhất"
+     * có dữ liệu ngay sau reset. Đơn mẫu chỉ tạo chứng từ, KHÔNG ghi nhật ký kho /
+     * sổ vỏ nợ vì tồn đầu kỳ đã được seed riêng (tránh cộng trùng).
+     */
+    private void seedPurchaseOrders() {
+        try {
+            if (purchaseOrderRepository.count() > 0) {
+                return;
+            }
+            User admin = userRepository.findByUsername("admin").orElse(null);
+            if (admin == null) {
+                return;
+            }
+
+            seedSinglePurchaseOrder(
+                    "PO-DEMO-0001", "Tổng Công Ty Gas Petrolimex", PurchaseOrderStatus.RECEIVED,
+                    LocalDate.now().minusDays(12), false, admin,
+                    new String[]{"Bình 12kg Xám", "Bình 45kg Công Nghiệp"},
+                    new int[]{40, 10},
+                    new double[]{300000.0, 1150000.0},
+                    new int[]{15, 4},
+                    new int[]{0, 0}
+            );
+            seedSinglePurchaseOrder(
+                    "PO-DEMO-0002", "Saigon Petro (SP Gas)", PurchaseOrderStatus.RECEIVED,
+                    LocalDate.now().minusDays(6), false, admin,
+                    new String[]{"Bình 12kg Đỏ"},
+                    new int[]{25},
+                    new double[]{305000.0},
+                    new int[]{8},
+                    new int[]{0}
+            );
+            seedSinglePurchaseOrder(
+                    "PO-DEMO-0003", "TotalEnergies LPG Việt Nam", PurchaseOrderStatus.CONFIRMED,
+                    LocalDate.now().minusDays(1), true, admin,
+                    new String[]{"Bình 12kg Xám"},
+                    new int[]{30},
+                    new double[]{298000.0},
+                    new int[]{5},
+                    new int[]{3}
+            );
+            log.info("-> Đã seed 3 đơn nhập hàng NCC mẫu (2 đã nhập kho, 1 chờ nhận)");
+        } catch (Exception ex) {
+            log.warn("-> Bỏ qua nạp đơn nhập hàng mẫu: {}", ex.getMessage());
+        }
+    }
+
+    private void seedSinglePurchaseOrder(String orderCode, String supplierName, PurchaseOrderStatus status,
+                                         LocalDate orderDate, boolean allowEmptyDebt, User createdBy,
+                                         String[] containerTypes, int[] quantities, double[] unitPrices,
+                                         int[] exchangedQty, int[] owedQty) {
+        Supplier supplier = supplierRepository.findByNameIgnoreCase(supplierName).orElse(null);
+        if (supplier == null) {
+            return;
+        }
+
+        PurchaseOrder po = PurchaseOrder.builder()
+                .orderCode(orderCode)
+                .supplier(supplier)
+                .createdBy(createdBy)
+                .orderDate(orderDate)
+                .expectedDate(orderDate.plusDays(1))
+                .status(status)
+                .allowEmptyDebt(allowEmptyDebt)
+                .notes("Đơn mẫu dữ liệu demo")
+                .createdAt(orderDate.atTime(8, 30))
+                .build();
+
+        for (int i = 0; i < containerTypes.length; i++) {
+            Inventory inventory = inventoryRepository.findByContainerType(containerTypes[i]).orElse(null);
+            if (inventory == null) {
+                continue;
+            }
+            PurchaseOrderItem item = PurchaseOrderItem.builder()
+                    .inventory(inventory)
+                    .quantity(quantities[i])
+                    .unitPrice(unitPrices[i])
+                    .emptyExchangedQty(exchangedQty[i])
+                    .emptyOwedQty(owedQty[i])
+                    .build();
+            item.calculateSubtotal();
+            po.addItem(item);
+        }
+
+        if (po.getItems().isEmpty()) {
+            return;
+        }
+        po.recalculateTotalAmount();
+        purchaseOrderRepository.save(po);
+    }
+
+    /**
+     * Nạp một dòng "Tồn đầu kỳ" cho mỗi loại bình đang có tồn, để màn Nhật ký kho
+     * có dữ liệu mở sổ và khớp với số tồn hiện tại trên danh mục kho.
+     */
+    private void seedStockTransactions() {
+        try {
+            if (stockTransactionRepository.count() > 0) {
+                return;
+            }
+            User admin = userRepository.findByUsername("admin").orElse(null);
+            if (admin == null) {
+                return;
+            }
+            LocalDateTime timestamp = LocalDateTime.now().minusDays(20);
+            for (Inventory inv : inventoryRepository.findAll()) {
+                int full = inv.getFullQuantity() != null ? inv.getFullQuantity() : 0;
+                int empty = inv.getEmptyQuantity() != null ? inv.getEmptyQuantity() : 0;
+
+                if (full > 0) {
+                    stockTransactionRepository.save(StockTransaction.builder()
+                            .inventory(inv)
+                            .performedBy(admin)
+                            .transactionType(StockTransactionType.ADJUST)
+                            .quantityType(StockQuantityType.FULL)
+                            .quantityChange(full)
+                            .quantityBefore(0)
+                            .quantityAfter(full)
+                            .notes("Tồn bình đầy đầu kỳ")
+                            .createdAt(timestamp)
+                            .build());
+                }
+                if (empty > 0) {
+                    stockTransactionRepository.save(StockTransaction.builder()
+                            .inventory(inv)
+                            .performedBy(admin)
+                            .transactionType(StockTransactionType.ADJUST)
+                            .quantityType(StockQuantityType.EMPTY)
+                            .quantityChange(empty)
+                            .quantityBefore(0)
+                            .quantityAfter(empty)
+                            .notes("Tồn vỏ rỗng đầu kỳ")
+                            .createdAt(timestamp)
+                            .build());
+                }
+            }
+            log.info("-> Đã seed nhật ký kho: ghi tồn đầu kỳ cho các loại bình hiện có");
+        } catch (Exception ex) {
+            log.warn("-> Bỏ qua nạp nhật ký kho: {}", ex.getMessage());
+        }
+    }
+
+    private void seedCylinderHistory(String supplierName, int importQty, int returnedQty, User performedBy) {
+        supplierRepository.findByNameIgnoreCase(supplierName).ifPresent(supplier -> {
+            int current = supplier.getOwedEmptyQty() != null ? supplier.getOwedEmptyQty() : 0;
+            LocalDateTime timestamp = LocalDateTime.now().minusDays(12);
+
+            if (current > 0) {
+                // Hồ sơ NCC đã có số dư, chỉ ghi một dòng đầu kỳ để sổ khớp với owedEmptyQty
+                supplierCylinderTransactionRepository.save(SupplierCylinderTransaction.builder()
+                        .supplier(supplier)
+                        .transactionType(SupplierCylinderTransactionType.ADJUST)
+                        .quantityChange(current)
+                        .balanceAfter(current)
+                        .performedBy(performedBy)
+                        .notes("Số dư vỏ đầu kỳ")
+                        .createdAt(timestamp)
+                        .build());
+                return;
+            }
+
+            int balance = importQty;
+            supplierCylinderTransactionRepository.save(SupplierCylinderTransaction.builder()
+                    .supplier(supplier)
+                    .transactionType(SupplierCylinderTransactionType.DEBT_IMPORT)
+                    .quantityChange(importQty)
+                    .balanceAfter(balance)
+                    .performedBy(performedBy)
+                    .notes("Nhập hàng đợt đầu trong tháng")
+                    .createdAt(timestamp)
+                    .build());
+
+            balance -= returnedQty;
+            supplierCylinderTransactionRepository.save(SupplierCylinderTransaction.builder()
+                    .supplier(supplier)
+                    .transactionType(SupplierCylinderTransactionType.RETURN)
+                    .quantityChange(-returnedQty)
+                    .balanceAfter(balance)
+                    .performedBy(performedBy)
+                    .notes("Trả vỏ đợt 1")
+                    .createdAt(timestamp.plusDays(5))
+                    .build());
+
+            supplier.setOwedEmptyQty(balance);
+            supplierRepository.save(supplier);
+            log.info("-> Đã seed sổ vỏ NCC {}: nhập {} - trả {} = còn nợ {}", supplierName, importQty, returnedQty, balance);
+        });
     }
 }

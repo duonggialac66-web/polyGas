@@ -248,8 +248,8 @@ function validateExpenseForm() {
 async function loadExpenses() {
   loading.value = true
   try {
-    const data = await expenseService.getExpensesByDate(selectedDate.value)
-    expenses.value = data || []
+    const res = await expenseService.getExpensesByDate(selectedDate.value)
+    expenses.value = res?.data || []
   } catch (err) {
     console.error('Lỗi tải danh sách chi phí:', err)
   } finally {

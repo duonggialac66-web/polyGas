@@ -1,32 +1,32 @@
 <template>
   <ShopShell>
-    <div class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-      <div class="flex flex-wrap items-end justify-between gap-4">
+    <div class="mx-auto max-w-[1400px] px-5 py-10 sm:px-8 sm:py-14">
+      <div class="flex flex-wrap items-end justify-between gap-5 border-b border-shop-line pb-8">
         <div>
-          <h1 class="text-2xl font-extrabold tracking-tight text-shop-ink sm:text-3xl">Đơn gas của tôi</h1>
-          <p class="mt-2 text-sm text-shop-muted">Theo dõi tiến độ giao gas, xem lại lịch sử và tự huỷ đơn khi cần.</p>
+          <p class="shop-eyebrow text-shop-primary">Lịch sử đặt gas</p>
+          <h1 v-reveal="{ variant: 'mask', delay: 60 }" class="shop-display mt-3 text-[clamp(2.2rem,5vw,3.6rem)] text-shop-ink">
+            Đơn gas<span class="text-shop-primary">.</span>
+          </h1>
+          <p class="mt-3 max-w-lg text-[13px] leading-6 text-shop-muted">
+            Theo dõi tiến độ giao gas, xem lại lịch sử và tự huỷ đơn khi cần.
+          </p>
         </div>
-        <RouterLink
-          to="/shop"
-          class="inline-flex items-center gap-2 rounded-xl border border-shop-line bg-white px-4 py-2.5 text-sm font-bold text-shop-ink transition hover:border-shop-primary hover:text-shop-primary"
-        >
-          <ShopIcon name="plus" size="sm" />
+        <RouterLink to="/shop" class="shop-pill text-[13px]">
           Đặt thêm gas
+          <span class="shop-pill-chip"><ShopIcon name="plus" size="sm" /></span>
         </RouterLink>
       </div>
 
       <!-- Bộ lọc trạng thái -->
-      <div class="mt-6 flex gap-2 overflow-x-auto pb-1">
+      <div class="mt-6 flex gap-6 overflow-x-auto border-b border-shop-line pb-0">
         <button
           v-for="tab in tabs"
           :key="tab.value"
           type="button"
-          class="shrink-0 rounded-full border px-4 py-2 text-xs font-bold transition"
-          :class="
-            activeTab === tab.value
-              ? 'border-shop-primary bg-shop-primary text-white'
-              : 'border-shop-line bg-white text-shop-muted hover:border-shop-primary hover:text-shop-primary'
-          "
+          class="shop-eyebrow shrink-0 border-b-2 pb-3 transition duration-200"
+          :class="activeTab === tab.value
+            ? 'border-shop-primary text-shop-primary'
+            : 'border-transparent text-shop-faint hover:text-shop-ink'"
           @click="activeTab = tab.value"
         >
           {{ tab.label }}
@@ -34,24 +34,25 @@
       </div>
 
       <!-- Đang tải -->
-      <div v-if="loading" class="mt-6 space-y-4">
-        <div v-for="n in 3" :key="n" class="h-40 animate-pulse rounded-2xl border border-shop-line bg-white"></div>
+      <div v-if="loading" class="mt-8 space-y-4">
+        <div v-for="n in 3" :key="n" class="h-44 animate-pulse rounded-2xl border border-shop-line bg-shop-panel"></div>
       </div>
 
-      <div v-else-if="errorMessage" class="mt-6 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-700">
+      <div v-else-if="errorMessage" class="mt-8 rounded-xl border border-shop-accent/40 bg-shop-accent-soft px-5 py-4 text-sm text-shop-accent">
         {{ errorMessage }}
         <button type="button" class="ml-2 font-bold underline" @click="loadOrders">Thử lại</button>
       </div>
 
       <!-- Chưa đăng nhập -->
-      <div v-else-if="!isLoggedIn" class="mt-6 rounded-2xl border border-dashed border-shop-line bg-white px-6 py-16 text-center">
-        <span class="mx-auto grid h-14 w-14 place-items-center rounded-full bg-shop-surface text-shop-primary">
+      <div v-else-if="!isLoggedIn" class="mt-8 rounded-2xl border border-dashed border-shop-line px-6 py-20 text-center">
+        <span class="mx-auto grid h-14 w-14 place-items-center rounded-full border border-shop-line text-shop-primary">
           <ShopIcon name="user" size="lg" />
         </span>
-        <p class="mt-4 text-base font-bold text-shop-ink">Bạn chưa đăng nhập</p>
-        <p class="mt-1 text-sm text-shop-muted">Đăng nhập bằng tài khoản khách hàng để xem đơn gas đã đặt.</p>
-        <RouterLink to="/login" class="mt-5 inline-flex rounded-xl bg-shop-primary px-5 py-3 text-sm font-bold text-white transition hover:bg-shop-primary-dark">
+        <p class="shop-cond mt-5 text-2xl text-shop-ink">Bạn chưa đăng nhập</p>
+        <p class="mt-2 text-[13px] text-shop-muted">Đăng nhập bằng tài khoản khách hàng để xem đơn gas đã đặt.</p>
+        <RouterLink to="/login" class="shop-pill mt-6 text-[13px]">
           Đăng nhập ngay
+          <span class="shop-pill-chip"><ShopIcon name="arrowRight" size="sm" /></span>
         </RouterLink>
       </div>
 
@@ -60,104 +61,105 @@
         <article
           v-for="order in filteredOrders"
           :key="order.id"
-          class="overflow-hidden rounded-2xl border border-shop-line bg-white"
+          class="overflow-hidden rounded-2xl border border-shop-line bg-shop-panel"
         >
-          <header class="flex flex-wrap items-center justify-between gap-3 border-b border-shop-line bg-shop-canvas/60 px-5 py-3.5">
+          <header class="flex flex-wrap items-center justify-between gap-3 border-b border-shop-line px-5 py-4">
             <div class="flex flex-wrap items-center gap-3">
-              <p class="text-sm font-extrabold tracking-tight text-shop-ink">{{ order.orderCode }}</p>
-              <span class="rounded-full px-2.5 py-1 text-[11px] font-bold ring-1" :class="statusMeta(order.status).classes">
+              <p class="shop-num text-sm font-bold text-shop-ink">{{ order.orderCode }}</p>
+              <span class="shop-eyebrow flex items-center gap-2 rounded-full border px-2.5 py-1.5" :class="toneOf(order.status)">
+                <span class="h-1.5 w-1.5 rounded-full bg-current"></span>
                 {{ order.statusLabel || statusMeta(order.status).label }}
               </span>
             </div>
-            <p class="text-xs font-medium text-shop-muted">{{ formatDateTime(order.createdAt) }}</p>
+            <p class="shop-eyebrow text-shop-faint">{{ formatDateTime(order.createdAt) }}</p>
           </header>
 
           <!-- Tiến trình -->
-          <div v-if="order.status !== 'CANCELLED'" class="border-b border-shop-line px-5 py-4">
-            <ol class="flex items-center">
-              <li v-for="(step, index) in progressFor(order)" :key="step.value" class="flex flex-1 items-center last:flex-none">
-                <div class="flex flex-col items-center gap-1.5">
+          <div v-if="order.status !== 'CANCELLED'" class="border-b border-shop-line px-5 py-5">
+            <ol class="flex items-start">
+              <li v-for="(step, index) in progressFor(order)" :key="step.value" class="flex flex-1 items-start last:flex-none">
+                <div class="flex w-16 flex-col items-center gap-2.5">
                   <span
-                    class="grid h-7 w-7 place-items-center rounded-full text-[11px] font-bold ring-1"
-                    :class="step.reached ? 'bg-shop-primary text-white ring-shop-primary' : 'bg-white text-shop-muted ring-shop-line'"
+                    class="grid h-7 w-7 place-items-center rounded-full border text-[11px] font-bold"
+                    :class="step.reached ? 'border-shop-primary bg-shop-primary text-shop-cream' : 'border-shop-line text-shop-faint'"
                   >
                     <ShopIcon v-if="step.reached" name="check" size="sm" />
                     <template v-else>{{ index + 1 }}</template>
                   </span>
-                  <span
-                    class="whitespace-nowrap text-[11px] font-semibold"
-                    :class="step.reached ? 'text-shop-ink' : 'text-shop-muted'"
-                  >
+                  <span class="shop-eyebrow whitespace-nowrap" :class="step.reached ? 'text-shop-ink' : 'text-shop-faint'">
                     {{ step.label }}
                   </span>
                 </div>
                 <span
                   v-if="index < progressSteps.length - 1"
-                  class="mx-2 mb-5 h-0.5 flex-1 rounded-full"
-                  :class="step.reached ? 'bg-shop-primary/40' : 'bg-shop-line'"
+                  class="mt-3.5 h-px flex-1"
+                  :class="step.reached ? 'bg-shop-primary/50' : 'bg-shop-line'"
                 ></span>
               </li>
             </ol>
           </div>
 
-          <div v-else class="border-b border-shop-line bg-rose-50/40 px-5 py-3">
-            <p class="text-xs font-medium text-rose-700">
+          <div v-else class="border-b border-shop-line bg-shop-accent-soft px-5 py-3">
+            <p class="text-xs font-medium text-shop-danger">
               Đơn đã huỷ<span v-if="order.cancelReason"> · Lý do: {{ order.cancelReason }}</span>
             </p>
           </div>
 
           <!-- Sản phẩm -->
           <ul class="divide-y divide-shop-line">
-            <li v-for="item in order.items" :key="item.id" class="flex items-center gap-4 px-5 py-3.5">
+            <li v-for="item in order.items" :key="item.id" class="flex items-center gap-4 px-5 py-4">
               <RouterLink
                 :to="`/shop/product/${item.inventoryId}`"
-                class="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-shop-surface"
+                class="h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-shop-line bg-shop-surface"
               >
                 <img
                   :src="resolveImageUrl(imageFor(item.inventoryId))"
                   :alt="item.containerType"
-                  class="h-full w-full object-contain p-1"
-                  @error="(e) => (e.target.src = FALLBACK_IMAGE)"
+                  class="h-full w-full object-contain p-1.5"
+                  @error="(e) => (e.target.src = FALLBACK_IMAGE_DARK)"
                 />
               </RouterLink>
               <div class="min-w-0 flex-1">
-                <RouterLink :to="`/shop/product/${item.inventoryId}`" class="block truncate text-sm font-bold text-shop-ink hover:text-shop-primary">
+                <RouterLink
+                  :to="`/shop/product/${item.inventoryId}`"
+                  class="shop-cond block truncate text-lg text-shop-ink transition hover:text-shop-primary"
+                >
                   {{ item.containerType }}
                 </RouterLink>
                 <p class="mt-0.5 text-xs text-shop-muted">
                   {{ item.quantity }} bình × {{ formatCurrency(item.unitPrice) }}
                 </p>
               </div>
-              <p class="shrink-0 text-sm font-extrabold text-shop-ink">{{ formatCurrency(item.subtotal) }}</p>
+              <p class="shop-display shrink-0 text-lg text-shop-ink">{{ formatCurrency(item.subtotal) }}</p>
             </li>
           </ul>
 
           <!-- Chân thẻ -->
           <footer class="flex flex-wrap items-start justify-between gap-4 border-t border-shop-line px-5 py-4">
-            <div class="min-w-0 space-y-1 text-xs text-shop-muted">
+            <div class="min-w-0 space-y-1.5 text-xs text-shop-muted">
               <p class="flex items-start gap-1.5">
-                <ShopIcon name="mapPin" size="sm" class="mt-0.5 shrink-0" />
+                <ShopIcon name="mapPin" size="sm" class="mt-0.5 shrink-0 text-shop-primary" />
                 <span class="line-clamp-2">{{ order.deliveryAddress }}</span>
               </p>
               <p v-if="order.notes" class="flex items-start gap-1.5">
-                <ShopIcon name="receipt" size="sm" class="mt-0.5 shrink-0" />
+                <ShopIcon name="receipt" size="sm" class="mt-0.5 shrink-0 text-shop-primary" />
                 <span class="line-clamp-1">{{ order.notes }}</span>
               </p>
               <p v-if="order.assignedEmployeeName" class="flex items-center gap-1.5 font-semibold text-shop-ink">
-                <ShopIcon name="truck" size="sm" />
+                <ShopIcon name="truck" size="sm" class="text-shop-primary" />
                 Shipper: {{ order.assignedEmployeeName }}
               </p>
             </div>
 
             <div class="flex items-center gap-3">
               <div class="text-right">
-                <p class="text-[11px] font-semibold uppercase tracking-wide text-shop-muted">Tổng tiền</p>
-                <p class="text-lg font-extrabold text-shop-primary">{{ formatCurrency(order.totalAmount) }}</p>
+                <p class="shop-label">Tổng tiền</p>
+                <p class="shop-display mt-1 text-xl text-shop-ink">{{ formatCurrency(order.totalAmount) }}</p>
               </div>
               <button
                 v-if="order.status === 'PENDING'"
                 type="button"
-                class="rounded-xl border border-shop-line px-4 py-2.5 text-xs font-bold text-shop-danger transition hover:border-shop-danger hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-60"
+                class="rounded-full border border-shop-line px-4 py-2.5 text-xs font-bold text-shop-danger transition hover:border-shop-danger disabled:cursor-not-allowed disabled:opacity-60"
                 :disabled="cancellingId === order.id"
                 @click="cancelOrder(order)"
               >
@@ -169,17 +171,17 @@
       </div>
 
       <!-- Trống -->
-      <div v-else class="mt-6 rounded-2xl border border-dashed border-shop-line bg-white px-6 py-16 text-center">
-        <span class="mx-auto grid h-14 w-14 place-items-center rounded-full bg-shop-surface text-shop-primary">
+      <div v-else class="mt-8 rounded-2xl border border-dashed border-shop-line px-6 py-20 text-center">
+        <span class="mx-auto grid h-14 w-14 place-items-center rounded-full border border-shop-line text-shop-primary">
           <ShopIcon name="package" size="lg" />
         </span>
-        <p class="mt-4 text-base font-bold text-shop-ink">
+        <p class="shop-cond mt-5 text-2xl text-shop-ink">
           {{ activeTab === 'ALL' ? 'Bạn chưa có đơn gas nào' : 'Không có đơn ở trạng thái này' }}
         </p>
-        <p class="mt-1 text-sm text-shop-muted">Đặt bình gas đầu tiên, chúng tôi giao trong 2 giờ nội thành.</p>
-        <RouterLink to="/shop" class="mt-5 inline-flex items-center gap-2 rounded-xl bg-shop-primary px-5 py-3 text-sm font-bold text-white transition hover:bg-shop-primary-dark">
+        <p class="mt-2 text-[13px] text-shop-muted">Đặt bình gas đầu tiên, chúng tôi giao trong 2 giờ nội thành.</p>
+        <RouterLink to="/shop" class="shop-pill mt-6 text-[13px]">
           Xem bảng giá gas
-          <ShopIcon name="arrowRight" size="sm" />
+          <span class="shop-pill-chip"><ShopIcon name="arrowRight" size="sm" /></span>
         </RouterLink>
       </div>
     </div>
@@ -193,7 +195,7 @@ import ShopShell from '../../components/shop/ShopShell.vue'
 import { isLoggedIn as checkLoggedIn } from '../../services/api.js'
 import shopService from '../../services/shopService.js'
 import {
-  FALLBACK_IMAGE,
+  FALLBACK_IMAGE_DARK,
   formatCurrency,
   formatDateTime,
   resolveImageUrl,
@@ -218,6 +220,16 @@ const progressSteps = [
 
 const STEP_ORDER = ['PENDING', 'CONFIRMED', 'ASSIGNED', 'DELIVERING', 'COMPLETED']
 
+// Tông màu trạng thái cho nền tối (ORDER_STATUS_META trong utils dùng cho nền sáng)
+const STATUS_TONE = {
+  PENDING: 'border-[#f5c451]/40 text-[#f5c451]',
+  CONFIRMED: 'border-[#7cc7ff]/40 text-[#7cc7ff]',
+  ASSIGNED: 'border-[#a99bff]/40 text-[#a99bff]',
+  DELIVERING: 'border-shop-primary/50 text-shop-primary',
+  COMPLETED: 'border-shop-primary/50 text-shop-primary',
+  CANCELLED: 'border-shop-danger/40 text-shop-danger'
+}
+
 const isLoggedIn = ref(checkLoggedIn())
 const orders = ref([])
 const imageMap = ref({})
@@ -235,6 +247,10 @@ const filteredOrders = computed(() => {
     return order.status === activeTab.value
   })
 })
+
+function toneOf(status) {
+  return STATUS_TONE[status] || 'border-shop-line text-shop-muted'
+}
 
 // Đơn có thể ở ASSIGNED — vẫn tính là đã qua bước "Xác nhận" trên tiến trình
 function progressFor(order) {

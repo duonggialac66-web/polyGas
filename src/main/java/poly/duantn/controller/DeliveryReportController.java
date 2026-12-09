@@ -16,15 +16,20 @@ import poly.duantn.entity.Customer;
 import poly.duantn.entity.DeliveryReport;
 import poly.duantn.entity.Inventory;
 import poly.duantn.entity.User;
+import poly.duantn.entity.enums.CustomerOrderStatus;
 import poly.duantn.entity.enums.PaymentStatus;
 import poly.duantn.entity.enums.Role;
+import poly.duantn.entity.enums.StockQuantityType;
+import poly.duantn.entity.enums.StockTransactionType;
 import poly.duantn.exception.BadRequestException;
 import poly.duantn.exception.ResourceNotFoundException;
+import poly.duantn.repository.CustomerOrderRepository;
 import poly.duantn.repository.CustomerRepository;
 import poly.duantn.repository.DeliveryReportRepository;
 import poly.duantn.repository.InventoryRepository;
 import poly.duantn.repository.UserRepository;
 import poly.duantn.service.DeliveryReportService;
+import poly.duantn.service.StockTransactionService;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -47,7 +52,9 @@ public class DeliveryReportController {
         private final InventoryRepository inventoryRepository;
         private final UserRepository userRepository;
         private final CustomerRepository customerRepository;
+        private final CustomerOrderRepository customerOrderRepository;
         private final DeliveryReportService deliveryReportService;
+        private final StockTransactionService stockTransactionService;
 
         /**
          * Lấy lịch sử giao hàng theo khoảng ngày (fromDate, toDate) của shipper hoặc toàn hệ thống
@@ -157,15 +164,49 @@ public class DeliveryReportController {
                                                 .orElseGet(() -> findOrCreateInventoryByType(containerType))
                                 : findOrCreateInventoryByType(containerType);
 
-                // Kiểm tra tồn kho bình đầy
-                if (inventory.getFullQuantity() < quantity) {
-                        throw new BadRequestException("Số lượng bình đầy trong kho (" + inventory.getFullQuantity()
-                                        + ") không đủ để giao!");
-                }
+                int emptyReturned = request.getEmptyReturnedQty() != null && request.getEmptyReturnedQty() > 0
+                                ? request.getEmptyReturnedQty()
+                                : (request.getReturnedShells() != null ? request.getReturnedShells() : 0);
+                int damagedEmpty = request.getDamagedEmptyQty() != null ? request.getDamagedEmptyQty() : 0;
 
-                // Tự động trừ tồn kho bình đầy khi giao thành công
-                inventory.setFullQuantity(inventory.getFullQuantity() - quantity);
-                inventoryRepository.save(inventory);
+                // Đơn khách đã chốt COMPLETED thì tồn kho đã được trừ ở bước chốt đơn — không trừ lần nữa
+                boolean linkedOrderCompleted = request.getCustomerOrderId() != null
+                                && customerOrderRepository.findById(request.getCustomerOrderId())
+                                                .map(o -> o.getStatus() == CustomerOrderStatus.COMPLETED)
+                                                .orElse(false);
+
+                if (!linkedOrderCompleted) {
+                        int fullBefore = inventory.getFullQuantity() != null ? inventory.getFullQuantity() : 0;
+                        int emptyBefore = inventory.getEmptyQuantity() != null ? inventory.getEmptyQuantity() : 0;
+
+                        // Kiểm tra tồn kho bình đầy
+                        if (fullBefore < quantity) {
+                                throw new BadRequestException("Số lượng bình đầy trong kho (" + fullBefore
+                                                + ") không đủ để giao!");
+                        }
+
+                        // Tự động trừ tồn kho bình đầy khi giao thành công và cộng vỏ khách trả về
+                        int fullAfter = fullBefore - quantity;
+                        int emptyAfter = emptyBefore + emptyReturned;
+                        inventory.setFullQuantity(fullAfter);
+                        inventory.setEmptyQuantity(emptyAfter);
+                        inventoryRepository.save(inventory);
+
+                        String customerLabel = request.getCustomerName().trim();
+                        stockTransactionService.recordChange(inventory, StockTransactionType.SALE,
+                                        StockQuantityType.FULL, fullBefore, fullAfter,
+                                        request.getCustomerOrderId() != null ? request.getCustomerOrderId().toString() : null,
+                                        "Xuất bán cho khách " + customerLabel);
+                        if (emptyAfter != emptyBefore) {
+                                stockTransactionService.recordChange(inventory, StockTransactionType.SALE,
+                                                StockQuantityType.EMPTY, emptyBefore, emptyAfter,
+                                                request.getCustomerOrderId() != null ? request.getCustomerOrderId().toString() : null,
+                                                "Thu vỏ từ khách " + customerLabel);
+                        }
+                } else {
+                        log.info("Bỏ qua trừ tồn kho vì đơn khách {} đã ở trạng thái Hoàn thành",
+                                        request.getCustomerOrderId());
+                }
 
                 // Tìm khách hàng (nếu có customerId)
                 Customer customer = null;
@@ -185,11 +226,6 @@ public class DeliveryReportController {
                                                         .orElseGet(() -> userRepository.findAll().stream().findFirst()
                                                                         .orElse(null)));
                 }
-
-                int emptyReturned = request.getEmptyReturnedQty() != null && request.getEmptyReturnedQty() > 0
-                                ? request.getEmptyReturnedQty()
-                                : (request.getReturnedShells() != null ? request.getReturnedShells() : 0);
-                int damagedEmpty = request.getDamagedEmptyQty() != null ? request.getDamagedEmptyQty() : 0;
 
                 PaymentStatus paymentStatus = request.getPaymentStatus() != null ? request.getPaymentStatus()
                                 : PaymentStatus.PAID;

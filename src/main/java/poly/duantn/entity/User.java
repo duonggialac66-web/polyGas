@@ -10,7 +10,7 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 @Entity
-@Table(name = "users")
+@Table(name = "nguoi_dung")
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -22,49 +22,45 @@ public class User {
     @Column(name = "id", updatable = false, nullable = false)
     private UUID id;
 
-    @Column(name = "name", nullable = false, columnDefinition = "NVARCHAR(255)")
+    @Column(name = "ten", nullable = false, columnDefinition = "NVARCHAR(255)")
     private String name;
 
-    @Column(name = "username", nullable = false, unique = true, length = 100)
+    @Column(name = "ten_dang_nhap", nullable = false, unique = true, length = 100)
     private String username;
 
-    @Column(name = "password", nullable = false)
+    @Column(name = "mat_khau", nullable = false)
     private String password;
 
-    /**
-     * Thời điểm đổi mật khẩu gần nhất — dùng để vô hiệu hoá JWT cũ.
-     * Token phát hành trước mốc này sẽ bị JwtAuthenticationFilter từ chối.
-     */
-    @Column(name = "password_changed_at")
+    @Column(name = "thay_mat_khau_luc")
     private LocalDateTime passwordChangedAt;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "role", nullable = false, length = 50)
+    @Column(name = "vai_tro", nullable = false, length = 50)
     @Builder.Default
     private Role role = Role.EMPLOYEE;
 
-    @Column(name = "phone", length = 20)
+    @Column(name = "so_dien_thoai", length = 20)
     private String phone;
 
-    @Column(name = "start_date")
+    @Column(name = "ngay_vao_lam")
     private LocalDate startDate;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "status", nullable = false, length = 20)
+    @Column(name = "trang_thai", nullable = false, length = 20)
     @Builder.Default
     private UserStatus status = UserStatus.ACTIVE;
 
-    @Column(name = "base_salary", nullable = false)
+    @Column(name = "luong_co_ban", nullable = false)
     @Builder.Default
     private Double baseSalary = 0.0;
 
-    @Column(name = "avatar_url", length = 500)
+    @Column(name = "anh_dai_dien", length = 500)
     private String avatarUrl;
 
-    @Column(name = "created_at", nullable = false, updatable = false)
+    @Column(name = "ngay_tao", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
-    @Column(name = "updated_at", nullable = false)
+    @Column(name = "ngay_cap_nhat", nullable = false)
     private LocalDateTime updatedAt;
 
     @PrePersist
@@ -87,4 +83,3 @@ public class User {
         this.updatedAt = LocalDateTime.now();
     }
 }
-

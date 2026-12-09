@@ -58,6 +58,11 @@ public interface DeliveryReportRepository extends JpaRepository<DeliveryReport, 
     List<DeliveryReport> findByInventoryId(UUID inventoryId);
 
     /**
+     * Kiểm tra đơn khách đã có phiếu giao gas hay chưa (tránh trừ tồn kho hai lần)
+     */
+    boolean existsByCustomerOrderId(UUID customerOrderId);
+
+    /**
      * Lọc báo cáo giao hàng trong khoảng thời gian
      */
     List<DeliveryReport> findByReportDateBetween(LocalDate startDate, LocalDate endDate);

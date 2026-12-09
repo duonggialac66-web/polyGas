@@ -20,7 +20,9 @@ import java.util.UUID;
 @Builder
 public class ExpenseRequest {
 
-    @NotNull(message = "Mã nhân viên (employeeId) không được để trống")
+    /**
+     * Mã nhân viên. Nếu không truyền, controller sẽ tự lấy từ JWT token.
+     */
     private UUID employeeId;
 
     private LocalDate expenseDate;

@@ -11,10 +11,10 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Entity bảng stocktakes: Phiếu kiểm kê kho định kỳ
+ * Entity bảng phieu_kiem_ke: Phiếu kiểm kê kho định kỳ
  */
 @Entity
-@Table(name = "stocktakes")
+@Table(name = "phieu_kiem_ke")
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -28,29 +28,29 @@ public class Stocktake {
     @Column(name = "id", updatable = false, nullable = false)
     private UUID id;
 
-    @Column(name = "stocktake_code", nullable = false, unique = true, length = 50, columnDefinition = "NVARCHAR(50)")
+    @Column(name = "ma_phieu", nullable = false, unique = true, length = 50, columnDefinition = "NVARCHAR(50)")
     private String stocktakeCode;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "created_by", nullable = false)
+    @JoinColumn(name = "nguoi_tao_id", nullable = false)
     private User createdBy;
 
-    @Column(name = "stocktake_date", nullable = false)
+    @Column(name = "ngay_kiem_ke", nullable = false)
     private LocalDate stocktakeDate;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "status", nullable = false, length = 20, columnDefinition = "NVARCHAR(20)")
+    @Column(name = "trang_thai", nullable = false, length = 20, columnDefinition = "NVARCHAR(20)")
     @Builder.Default
     private StocktakeStatus status = StocktakeStatus.DRAFT;
 
-    @Column(name = "notes", length = 1000, columnDefinition = "NVARCHAR(1000)")
+    @Column(name = "ghi_chu", length = 1000, columnDefinition = "NVARCHAR(1000)")
     private String notes;
 
     @OneToMany(mappedBy = "stocktake", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<StocktakeItem> items = new ArrayList<>();
 
-    @Column(name = "created_at", nullable = false, updatable = false)
+    @Column(name = "ngay_tao", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
     /**

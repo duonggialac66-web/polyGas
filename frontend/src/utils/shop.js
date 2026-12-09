@@ -24,6 +24,23 @@ export const FALLBACK_IMAGE =
   )
 
 /**
+ * Bản dự phòng cho cổng khách hàng (nền blush): khung kem + nét hồng,
+ * tránh khối trắng chói khi ảnh sản phẩm lỗi trong theme "tiệm kem phố".
+ */
+export const FALLBACK_IMAGE_DARK =
+  'data:image/svg+xml;charset=UTF-8,' +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="360" viewBox="0 0 360 360">
+      <rect width="360" height="360" fill="#f3f5f8"/>
+      <g fill="none" stroke="#c2410c" stroke-opacity="0.65" stroke-width="6" stroke-linecap="square">
+        <rect x="130" y="110" width="100" height="150" rx="8"/>
+        <path d="M165 110v-18h30v18"/>
+        <path d="M180 150v70"/>
+      </g>
+    </svg>`
+  )
+
+/**
  * Ảnh trả về từ API có 3 dạng: URL tuyệt đối, /uploads/... (backend), /products/... (frontend public)
  */
 export function resolveImageUrl(url) {

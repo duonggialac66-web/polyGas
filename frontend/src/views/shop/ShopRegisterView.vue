@@ -1,112 +1,131 @@
 <template>
   <ShopShell>
-    <div class="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-      <div class="grid gap-8 lg:grid-cols-[1fr_1.1fr] lg:items-start">
+    <div class="mx-auto max-w-[1400px] px-5 py-10 sm:px-8 sm:py-14">
+      <div class="grid gap-6 lg:grid-cols-[1fr_1.1fr] lg:items-start lg:gap-8">
         <!-- Giới thiệu quyền lợi -->
-        <section class="rounded-3xl bg-shop-ink p-8 text-white">
-          <span class="grid h-12 w-12 place-items-center rounded-2xl bg-shop-primary text-white">
-            <ShopIcon name="flame" size="lg" />
-          </span>
-          <h1 class="mt-5 text-2xl font-extrabold leading-tight tracking-tight sm:text-3xl">
-            Mở tài khoản đặt gas online
-          </h1>
-          <p class="mt-3 text-sm leading-6 text-slate-300">
-            Dành cho hộ gia đình, quán ăn và đại lý. Đặt gas 24/7, theo dõi đơn và quản lý vỏ bình đang nợ.
-          </p>
+        <section class="relative overflow-hidden rounded-2xl border border-shop-line bg-shop-panel p-7 sm:p-10">
+          <div class="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-shop-primary/20 blur-[70px]"></div>
 
-          <ul class="mt-6 space-y-3.5">
-            <li v-for="benefit in benefits" :key="benefit.title" class="flex items-start gap-3">
-              <span class="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-white/10 text-shop-accent">
-                <ShopIcon :name="benefit.icon" size="sm" />
-              </span>
-              <div>
-                <p class="text-sm font-bold">{{ benefit.title }}</p>
-                <p class="mt-0.5 text-xs leading-5 text-slate-400">{{ benefit.description }}</p>
-              </div>
-            </li>
-          </ul>
+          <div class="relative">
+            <span class="grid h-11 w-11 place-items-center rounded-full border border-shop-primary/50 text-shop-primary">
+              <ShopIcon name="flame" size="lg" />
+            </span>
+            <p class="shop-eyebrow mt-6 text-shop-primary">Khách hàng mới</p>
+            <h1 v-reveal="{ variant: 'mask', delay: 60 }" class="shop-display mt-3 text-[clamp(2rem,4.4vw,3.1rem)] text-shop-ink">
+              Mở tài khoản<span class="text-shop-primary">.</span>
+            </h1>
+            <p class="mt-4 text-[13px] leading-6 text-shop-muted">
+              Dành cho hộ gia đình, quán ăn và đại lý. Đặt gas 24/7, theo dõi đơn và quản lý vỏ bình đang nợ.
+            </p>
 
-          <p class="mt-8 rounded-xl bg-white/5 px-4 py-3 text-xs leading-5 text-slate-300">
-            Đã có tài khoản?
-            <RouterLink to="/login" class="font-bold text-white underline">Đăng nhập tại đây</RouterLink>
-          </p>
+            <ul class="mt-8 divide-y divide-shop-line border-y border-shop-line">
+              <li v-for="benefit in benefits" :key="benefit.title" class="flex items-start gap-3.5 py-4">
+                <span class="mt-0.5 text-shop-primary">
+                  <ShopIcon :name="benefit.icon" size="md" />
+                </span>
+                <div>
+                  <p class="shop-cond text-lg text-shop-ink">{{ benefit.title }}</p>
+                  <p class="mt-1 text-xs leading-5 text-shop-muted">{{ benefit.description }}</p>
+                </div>
+              </li>
+            </ul>
+
+            <p class="mt-6 text-xs leading-5 text-shop-muted">
+              Đã có tài khoản?
+              <RouterLink to="/login" class="font-bold text-shop-primary underline decoration-shop-primary/40 underline-offset-4">Đăng nhập tại đây</RouterLink>
+            </p>
+          </div>
         </section>
 
         <!-- Form đăng ký -->
-        <form class="rounded-2xl border border-shop-line bg-white" @submit.prevent="submitRegister">
-          <header class="border-b border-shop-line px-5 py-4">
-            <h2 class="text-sm font-bold uppercase tracking-wider text-shop-ink">Thông tin đăng ký</h2>
-            <p class="mt-1 text-xs text-shop-muted">Các trường có dấu * là bắt buộc.</p>
+        <form class="rounded-2xl border border-shop-line bg-shop-panel" @submit.prevent="submitRegister">
+          <header class="border-b border-shop-line px-5 py-4 sm:px-6">
+            <h2 class="shop-eyebrow text-shop-muted">Thông tin đăng ký</h2>
+            <p class="mt-2 text-xs text-shop-faint">Các trường có dấu * là bắt buộc.</p>
           </header>
 
-          <div class="space-y-4 px-5 py-5">
+          <div class="space-y-5 px-5 py-6 sm:px-6">
             <div class="grid gap-4 sm:grid-cols-2">
               <div>
-                <label for="name" class="block text-xs font-bold text-shop-ink">Tên khách hàng / Tên quán <span class="text-shop-danger">*</span></label>
+                <label for="name" class="shop-label">
+                  Tên khách hàng / Tên quán <span class="text-shop-accent">*</span>
+                </label>
                 <input
                   id="name"
                   v-model.trim="form.name"
                   type="text"
                   maxlength="255"
                   placeholder="Quán Ăn Bình Dân Cô Ba"
-                  class="mt-1.5 w-full rounded-xl border border-shop-line px-3 py-2.5 text-sm text-shop-ink placeholder:text-shop-muted focus:border-shop-primary focus:outline-none focus:ring-2 focus:ring-shop-primary/15"
+                  class="shop-input mt-2"
                 />
-                <p v-if="fieldErrors.name" class="mt-1 text-xs font-medium text-shop-danger">{{ fieldErrors.name }}</p>
+                <p v-if="fieldErrors.name" class="mt-1.5 text-xs font-medium text-shop-danger">{{ fieldErrors.name }}</p>
               </div>
 
               <div>
-                <label for="phone" class="block text-xs font-bold text-shop-ink">Số điện thoại <span class="text-shop-danger">*</span></label>
+                <label for="phone" class="shop-label">
+                  Số điện thoại <span class="text-shop-accent">*</span>
+                </label>
                 <input
                   id="phone"
                   v-model.trim="form.phone"
                   type="tel"
                   maxlength="10"
                   placeholder="0908123456"
-                  class="mt-1.5 w-full rounded-xl border border-shop-line px-3 py-2.5 text-sm text-shop-ink placeholder:text-shop-muted focus:border-shop-primary focus:outline-none focus:ring-2 focus:ring-shop-primary/15"
+                  class="shop-input mt-2"
                 />
-                <p v-if="fieldErrors.phone" class="mt-1 text-xs font-medium text-shop-danger">{{ fieldErrors.phone }}</p>
+                <p v-if="fieldErrors.phone" class="mt-1.5 text-xs font-medium text-shop-danger">{{ fieldErrors.phone }}</p>
               </div>
             </div>
 
             <div>
-              <label for="address" class="block text-xs font-bold text-shop-ink">Địa chỉ giao gas <span class="text-shop-danger">*</span></label>
+              <label for="address" class="shop-label">
+                Địa chỉ giao gas <span class="text-shop-accent">*</span>
+              </label>
               <textarea
                 id="address"
                 v-model.trim="form.address"
                 rows="2"
                 maxlength="500"
                 placeholder="Số nhà, đường, phường/xã, quận/huyện…"
-                class="mt-1.5 w-full rounded-xl border border-shop-line px-3 py-2.5 text-sm text-shop-ink placeholder:text-shop-muted focus:border-shop-primary focus:outline-none focus:ring-2 focus:ring-shop-primary/15"
+                class="shop-input mt-2"
               ></textarea>
-              <p v-if="fieldErrors.address" class="mt-1 text-xs font-medium text-shop-danger">{{ fieldErrors.address }}</p>
-              <button type="button" class="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-shop-primary hover:underline" @click="useCurrentLocation">
+              <p v-if="fieldErrors.address" class="mt-1.5 text-xs font-medium text-shop-danger">{{ fieldErrors.address }}</p>
+              <button
+                type="button"
+                class="mt-2.5 inline-flex items-center gap-1.5 text-xs font-semibold text-shop-primary transition hover:opacity-80"
+                @click="useCurrentLocation"
+              >
                 <ShopIcon name="mapPin" size="sm" />
                 {{ gpsStatus || 'Lấy GPS để shipper dẫn đường' }}
               </button>
             </div>
 
             <div>
-              <span class="block text-xs font-bold text-shop-ink">Loại khách hàng</span>
-              <div class="mt-1.5 grid grid-cols-2 gap-2">
+              <span class="shop-label">Loại khách hàng</span>
+              <div class="mt-2 grid grid-cols-2 gap-2">
                 <button
                   v-for="tier in tiers"
                   :key="tier.value"
                   type="button"
-                  class="rounded-xl border px-3 py-2.5 text-left transition"
+                  class="rounded-xl border px-3.5 py-3 text-left transition"
                   :class="form.customerTier === tier.value
                     ? 'border-shop-primary bg-shop-primary-soft'
-                    : 'border-shop-line bg-white hover:border-shop-primary'"
+                    : 'border-shop-line bg-shop-surface hover:border-shop-line-strong'"
                   @click="form.customerTier = tier.value"
                 >
-                  <span class="block text-xs font-bold text-shop-ink">{{ tier.label }}</span>
-                  <span class="mt-0.5 block text-[11px] leading-4 text-shop-muted">{{ tier.hint }}</span>
+                  <span class="shop-cond block text-base" :class="form.customerTier === tier.value ? 'text-shop-primary' : 'text-shop-ink'">
+                    {{ tier.label }}
+                  </span>
+                  <span class="mt-1 block text-[11px] leading-4 text-shop-muted">{{ tier.hint }}</span>
                 </button>
               </div>
             </div>
 
             <div class="grid gap-4 sm:grid-cols-2">
               <div>
-                <label for="username" class="block text-xs font-bold text-shop-ink">Tên đăng nhập <span class="text-shop-danger">*</span></label>
+                <label for="username" class="shop-label">
+                  Tên đăng nhập <span class="text-shop-accent">*</span>
+                </label>
                 <input
                   id="username"
                   v-model.trim="form.username"
@@ -114,13 +133,15 @@
                   maxlength="100"
                   autocomplete="username"
                   placeholder="quanba_co3"
-                  class="mt-1.5 w-full rounded-xl border border-shop-line px-3 py-2.5 text-sm text-shop-ink placeholder:text-shop-muted focus:border-shop-primary focus:outline-none focus:ring-2 focus:ring-shop-primary/15"
+                  class="shop-input mt-2"
                 />
-                <p v-if="fieldErrors.username" class="mt-1 text-xs font-medium text-shop-danger">{{ fieldErrors.username }}</p>
+                <p v-if="fieldErrors.username" class="mt-1.5 text-xs font-medium text-shop-danger">{{ fieldErrors.username }}</p>
               </div>
 
               <div>
-                <label for="password" class="block text-xs font-bold text-shop-ink">Mật khẩu <span class="text-shop-danger">*</span></label>
+                <label for="password" class="shop-label">
+                  Mật khẩu <span class="text-shop-accent">*</span>
+                </label>
                 <input
                   id="password"
                   v-model="form.password"
@@ -128,14 +149,16 @@
                   maxlength="100"
                   autocomplete="new-password"
                   placeholder="Tối thiểu 6 ký tự"
-                  class="mt-1.5 w-full rounded-xl border border-shop-line px-3 py-2.5 text-sm text-shop-ink placeholder:text-shop-muted focus:border-shop-primary focus:outline-none focus:ring-2 focus:ring-shop-primary/15"
+                  class="shop-input mt-2"
                 />
-                <p v-if="fieldErrors.password" class="mt-1 text-xs font-medium text-shop-danger">{{ fieldErrors.password }}</p>
+                <p v-if="fieldErrors.password" class="mt-1.5 text-xs font-medium text-shop-danger">{{ fieldErrors.password }}</p>
               </div>
             </div>
 
             <div>
-              <label for="confirm" class="block text-xs font-bold text-shop-ink">Nhập lại mật khẩu <span class="text-shop-danger">*</span></label>
+              <label for="confirm" class="shop-label">
+                Nhập lại mật khẩu <span class="text-shop-accent">*</span>
+              </label>
               <input
                 id="confirm"
                 v-model="form.confirmPassword"
@@ -143,25 +166,21 @@
                 maxlength="100"
                 autocomplete="new-password"
                 placeholder="Nhập lại mật khẩu"
-                class="mt-1.5 w-full rounded-xl border border-shop-line px-3 py-2.5 text-sm text-shop-ink placeholder:text-shop-muted focus:border-shop-primary focus:outline-none focus:ring-2 focus:ring-shop-primary/15"
+                class="shop-input mt-2"
               />
-              <p v-if="confirmError" class="mt-1 text-xs font-medium text-shop-danger">{{ confirmError }}</p>
+              <p v-if="confirmError" class="mt-1.5 text-xs font-medium text-shop-danger">{{ confirmError }}</p>
             </div>
 
-            <div v-if="errorMessage" class="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+            <div v-if="errorMessage" class="rounded-xl border border-shop-danger/40 bg-shop-accent-soft px-3 py-2 text-xs font-medium text-shop-danger">
               {{ errorMessage }}
             </div>
 
-            <button
-              type="submit"
-              class="flex w-full items-center justify-center gap-2 rounded-xl bg-shop-accent px-5 py-3 text-sm font-bold text-white transition hover:bg-shop-accent-dark disabled:cursor-not-allowed disabled:bg-slate-300"
-              :disabled="submitting"
-            >
-              <ShopIcon name="check" size="sm" />
+            <button type="submit" class="shop-pill w-full text-sm" :disabled="submitting">
               {{ submitting ? 'Đang tạo tài khoản…' : 'Tạo tài khoản & bắt đầu đặt gas' }}
+              <span class="shop-pill-chip"><ShopIcon name="check" size="sm" /></span>
             </button>
 
-            <p class="text-center text-[11px] leading-4 text-shop-muted">
+            <p class="text-center text-[11px] leading-4 text-shop-faint">
               Bằng việc đăng ký, bạn đồng ý nhận cuộc gọi xác nhận đơn từ tổng đài PolyGas.
             </p>
           </div>

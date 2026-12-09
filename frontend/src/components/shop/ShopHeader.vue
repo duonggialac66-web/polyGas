@@ -1,117 +1,173 @@
 <template>
-  <header class="sticky top-0 z-40 border-b border-shop-line bg-white/95 backdrop-blur">
-    <!-- Ưu đãi chạy trên cùng -->
-    <div class="bg-shop-ink text-white">
-      <div class="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2 text-xs sm:px-6 lg:px-8">
-        <p class="flex items-center gap-2 font-medium">
-          <ShopIcon name="truck" size="sm" class="text-shop-accent" />
-          Miễn phí giao trong 2 giờ nội thành · Đổi vỏ rỗng tận nơi
-        </p>
-        <a href="tel:19006868" class="hidden items-center gap-1.5 font-semibold hover:text-shop-accent sm:flex">
-          <ShopIcon name="phone" size="sm" />
-          1900 6868
-        </a>
+  <header
+    class="sticky top-0 z-40 transition-[transform,box-shadow] duration-500 ease-shop will-change-transform"
+    :class="[
+      hidden ? '-translate-y-[110%]' : 'translate-y-0',
+      scrolled ? 'shadow-[0_12px_28px_-14px_rgba(11,15,23,0.45)]' : ''
+    ]"
+  >
+    <!-- Dải băng chuyền kỹ thuật trên cùng: Thép đen + điểm nhấn Cam FPT -->
+    <div
+      class="overflow-hidden border-b border-[#f37021]/40 bg-[#0b0f17] text-slate-100"
+      :class="animateIn ? 'shop-in' : ''"
+      :style="{ '--in-delay': '40ms' }"
+    >
+      <div class="shop-tape shop-tape--fast">
+        <div v-for="copy in 2" :key="`tape-${copy}`" class="flex shrink-0 items-center">
+          <span
+            v-for="(item, index) in stripItems"
+            :key="`tape-${copy}-${index}`"
+            class="shop-eyebrow flex items-center gap-2 py-2 pl-6 text-slate-200"
+          >
+            <ShopIcon :name="item.icon" size="sm" class="text-[#f37021]" />
+            {{ item.text }}
+            <span class="ml-4 h-1.5 w-1.5 bg-[#f37021]"></span>
+          </span>
+        </div>
       </div>
     </div>
 
-    <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-      <div class="flex h-16 items-center gap-4">
-        <!-- Logo -->
-        <RouterLink to="/shop" class="flex shrink-0 items-center gap-2.5">
-          <span class="grid h-10 w-10 place-items-center rounded-xl bg-shop-primary text-white shadow-sm">
-            <ShopIcon name="flame" />
-          </span>
-          <span class="hidden sm:block">
-            <span class="block text-lg font-extrabold leading-tight tracking-tight text-shop-ink">PolyGas</span>
-            <span class="block text-[11px] font-medium text-shop-muted">Đặt gas online</span>
-          </span>
-        </RouterLink>
+    <div
+      class="border-b-2 border-[#0b0f17] bg-white/95 backdrop-blur-md"
+      :class="animateIn ? 'shop-in' : ''"
+      :style="{ '--in-delay': '120ms' }"
+    >
+      <div class="mx-auto max-w-[1400px] px-4 sm:px-8">
+        <div class="flex items-center gap-3 transition-[height] duration-300" :class="scrolled ? 'h-[58px]' : 'h-[70px]'">
+          <!-- Thương hiệu plate cứng cáp -->
+          <RouterLink to="/shop" class="group flex shrink-0 items-center gap-3">
+            <span
+              class="grid h-10 w-10 place-items-center rounded-[4px] border-2 border-[#0b0f17] bg-[#f37021] text-[#0b0f17] shadow-[3px_3px_0_#0b0f17] transition duration-200 group-hover:-translate-x-0.5 group-hover:-translate-y-0.5"
+              :class="animateIn ? 'shop-in shop-in--scale' : ''"
+              :style="{ '--in-delay': '80ms' }"
+            >
+              <ShopIcon name="flame" size="sm" />
+            </span>
+            <span class="leading-none">
+              <span
+                class="block shop-cond text-[1.35rem] uppercase tracking-[0.02em] text-[#0b0f17] transition-transform duration-300"
+                :class="[scrolled ? 'scale-95' : 'scale-100', animateIn ? 'shop-in shop-in--mask' : '']"
+                :style="{ '--in-delay': '150ms' }"
+              >{{ brandName }}</span>
+              <span
+                class="block overflow-hidden shop-eyebrow text-[#c2410c] transition-all duration-300"
+                :class="scrolled ? 'mt-0 max-h-0 opacity-0' : 'mt-1 max-h-4 opacity-100'"
+              >{{ brandTagline }}</span>
+            </span>
+          </RouterLink>
 
-        <!-- Điều hướng chính -->
-        <nav class="hidden items-center gap-1 lg:flex">
+          <!-- Điều hướng chính: gạch Cam FPT trượt theo route đang mở -->
+          <nav ref="navEl" class="relative ml-8 hidden items-center gap-7 lg:flex">
+            <RouterLink
+              v-for="link in navLinks"
+              :key="link.to"
+              :to="link.to"
+              class="shop-eyebrow text-slate-600 transition-colors duration-200 hover:text-[#0b0f17]"
+              active-class="!text-[#c2410c]"
+            >
+              {{ link.label }}
+            </RouterLink>
+            <span
+              class="pointer-events-none absolute -bottom-2 h-[3px] bg-[#f37021] transition-all duration-300 ease-shop"
+              :style="{ left: indicator.left + 'px', width: indicator.width + 'px', opacity: indicator.opacity }"
+            ></span>
+          </nav>
+
+          <div class="ml-auto flex items-center gap-2.5">
+            <!-- Ô tìm kiếm vuông vức -->
+            <form
+              class="hidden items-center gap-2 rounded-[4px] border-2 border-slate-300 bg-[#f8fafc] px-3 py-1.5 transition-all duration-300 focus-within:border-[#0b0f17] focus-within:bg-white md:flex"
+              :class="searchOpen ? 'w-72' : 'w-[14.5rem]'"
+              @submit.prevent="submitSearch"
+            >
+              <ShopIcon name="search" size="sm" class="shrink-0 text-slate-500" />
+              <input
+                v-model="keyword"
+                type="search"
+                placeholder="Tìm bình 12kg, 45kg…"
+                class="w-full bg-transparent text-[13px] font-medium text-[#0b0f17] placeholder:text-slate-500 focus:outline-none"
+                aria-label="Tìm sản phẩm"
+                @focus="searchOpen = true"
+                @blur="searchOpen = false"
+              />
+            </form>
+
+            <!-- Nút giỏ hàng cứng cáp -->
+            <RouterLink
+              to="/shop/cart"
+              class="relative grid h-10 w-10 shrink-0 place-items-center rounded-[4px] border-2 border-[#0b0f17] bg-white text-[#0b0f17] shadow-[2px_2px_0_#0b0f17] transition duration-150 hover:bg-[#f37021]"
+              aria-label="Giỏ hàng"
+            >
+              <span :key="cartCount" class="shop-bump"><ShopIcon name="cart" /></span>
+              <span
+                v-if="cartCount > 0"
+                :key="`badge-${cartCount}`"
+                class="shop-pop shop-num absolute -right-1.5 -top-1.5 grid h-5 min-w-[1.25rem] place-items-center rounded-[2px] border border-[#0b0f17] bg-[#f37021] px-1 text-[10px] font-bold text-[#0b0f17]"
+              >
+                {{ cartCount > 99 ? '99+' : cartCount }}
+              </span>
+            </RouterLink>
+
+            <!-- Tài khoản -->
+            <div class="relative shrink-0">
+              <template v-if="isLoggedIn">
+                <button
+                  type="button"
+                  class="flex items-center gap-2 rounded-[4px] border-2 border-[#0b0f17] bg-white py-1 pl-1 pr-3 transition duration-150 hover:border-[#f37021]"
+                  @click="menuOpen = !menuOpen"
+                >
+                  <span class="grid h-7 w-7 place-items-center rounded-[2px] bg-[#0b0f17] font-studio text-[11px] font-bold text-[#f37021]">
+                    {{ initials }}
+                  </span>
+                  <span class="hidden max-w-[7rem] truncate text-[13px] font-bold text-[#0b0f17] sm:block">{{ displayName }}</span>
+                </button>
+
+                <Transition name="drop">
+                  <div v-if="menuOpen" class="absolute right-0 top-12 w-56 overflow-hidden rounded-[4px] border-2 border-[#0b0f17] bg-white shadow-[5px_5px_0_#f37021]">
+                    <RouterLink to="/shop/orders" class="flex items-center gap-2.5 px-4 py-3 text-[13px] font-bold text-[#0b0f17] transition hover:bg-slate-100" @click="menuOpen = false">
+                      <ShopIcon name="receipt" size="sm" class="text-[#c2410c]" /> Đơn của tôi
+                    </RouterLink>
+                    <RouterLink to="/shop/profile" class="flex items-center gap-2.5 px-4 py-3 text-[13px] font-bold text-[#0b0f17] transition hover:bg-slate-100" @click="menuOpen = false">
+                      <ShopIcon name="user" size="sm" class="text-[#c2410c]" /> Hồ sơ &amp; địa chỉ
+                    </RouterLink>
+                    <button type="button" class="flex w-full items-center gap-2.5 border-t border-slate-200 px-4 py-3 text-[13px] font-bold text-[#b91c1c] transition hover:bg-red-50" @click="logout">
+                      <ShopIcon name="logout" size="sm" /> Đăng xuất
+                    </button>
+                  </div>
+                </Transition>
+              </template>
+
+              <div v-else class="flex items-center gap-2">
+                <RouterLink to="/login" class="shop-eyebrow hidden px-2.5 py-2 text-slate-700 transition hover:text-[#c2410c] sm:block">
+                  Đăng nhập
+                </RouterLink>
+                <RouterLink to="/shop/register" class="shop-pill shop-pill--orange min-h-[2.5rem] px-3.5 text-[12px]">
+                  Đăng ký
+                </RouterLink>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Điều hướng mobile -->
+      <div
+        class="overflow-hidden transition-all duration-300 ease-shop lg:hidden"
+        :class="scrolled ? 'max-h-0 border-t-0 opacity-0' : 'max-h-16 border-t border-slate-200 opacity-100'"
+      >
+        <div class="mx-auto flex max-w-[1400px] items-center gap-6 overflow-x-auto px-4 py-2.5 sm:px-8">
           <RouterLink
             v-for="link in navLinks"
-            :key="link.to"
+            :key="`m-${link.to}`"
             :to="link.to"
-            class="rounded-lg px-3 py-2 text-sm font-semibold text-shop-muted transition hover:bg-shop-surface hover:text-shop-primary"
-            active-class="bg-shop-primary-soft text-shop-primary"
+            class="shop-eyebrow shrink-0 text-slate-600 transition hover:text-[#0b0f17]"
+            active-class="!text-[#c2410c]"
           >
             {{ link.label }}
           </RouterLink>
-        </nav>
-
-        <!-- Tìm kiếm -->
-        <form class="ml-auto hidden w-full max-w-sm items-center gap-2 rounded-xl border border-shop-line bg-shop-canvas px-3 py-2 focus-within:border-shop-primary focus-within:ring-2 focus-within:ring-shop-primary/15 md:flex" @submit.prevent="submitSearch">
-          <ShopIcon name="search" size="sm" class="text-shop-muted" />
-          <input
-            v-model="keyword"
-            type="search"
-            placeholder="Tìm bình gas, lon mini…"
-            class="w-full bg-transparent text-sm text-shop-ink placeholder:text-shop-muted focus:outline-none"
-            aria-label="Tìm sản phẩm"
-          />
-        </form>
-
-        <!-- Giỏ hàng -->
-        <RouterLink
-          to="/shop/cart"
-          class="relative grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-shop-line text-shop-ink transition hover:border-shop-primary hover:text-shop-primary"
-          aria-label="Giỏ hàng"
-        >
-          <ShopIcon name="cart" />
-          <span
-            v-if="cartCount > 0"
-            class="absolute -right-1.5 -top-1.5 grid h-5 min-w-[1.25rem] place-items-center rounded-full bg-shop-accent px-1 text-[11px] font-bold text-white"
-          >
-            {{ cartCount > 99 ? '99+' : cartCount }}
-          </span>
-        </RouterLink>
-
-        <!-- Tài khoản -->
-        <div class="relative shrink-0">
-          <template v-if="isLoggedIn">
-            <button
-              type="button"
-              class="flex items-center gap-2 rounded-xl border border-shop-line px-2.5 py-2 text-sm font-semibold text-shop-ink transition hover:border-shop-primary hover:text-shop-primary"
-              @click="menuOpen = !menuOpen"
-            >
-              <span class="grid h-6 w-6 place-items-center rounded-full bg-shop-primary-soft text-[11px] font-bold text-shop-primary">
-                {{ initials }}
-              </span>
-              <span class="hidden max-w-[8rem] truncate sm:block">{{ displayName }}</span>
-            </button>
-
-            <div
-              v-if="menuOpen"
-              class="absolute right-0 top-12 w-52 overflow-hidden rounded-xl border border-shop-line bg-white shadow-lg"
-            >
-              <RouterLink to="/shop/orders" class="flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-shop-ink hover:bg-shop-canvas" @click="menuOpen = false">
-                <ShopIcon name="receipt" size="sm" /> Đơn của tôi
-              </RouterLink>
-              <RouterLink to="/shop/profile" class="flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-shop-ink hover:bg-shop-canvas" @click="menuOpen = false">
-                <ShopIcon name="user" size="sm" /> Hồ sơ & địa chỉ
-              </RouterLink>
-              <button type="button" class="flex w-full items-center gap-2 border-t border-shop-line px-4 py-2.5 text-sm font-medium text-shop-danger hover:bg-rose-50" @click="logout">
-                <ShopIcon name="logout" size="sm" /> Đăng xuất
-              </button>
-            </div>
-          </template>
-
-          <div v-else class="flex items-center gap-2">
-            <RouterLink
-              to="/shop/register"
-              class="hidden rounded-xl border border-shop-line px-3.5 py-2.5 text-sm font-bold text-shop-ink transition hover:border-shop-primary hover:text-shop-primary sm:block"
-            >
-              Đăng ký
-            </RouterLink>
-            <RouterLink
-              to="/login"
-              class="flex items-center gap-2 rounded-xl bg-shop-primary px-3.5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-shop-primary-dark"
-            >
-              <ShopIcon name="user" size="sm" />
-              Đăng nhập
-            </RouterLink>
-          </div>
+          <RouterLink to="/shop/cart" class="shop-eyebrow shrink-0 text-slate-600 transition hover:text-[#0b0f17]">
+            Giỏ hàng
+          </RouterLink>
         </div>
       </div>
     </div>
@@ -119,19 +175,38 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import ShopIcon from './ShopIcon.vue'
 import { clearAuthStorage, isLoggedIn as checkLoggedIn } from '../../services/api.js'
+import { loadStorefrontContent, storefrontState } from '../../services/storefrontService.js'
 import { cartSummary, readCart } from '../../utils/shop.js'
 
+let entrancePlayed = false
+
+const route = useRoute()
 const router = useRouter()
 
 const keyword = ref('')
 const menuOpen = ref(false)
+const searchOpen = ref(false)
 const isLoggedIn = ref(checkLoggedIn())
+const scrolled = ref(false)
+const hidden = ref(false)
+const animateIn = ref(!entrancePlayed)
+entrancePlayed = true
 
-// Chỉ hiện lối tắt cá nhân khi đã đăng nhập (tránh vòng lặp về trang login)
+const navEl = ref(null)
+const indicator = ref({ left: 0, width: 0, opacity: 0 })
+let lastScrollY = 0
+
+const stripItems = [
+  { icon: 'truck', text: 'Giao & lắp tận bếp 15–30 phút' },
+  { icon: 'shield', text: 'Kiểm định van + Cân đủ ký tại cửa' },
+  { icon: 'package', text: '0đ trả trước • Cash / VietQR' },
+  { icon: 'phone', text: 'Tổng đài điều phối 1900 6868' }
+]
+
 const navLinks = computed(() => {
   const links = [{ to: '/shop', label: 'Trang chủ' }]
   if (isLoggedIn.value) {
@@ -142,6 +217,9 @@ const navLinks = computed(() => {
 
 const displayName = ref(localStorage.getItem('name') || localStorage.getItem('username') || 'Khách hàng')
 const cartCount = ref(cartSummary(readCart()).totalQuantity)
+
+const brandName = computed(() => storefrontState.data['brand.name'] || 'PolyGas')
+const brandTagline = computed(() => storefrontState.data['brand.tagline'] || 'Gas Chính Hãng')
 
 const initials = computed(() => {
   const source = displayName.value.trim()
@@ -172,13 +250,74 @@ function handleDocumentClick(event) {
   }
 }
 
+function updateIndicator() {
+  const container = navEl.value
+  const index = navLinks.value.findIndex((link) => link.to === route.path)
+  const links = container ? container.querySelectorAll('a') : []
+  const active = index >= 0 ? links[index] : null
+
+  if (!active) {
+    indicator.value = { ...indicator.value, opacity: 0 }
+    return
+  }
+  indicator.value = { left: active.offsetLeft, width: active.offsetWidth, opacity: 1 }
+}
+
+function handleScroll() {
+  const y = window.scrollY
+  const delta = y - lastScrollY
+  scrolled.value = y > 24
+
+  if (y < 140) {
+    hidden.value = false
+  } else if (delta > 8) {
+    hidden.value = true
+  } else if (delta < -6) {
+    hidden.value = false
+  }
+
+  lastScrollY = y
+}
+
+function handleResize() {
+  updateIndicator()
+}
+
+watch(
+  () => [route.path, navLinks.value.length],
+  () => nextTick(updateIndicator)
+)
+
 onMounted(() => {
+  loadStorefrontContent()
   window.addEventListener('polygas-cart-changed', refreshCart)
+  window.addEventListener('scroll', handleScroll, { passive: true })
+  window.addEventListener('resize', handleResize)
   document.addEventListener('click', handleDocumentClick)
+  handleScroll()
+  lastScrollY = window.scrollY
+  nextTick(updateIndicator)
+  if (document.fonts?.ready) {
+    document.fonts.ready.then(() => nextTick(updateIndicator))
+  }
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('polygas-cart-changed', refreshCart)
+  window.removeEventListener('scroll', handleScroll)
+  window.removeEventListener('resize', handleResize)
   document.removeEventListener('click', handleDocumentClick)
 })
 </script>
+
+<style scoped>
+.drop-enter-active,
+.drop-leave-active {
+  transition: opacity 200ms var(--ease-text), transform 200ms var(--ease-text);
+}
+.drop-enter-from,
+.drop-leave-to {
+  opacity: 0;
+  transform: translateY(-6px);
+}
+</style>

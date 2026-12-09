@@ -11,10 +11,10 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Entity bảng purchase_orders: Đơn đặt nhập hàng từ Nhà cung cấp
+ * Entity bảng don_nhap_hang: Đơn đặt nhập hàng từ Nhà cung cấp
  */
 @Entity
-@Table(name = "purchase_orders")
+@Table(name = "don_nhap_hang")
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -28,44 +28,44 @@ public class PurchaseOrder {
     @Column(name = "id", updatable = false, nullable = false)
     private UUID id;
 
-    @Column(name = "order_code", nullable = false, unique = true, length = 50, columnDefinition = "NVARCHAR(50)")
+    @Column(name = "ma_don", nullable = false, unique = true, length = 50, columnDefinition = "NVARCHAR(50)")
     private String orderCode;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "supplier_id", nullable = false)
+    @JoinColumn(name = "nha_cung_cap_id", nullable = false)
     private Supplier supplier;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "created_by", nullable = false)
+    @JoinColumn(name = "nguoi_tao_id", nullable = false)
     private User createdBy;
 
-    @Column(name = "order_date", nullable = false)
+    @Column(name = "ngay_dat", nullable = false)
     private LocalDate orderDate;
 
-    @Column(name = "expected_date")
+    @Column(name = "ngay_mong")
     private LocalDate expectedDate;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "status", nullable = false, length = 20, columnDefinition = "NVARCHAR(20)")
+    @Column(name = "trang_thai", nullable = false, length = 20, columnDefinition = "NVARCHAR(20)")
     @Builder.Default
     private PurchaseOrderStatus status = PurchaseOrderStatus.DRAFT;
 
-    @Column(name = "allow_empty_debt", nullable = false)
+    @Column(name = "cho_phep_no_vo", nullable = false)
     @Builder.Default
     private Boolean allowEmptyDebt = false;
 
-    @Column(name = "total_amount", nullable = false)
+    @Column(name = "tong_tien", nullable = false)
     @Builder.Default
     private Double totalAmount = 0.0;
 
-    @Column(name = "notes", length = 1000, columnDefinition = "NVARCHAR(1000)")
+    @Column(name = "ghi_chu", length = 1000, columnDefinition = "NVARCHAR(1000)")
     private String notes;
 
     @OneToMany(mappedBy = "purchaseOrder", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<PurchaseOrderItem> items = new ArrayList<>();
 
-    @Column(name = "created_at", nullable = false, updatable = false)
+    @Column(name = "ngay_tao", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
     /**

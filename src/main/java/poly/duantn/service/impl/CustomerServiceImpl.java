@@ -161,6 +161,55 @@ public class CustomerServiceImpl implements CustomerService {
         return mapToResponse(saved);
     }
 
+    @Override
+    @Transactional
+    public CustomerResponse updateCustomer(UUID id, CustomerRequest request) {
+        Customer customer = customerRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Customer", "id", id));
+
+        // Nếu đổi tên → cập nhật nameHash
+        if (request.getName() != null && !request.getName().trim().isEmpty()) {
+            String newName = request.getName().trim();
+            if (!newName.equalsIgnoreCase(customer.getName())) {
+                String newHash = NameHashUtil.generateNameHash(newName);
+                customerRepository.findByNameHash(newHash)
+                        .filter(other -> !other.getId().equals(customer.getId()))
+                        .ifPresent(other -> {
+                            throw new BadRequestException(
+                                    "Tên khách hàng này đã được dùng cho hồ sơ khác. Vui lòng chọn tên khác.");
+                        });
+                customer.setNameHash(newHash);
+            }
+            customer.setName(newName);
+        }
+
+        if (request.getPhone() != null) {
+            customer.setPhone(request.getPhone().trim());
+        }
+        if (request.getAddress() != null) {
+            customer.setAddress(request.getAddress().trim());
+        }
+        if (request.getLatitude() != null) {
+            customer.setLatitude(request.getLatitude());
+        }
+        if (request.getLongitude() != null) {
+            customer.setLongitude(request.getLongitude());
+        }
+        if (request.getNotes() != null) {
+            customer.setNotes(request.getNotes());
+        }
+        if (request.getCustomerTier() != null && !request.getCustomerTier().isBlank()) {
+            customer.setCustomerTier(request.getCustomerTier().trim().toUpperCase());
+        }
+        if (request.getOwedEmptyQty() != null && request.getOwedEmptyQty() >= 0) {
+            customer.setOwedEmptyQty(request.getOwedEmptyQty());
+        }
+
+        Customer saved = customerRepository.save(customer);
+        log.info("Admin updated customer id={}, name='{}'", saved.getId(), saved.getName());
+        return mapToResponse(saved);
+    }
+
     private Customer findByUsernameOrThrow(String username) {
         if (username == null || username.isBlank()) {
             throw new BadRequestException("Không xác định được tài khoản đang đăng nhập");

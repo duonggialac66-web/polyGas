@@ -20,6 +20,17 @@ export default defineConfig({
       '@': fileURLToPath(new URL('./src', import.meta.url))
     }
   },
+  build: {
+    chunkSizeWarningLimit: 700,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'three-vendor': ['three'],
+          'gsap-vendor': ['gsap']
+        }
+      }
+    }
+  },
   server: {
     port: 5173,
     open: false,
