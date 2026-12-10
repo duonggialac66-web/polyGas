@@ -33,7 +33,7 @@ public class DeliveryReportController {
         String username = authentication.getName();
         DeliveryReportResponse report = deliveryReportService.createReport(request, username);
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success("Tạo báo cáo giao gas thành công", report));
+                .body(ApiResponse.ok(report, "Tạo báo cáo giao gas thành công"));
     }
 
     /**
@@ -44,7 +44,7 @@ public class DeliveryReportController {
             Authentication authentication) {
         String username = authentication.getName();
         List<DeliveryReportResponse> reports = deliveryReportService.getMyReports(username);
-        return ResponseEntity.ok(ApiResponse.success(reports));
+        return ResponseEntity.ok(ApiResponse.ok(reports));
     }
 
     /**
@@ -54,6 +54,6 @@ public class DeliveryReportController {
     public ResponseEntity<ApiResponse<DeliveryReportResponse>> getReportById(
             @PathVariable UUID reportId) {
         DeliveryReportResponse report = deliveryReportService.getReportById(reportId);
-        return ResponseEntity.ok(ApiResponse.success(report));
+        return ResponseEntity.ok(ApiResponse.ok(report));
     }
 }

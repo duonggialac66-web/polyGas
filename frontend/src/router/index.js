@@ -28,6 +28,7 @@ const ShopOrdersView = () => import('../views/shop/ShopOrdersView.vue')
 const ShopProfileView = () => import('../views/shop/ShopProfileView.vue')
 const ShopRegisterView = () => import('../views/shop/ShopRegisterView.vue')
 const ShipperOrdersView = () => import('../views/shop/ShipperOrdersView.vue')
+const DeliveryReportsView = () => import('../views/DeliveryReportsView.vue')
 
 function getRole() {
   return getAuthRole()
@@ -234,6 +235,12 @@ const routes = [
     name: 'ShipperOrders',
     component: ShipperOrdersView,
     meta: { title: 'Đơn Hàng Shipper - PolyGas', requiresAuth: true, roles: ['EMPLOYEE', 'ROLE_EMPLOYEE', 'ADMIN', 'ROLE_ADMIN'] }
+  },
+  {
+    path: '/shipper/delivery-reports',
+    name: 'DeliveryReports',
+    component: DeliveryReportsView,
+    meta: { title: 'Báo Cáo Giao Gas - PolyGas', requiresAuth: true, roles: ['EMPLOYEE', 'ROLE_EMPLOYEE', 'ADMIN', 'ROLE_ADMIN'] }
   },
 
   // ===== CATCH ALL =====
