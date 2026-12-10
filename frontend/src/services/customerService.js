@@ -62,6 +62,11 @@ export const customerService = {
   /** Alias cho update */
   updateCustomer(id, customerData) {
     return this.update(id, customerData)
+  },
+
+  /** Admin khóa / mở khóa tài khoản CUSTOMER gắn với khách hàng */
+  toggleAccountStatus(id) {
+    return apiClient.patch(`/customers/${id}/toggle-account-status`)
   }
 }
 

@@ -162,7 +162,8 @@ import { useRoute, useRouter } from 'vue-router'
 import BottomNav from './BottomNav.vue'
 import SidebarLink from './SidebarLink.vue'
 import SidebarGroup from './SidebarGroup.vue'
-import { clearAuthStorage } from '../../services/api.js'
+import { logout } from '../../services/api.js'
+import { getName, getRole } from '../../stores/auth.js'
 import { notificationState, refreshUnreadCount } from '../../services/notificationService.js'
 
 const props = defineProps({
@@ -177,8 +178,8 @@ const route = useRoute()
 const router = useRouter()
 const sidebarOpen = ref(false)
 
-const userName = ref(localStorage.getItem('name') || 'Nhân viên')
-const userRole = computed(() => localStorage.getItem('role') || 'EMPLOYEE')
+const userName = computed(() => getName() || 'Nhân viên')
+const userRole = computed(() => getRole() || 'EMPLOYEE')
 const isAdmin = computed(() => userRole.value === 'ADMIN' || userRole.value === 'ROLE_ADMIN')
 const userRoleLabel = computed(() => {
   const r = userRole.value
@@ -221,13 +222,9 @@ const userInitial = computed(() => {
   return parts.length > 1 ? parts[parts.length - 1].substring(0, 2).toUpperCase() : name.substring(0, 2).toUpperCase()
 })
 
-function handleLogout() {
-  clearAuthStorage()
+async function handleLogout() {
+  await logout()
   router.push('/login')
-}
-
-function syncProfileName() {
-  userName.value = localStorage.getItem('name') || 'Nhân viên'
 }
 
 watch(() => route.path, () => { sidebarOpen.value = false })
@@ -237,12 +234,10 @@ let notificationTimer = null
 onMounted(() => {
   refreshUnreadCount()
   notificationTimer = setInterval(refreshUnreadCount, 60000)
-  window.addEventListener('profile-updated', syncProfileName)
 })
 
 onBeforeUnmount(() => {
   if (notificationTimer) clearInterval(notificationTimer)
-  window.removeEventListener('profile-updated', syncProfileName)
 })
 </script>
 

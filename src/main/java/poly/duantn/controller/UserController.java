@@ -45,9 +45,11 @@ public class UserController {
             @RequestParam(required = false) String role,
             @RequestParam(required = false) UserStatus status,
             @RequestParam(required = false) String keyword,
-            @RequestParam(required = false, defaultValue = "false") boolean includeCustomers
+            @RequestParam(required = false, defaultValue = "false") boolean includeCustomers,
+            Authentication authentication
     ) {
         Role parsedRole = parseRoleParam(role);
+        boolean callerIsAdmin = isAdmin(authentication);
         log.info("API GET users: role={}, status={}, keyword={}, includeCustomers={}", parsedRole, status, keyword, includeCustomers);
         List<User> users = userRepository.findAll();
 
@@ -81,6 +83,11 @@ public class UserController {
 
         List<UserResponse> responses = users.stream()
                 .map(UserResponse::fromEntity)
+                .peek(dto -> {
+                    if (!callerIsAdmin) {
+                        dto.setBaseSalary(null);
+                    }
+                })
                 .collect(Collectors.toList());
 
         return ResponseEntity.ok(ApiResponse.ok(responses, "Lấy danh sách nhân viên thành công"));
@@ -92,9 +99,19 @@ public class UserController {
      */
     @GetMapping("/{id}")
     @PreAuthorize("hasAnyRole('ADMIN','EMPLOYEE')")
-    public ResponseEntity<ApiResponse<UserResponse>> getUserById(@PathVariable UUID id) {
+    public ResponseEntity<ApiResponse<UserResponse>> getUserById(
+            @PathVariable UUID id,
+            Authentication authentication
+    ) {
+        boolean callerIsAdmin = isAdmin(authentication);
         return userRepository.findById(id)
-                .map(u -> ResponseEntity.ok(ApiResponse.ok(UserResponse.fromEntity(u))))
+                .map(u -> {
+                    UserResponse dto = UserResponse.fromEntity(u);
+                    if (!callerIsAdmin) {
+                        dto.setBaseSalary(null);
+                    }
+                    return ResponseEntity.ok(ApiResponse.ok(dto));
+                })
                 .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND)
                         .body(ApiResponse.error("Không tìm thấy nhân viên với ID: " + id)));
     }
@@ -261,6 +278,14 @@ public class UserController {
         } catch (IllegalArgumentException ex) {
             throw new poly.duantn.exception.BadRequestException("Vai trò không hợp lệ: " + role);
         }
+    }
+
+    private boolean isAdmin(Authentication authentication) {
+        if (authentication == null) {
+            return false;
+        }
+        return authentication.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()) || "ADMIN".equals(a.getAuthority()));
     }
 }
 

@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { isLoggedIn } from '../services/api.js'
+import { setAuthRedirectResolver } from '../services/api.js'
+import { authState, getRole as getAuthRole, initAuth, isLoggedIn } from '../stores/auth.js'
 
 // Tách bundle theo route (lazy-load) để bundle đầu vào nhẹ, trang nội bộ tải khi cần
 const LoginView = () => import('../views/LoginView.vue')
@@ -29,7 +30,7 @@ const ShopRegisterView = () => import('../views/shop/ShopRegisterView.vue')
 const ShipperOrdersView = () => import('../views/shop/ShipperOrdersView.vue')
 
 function getRole() {
-  return localStorage.getItem('role') || ''
+  return getAuthRole()
 }
 
 function isAdminRole() {
@@ -95,13 +96,13 @@ const routes = [
     path: '/shop/orders',
     name: 'ShopOrders',
     component: ShopOrdersView,
-    meta: { title: 'Đơn Gas Của Tôi - PolyGas', requiresAuth: true }
+    meta: { title: 'Đơn Gas Của Tôi - PolyGas', requiresAuth: true, roles: ['CUSTOMER', 'ROLE_CUSTOMER'] }
   },
   {
     path: '/shop/profile',
     name: 'ShopProfile',
     component: ShopProfileView,
-    meta: { title: 'Hồ Sơ Khách Hàng - PolyGas', requiresAuth: true }
+    meta: { title: 'Hồ Sơ Khách Hàng - PolyGas', requiresAuth: true, roles: ['CUSTOMER', 'ROLE_CUSTOMER'] }
   },
 
   // ===== PROTECTED ROUTES (cần đăng nhập) =====
@@ -250,8 +251,15 @@ const router = createRouter({
   linkActiveClass: 'active'
 })
 
+setAuthRedirectResolver(() => Boolean(router.currentRoute.value?.meta?.requiresAuth))
+
 // ===== Navigation Guard =====
-router.beforeEach((to, from, next) => {
+router.beforeEach(async (to, from, next) => {
+  // Đảm bảo đã khôi phục auth state từ GET /auth/me trước khi chạy guard lần đầu
+  if (!authState.initialized) {
+    await initAuth()
+  }
+
   // Cập nhật title tab
   if (to.meta && to.meta.title) {
     document.title = to.meta.title

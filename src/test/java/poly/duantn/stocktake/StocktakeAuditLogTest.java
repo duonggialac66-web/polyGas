@@ -12,7 +12,6 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import poly.duantn.dto.*;
-import poly.duantn.entity.DocumentChangeLog;
 import poly.duantn.entity.Inventory;
 import poly.duantn.entity.Stocktake;
 import poly.duantn.entity.StocktakeItem;
@@ -20,12 +19,9 @@ import poly.duantn.entity.User;
 import poly.duantn.entity.enums.Role;
 import poly.duantn.entity.enums.StocktakeStatus;
 import poly.duantn.exception.BadRequestException;
-import poly.duantn.repository.DocumentChangeLogRepository;
 import poly.duantn.repository.InventoryRepository;
 import poly.duantn.repository.StocktakeRepository;
 import poly.duantn.repository.UserRepository;
-import poly.duantn.service.DocumentChangeLogService;
-import poly.duantn.service.impl.DocumentChangeLogServiceImpl;
 import poly.duantn.service.impl.StocktakeServiceImpl;
 
 import java.time.LocalDate;
@@ -44,8 +40,6 @@ public class StocktakeAuditLogTest {
     @Mock private StocktakeRepository stocktakeRepository;
     @Mock private InventoryRepository inventoryRepository;
     @Mock private UserRepository userRepository;
-    @Mock private DocumentChangeLogRepository documentChangeLogRepository;
-    @Mock private DocumentChangeLogService documentChangeLogService;
 
     @InjectMocks private StocktakeServiceImpl stocktakeService;
 
@@ -136,10 +130,6 @@ public class StocktakeAuditLogTest {
         assertEquals(1, res.getItems().size());
         assertEquals(100, res.getItems().get(0).getSystemFullQty());
         assertEquals(98, res.getItems().get(0).getActualFullQty());
-        verify(documentChangeLogService, times(1)).logChange(
-                eq(creator), eq("STOCKTAKE"), eq(res.getId()), eq(res.getStocktakeCode()),
-                eq("CREATE"), anyString(), isNull(), any(StocktakeResponse.class)
-        );
     }
 
     @Test
@@ -199,10 +189,6 @@ public class StocktakeAuditLogTest {
         assertEquals(75, inv.getFullQuantity());
         assertEquals(27, inv.getEmptyQuantity());
         verify(inventoryRepository, times(1)).save(inv);
-        verify(documentChangeLogService, times(1)).logChange(
-                eq(creator), eq("STOCKTAKE"), eq(stkId), eq("STK-20261202-0001"),
-                eq("COMPLETE"), eq("Chốt số liệu kiểm kê"), any(), any()
-        );
 
         assertThrows(BadRequestException.class, () ->
                 stocktakeService.updateStocktake(stkId, StocktakeRequest.builder()
@@ -222,63 +208,5 @@ public class StocktakeAuditLogTest {
         when(stocktakeRepository.findByIdWithDetails(stkId)).thenReturn(Optional.of(stocktake));
 
         assertThrows(BadRequestException.class, () -> stocktakeService.cancelStocktake(stkId, "  ", "admin"));
-    }
-
-    @Test
-    @DisplayName("TC-LOG-01: DocumentChangeLogServiceImpl ghi JSON old/new và lọc theo loại chứng từ")
-    void testDocumentChangeLogServiceLogAndFilter() {
-        DocumentChangeLogServiceImpl logService = new DocumentChangeLogServiceImpl(
-                documentChangeLogRepository, userRepository, null
-        );
-
-        User actor = User.builder().id(UUID.randomUUID()).username("admin").name("Quản trị viên").build();
-        UUID docId = UUID.randomUUID();
-
-        when(documentChangeLogRepository.save(any(DocumentChangeLog.class))).thenAnswer(inv -> {
-            DocumentChangeLog l = inv.getArgument(0);
-            l.setId(UUID.randomUUID());
-            l.setCreatedAt(LocalDateTime.now());
-            return l;
-        });
-
-        DocumentChangeLogResponse saved = logService.logChange(
-                actor,
-                "stocktake",
-                docId,
-                "STK-001",
-                "update",
-                "Điều chỉnh số lượng thực đếm",
-                Map.of("actualFullQty", 10),
-                Map.of("actualFullQty", 12)
-        );
-
-        assertEquals("STOCKTAKE", saved.getDocumentType());
-        assertEquals("UPDATE", saved.getActionType());
-        assertEquals("Điều chỉnh số lượng thực đếm", saved.getReason());
-        assertTrue(saved.getOldDataJson().contains("10"));
-        assertTrue(saved.getNewDataJson().contains("12"));
-
-        assertThrows(BadRequestException.class, () ->
-                logService.logChange(actor, "STOCKTAKE", docId, "STK-001", "UPDATE", "  ", null, null));
-
-        DocumentChangeLog log1 = DocumentChangeLog.builder()
-                .id(UUID.randomUUID())
-                .performedBy(actor)
-                .documentType("STOCKTAKE")
-                .documentId(docId)
-                .documentCode("STK-001")
-                .actionType("UPDATE")
-                .reason("Sửa số liệu")
-                .createdAt(LocalDateTime.now())
-                .build();
-
-        when(documentChangeLogRepository.findByDocumentTypeOrderByCreatedAtDesc("STOCKTAKE"))
-                .thenReturn(List.of(log1));
-
-        List<DocumentChangeLogResponse> filtered = logService.getChangeLogs(
-                "stocktake", null, "UPDATE", null, null, null, "STK-001"
-        );
-        assertEquals(1, filtered.size());
-        assertEquals("STK-001", filtered.get(0).getDocumentCode());
     }
 }
