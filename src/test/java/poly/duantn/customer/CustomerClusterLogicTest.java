@@ -22,7 +22,6 @@ import poly.duantn.exception.BadRequestException;
 import poly.duantn.repository.*;
 import poly.duantn.security.JwtUtil;
 import poly.duantn.service.impl.CustomerOrderServiceImpl;
-import poly.duantn.service.impl.CustomerPriceServiceImpl;
 import poly.duantn.service.impl.CustomerRegistrationServiceImpl;
 import poly.duantn.service.impl.PublicCatalogServiceImpl;
 
@@ -33,7 +32,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 /**
- * Bộ Test Cases kiểm thử toàn diện cụm Khách hàng đặt gas & Giá riêng (feat/p1-customer-nhatanh)
+ * Bộ Test Cases kiểm thử toàn diện cụm Khách hàng đặt gas (feat/p1-customer-nhatanh)
  */
 @ExtendWith(MockitoExtension.class)
 public class CustomerClusterLogicTest {
@@ -43,13 +42,11 @@ public class CustomerClusterLogicTest {
     @Mock private UserRepository userRepository;
     @Mock private CustomerRepository customerRepository;
     @Mock private InventoryRepository inventoryRepository;
-    @Mock private CustomerPriceRepository customerPriceRepository;
     @Mock private CustomerOrderRepository customerOrderRepository;
     @Mock private PasswordEncoder passwordEncoder;
     @Mock private JwtUtil jwtUtil;
 
     @InjectMocks private CustomerRegistrationServiceImpl registrationService;
-    @InjectMocks private CustomerPriceServiceImpl customerPriceService;
     @InjectMocks private CustomerOrderServiceImpl customerOrderService;
     @InjectMocks private PublicCatalogServiceImpl publicCatalogService;
 
@@ -81,7 +78,7 @@ public class CustomerClusterLogicTest {
     }
 
     @Test
-    @DisplayName("TC-DTO-01: Bắt lỗi DTO đăng ký khách hàng, giá riêng và đơn đặt hàng")
+    @DisplayName("TC-DTO-01: Bắt lỗi DTO đăng ký khách hàng và đơn đặt hàng")
     void testDtoValidations() {
         CustomerRegisterRequest invalidReg = CustomerRegisterRequest.builder()
                 .username("ab")
@@ -94,13 +91,6 @@ public class CustomerClusterLogicTest {
         Set<ConstraintViolation<CustomerRegisterRequest>> regViolations = validator.validate(invalidReg);
         assertFalse(regViolations.isEmpty());
         assertTrue(regViolations.size() >= 5);
-
-        CustomerPriceRequest invalidPrice = CustomerPriceRequest.builder()
-                .customerId(null)
-                .inventoryId(null)
-                .currentPrice(-1000.0)
-                .build();
-        assertEquals(3, validator.validate(invalidPrice).size());
 
         CustomerOrderRequest invalidOrder = CustomerOrderRequest.builder()
                 .deliveryAddress("abc")
@@ -193,41 +183,8 @@ public class CustomerClusterLogicTest {
     }
 
     @Test
-    @DisplayName("TC-PRC-01: Cập nhật CustomerPrice lưu lại previousPrice và chặn trùng khi tạo mới")
-    void testCustomerPriceCreateAndUpdateHistory() {
-        UUID custId = UUID.randomUUID();
-        UUID invId = UUID.randomUUID();
-        UUID priceId = UUID.randomUUID();
-
-        Customer customer = Customer.builder().id(custId).name("Đại lý A").customerTier("SI").build();
-        Inventory inventory = Inventory.builder().id(invId).containerType("Bình 12kg Xám").defaultMinPrice(380000.0).build();
-        CustomerPriceEntity existing = CustomerPriceEntity.builder()
-                .id(priceId)
-                .customer(customer)
-                .inventory(inventory)
-                .currentPrice(360000.0)
-                .previousPrice(null)
-                .build();
-
-        when(customerRepository.findById(custId)).thenReturn(Optional.of(customer));
-        when(inventoryRepository.findById(invId)).thenReturn(Optional.of(inventory));
-        when(customerPriceRepository.existsByCustomerIdAndInventoryId(custId, invId)).thenReturn(true);
-
-        CustomerPriceRequest dupReq = CustomerPriceRequest.builder()
-                .customerId(custId).inventoryId(invId).currentPrice(350000.0).build();
-        assertThrows(BadRequestException.class, () -> customerPriceService.createCustomerPrice(dupReq));
-
-        when(customerPriceRepository.findById(priceId)).thenReturn(Optional.of(existing));
-        when(customerPriceRepository.save(any(CustomerPriceEntity.class))).thenAnswer(inv -> inv.getArgument(0));
-
-        CustomerPriceResponse updated = customerPriceService.updateCustomerPrice(priceId, dupReq);
-        assertEquals(350000.0, updated.getCurrentPrice());
-        assertEquals(360000.0, updated.getPreviousPrice());
-    }
-
-    @Test
-    @DisplayName("TC-ORD-01: Khách đặt hàng áp dụng giá riêng và chống sửa giá phía client")
-    void testCreateOrderAppliesCustomerPriceAndPreventsTampering() {
+    @DisplayName("TC-ORD-01: Khách đặt hàng áp dụng giá niêm yết của kho và chống sửa giá phía client")
+    void testCreateOrderAppliesDefaultPriceAndPreventsTampering() {
         UUID custId = UUID.randomUUID();
         UUID inv1Id = UUID.randomUUID();
         UUID inv2Id = UUID.randomUUID();
@@ -235,13 +192,10 @@ public class CustomerClusterLogicTest {
         Customer customer = Customer.builder().id(custId).name("Quán Cô Ba").customerTier("SI").build();
         Inventory inv1 = Inventory.builder().id(inv1Id).containerType("Bình 12kg Xám").fullQuantity(50).defaultMinPrice(380000.0).build();
         Inventory inv2 = Inventory.builder().id(inv2Id).containerType("Bình 45kg").fullQuantity(20).defaultMinPrice(1350000.0).build();
-        CustomerPriceEntity customPrice1 = CustomerPriceEntity.builder().customer(customer).inventory(inv1).currentPrice(340000.0).build();
 
         when(customerRepository.findByUserUsername("customer01")).thenReturn(Optional.of(customer));
         when(inventoryRepository.findById(inv1Id)).thenReturn(Optional.of(inv1));
         when(inventoryRepository.findById(inv2Id)).thenReturn(Optional.of(inv2));
-        when(customerPriceRepository.findByCustomerIdAndInventoryId(custId, inv1Id)).thenReturn(Optional.of(customPrice1));
-        when(customerPriceRepository.findByCustomerIdAndInventoryId(custId, inv2Id)).thenReturn(Optional.empty());
         when(customerOrderRepository.existsByOrderCode(anyString())).thenReturn(false);
         when(customerOrderRepository.save(any(CustomerOrderEntity.class))).thenAnswer(inv -> {
             CustomerOrderEntity o = inv.getArgument(0);
@@ -249,7 +203,7 @@ public class CustomerClusterLogicTest {
             return o;
         });
 
-        // Khách cố tình truyền unitPrice = 1.0đ -> server phải bỏ qua và lấy 340,000đ & 1,350,000đ
+        // Khách cố tình truyền unitPrice = 1.0đ -> server phải bỏ qua và lấy giá niêm yết của kho
         CustomerOrderRequest req = CustomerOrderRequest.builder()
                 .deliveryAddress("123 Lê Lợi, Q1")
                 .items(List.of(
@@ -259,7 +213,7 @@ public class CustomerClusterLogicTest {
                 .build();
 
         CustomerOrderResponse res = customerOrderService.createOrder(req, "customer01", false);
-        assertEquals(2030000.0, res.getTotalAmount());
+        assertEquals(2110000.0, res.getTotalAmount());
         assertEquals(CustomerOrderStatus.PENDING, res.getStatus());
         assertEquals(2, res.getItems().size());
     }
@@ -393,28 +347,21 @@ public class CustomerClusterLogicTest {
     }
 
     @Test
-    @DisplayName("TC-CAT-01: PublicCatalogService xử lý an toàn trong @Transactional và áp dụng giá riêng")
-    void testPublicCatalogServiceResolvesCustomPrices() {
+    @DisplayName("TC-CAT-01: PublicCatalogService trả giá niêm yết và trạng thái tồn kho chính xác")
+    void testPublicCatalogServiceReturnsDefaultPrices() {
         UUID inv1Id = UUID.randomUUID();
         UUID inv2Id = UUID.randomUUID();
-        UUID custId = UUID.randomUUID();
 
-        Customer customer = Customer.builder().id(custId).name("Quán Cô Ba").build();
         Inventory inv1 = Inventory.builder().id(inv1Id).containerType("Bình 12kg Xám").fullQuantity(50).defaultMinPrice(380000.0).build();
         Inventory inv2 = Inventory.builder().id(inv2Id).containerType("Bình 45kg").fullQuantity(0).defaultMinPrice(1350000.0).build();
-        CustomerPriceEntity custom1 = CustomerPriceEntity.builder().customer(customer).inventory(inv1).currentPrice(340000.0).build();
 
         when(inventoryRepository.findAll()).thenReturn(List.of(inv1, inv2));
-        when(customerRepository.findByUserUsername("customer01")).thenReturn(Optional.of(customer));
-        when(customerPriceRepository.findByCustomerId(custId)).thenReturn(List.of(custom1));
 
-        List<PublicCatalogItemResponse> items = publicCatalogService.getPublicCatalog(null, "customer01");
+        List<PublicCatalogItemResponse> items = publicCatalogService.getPublicCatalog(null);
         assertEquals(2, items.size());
-        assertEquals(340000.0, items.get(0).getEffectivePrice());
-        assertEquals(340000.0, items.get(0).getCustomerPrice());
+        assertEquals(380000.0, items.get(0).getEffectivePrice());
         assertTrue(items.get(0).getInStock());
         assertEquals(1350000.0, items.get(1).getEffectivePrice());
-        assertNull(items.get(1).getCustomerPrice());
         assertFalse(items.get(1).getInStock());
     }
 }

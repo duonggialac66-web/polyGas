@@ -65,7 +65,7 @@ npm install    # (Chỉ cần chạy lần đầu khi mới clone code về)
 npm run dev
 ```
 2. Mở trình duyệt truy cập: `http://localhost:5173`
-3. Truy cập trực tiếp trang Quản lý Nhân sự: `http://localhost:5173/employment`
+3. Truy cập trực tiếp trang Đơn đặt gas: `http://localhost:5173/orders`
 
 ---
 
@@ -118,7 +118,7 @@ src/main/java/poly/duantn/
 3. **Quy ước đặt tên nhánh:**
    * `feature/auth-user` (Module 1: Đăng nhập & Nhân sự)
    * `feature/customer-gps` (Module 2: Khách hàng & Tọa độ)
-   * `feature/delivery-inventory` (Module 3: Báo cáo giao hàng & Kho)
+   * `feature/inventory-supplier` (Module 3: Kho gas & Nhà cung cấp)
    * `feature/expense-daily` (Module 4: Chi phí phát sinh)
    * `feature/salary-spel` (Module 5: Tính lương & Công thức SpEL)
 

@@ -5,8 +5,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 import poly.duantn.dto.ApiResponse;
 import poly.duantn.dto.CustomerRegisterRequest;
@@ -41,8 +39,7 @@ public class PublicCatalogController {
             @RequestParam(required = false) String keyword
     ) {
         log.info("API GET /api/v1/public/catalog - keyword={}", keyword);
-        String username = resolveAuthenticatedUsername();
-        List<PublicCatalogItemResponse> catalog = publicCatalogService.getPublicCatalog(keyword, username);
+        List<PublicCatalogItemResponse> catalog = publicCatalogService.getPublicCatalog(keyword);
         return ResponseEntity.ok(ApiResponse.ok(catalog, "Lấy danh mục sản phẩm bình gas thành công"));
     }
 
@@ -52,8 +49,7 @@ public class PublicCatalogController {
      */
     @GetMapping("/catalog/{id}")
     public ResponseEntity<ApiResponse<PublicCatalogItemResponse>> getCatalogItem(@PathVariable UUID id) {
-        String username = resolveAuthenticatedUsername();
-        PublicCatalogItemResponse item = publicCatalogService.getCatalogItem(id, username);
+        PublicCatalogItemResponse item = publicCatalogService.getCatalogItem(id);
         return ResponseEntity.ok(ApiResponse.ok(item, "Lấy chi tiết sản phẩm thành công"));
     }
 
@@ -69,13 +65,5 @@ public class PublicCatalogController {
         CustomerRegisterResponse response = customerRegistrationService.registerCustomer(request);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.ok(response, "Đăng ký tài khoản khách hàng thành công"));
-    }
-
-    private String resolveAuthenticatedUsername() {
-        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth == null || !auth.isAuthenticated() || "anonymousUser".equals(auth.getPrincipal())) {
-            return null;
-        }
-        return auth.getName();
     }
 }

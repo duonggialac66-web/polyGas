@@ -20,19 +20,17 @@ public class PublicCatalogItemResponse {
     private Integer availableFullQuantity;
     private Boolean inStock;
     private Double defaultMinPrice;
-    private Double customerPrice;
     private Double effectivePrice;
     private String description;
     private String imageUrl;
     private LocalDateTime updatedAt;
 
-    public static PublicCatalogItemResponse fromEntity(Inventory inventory, Double customPrice) {
+    public static PublicCatalogItemResponse fromEntity(Inventory inventory) {
         if (inventory == null) {
             return null;
         }
         int fullQty = inventory.getFullQuantity() != null ? inventory.getFullQuantity() : 0;
         double defaultPrice = inventory.getDefaultMinPrice() != null ? inventory.getDefaultMinPrice() : 0.0;
-        double resolvedPrice = customPrice != null ? customPrice : defaultPrice;
 
         return PublicCatalogItemResponse.builder()
                 .inventoryId(inventory.getId())
@@ -40,8 +38,7 @@ public class PublicCatalogItemResponse {
                 .availableFullQuantity(fullQty)
                 .inStock(fullQty > 0)
                 .defaultMinPrice(defaultPrice)
-                .customerPrice(customPrice)
-                .effectivePrice(resolvedPrice)
+                .effectivePrice(defaultPrice)
                 .description(inventory.getDescription())
                 .imageUrl(inventory.getImageUrl())
                 .updatedAt(inventory.getUpdatedAt())

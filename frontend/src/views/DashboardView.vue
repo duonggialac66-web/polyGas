@@ -9,7 +9,7 @@
           <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-slate-900 text-white">Live Data</span>
         </div>
         <p class="text-xs text-slate-500 mt-0.5">
-          Số liệu đồng bộ trực tiếp từ SQL Server: Kho gas, Giao hàng ca, Đơn online /shop, Công nợ &amp; Nhập hàng NCC
+          Số liệu đồng bộ trực tiếp từ SQL Server: Kho gas, Đơn đặt gas /shop, Chi phí vận hành &amp; Nhập hàng NCC
           <span v-if="lastUpdatedAt" class="ml-1 font-mono text-slate-600">· Cập nhật lúc {{ lastUpdatedAt }}</span>
         </p>
       </div>
@@ -42,46 +42,47 @@
 
     <!-- Executive KPI Row: 4 Metric Cards -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-      <!-- 1. Doanh Thu Ca Trực -->
+      <!-- 1. Đơn Đặt Gas Trong Ngày -->
       <div class="bg-white border border-slate-200 p-4 rounded-xl shadow-2xs">
         <div class="flex items-center justify-between mb-1">
-          <span class="text-[11px] font-semibold tracking-wider text-slate-500 uppercase">Doanh Thu Ca Trực</span>
+          <span class="text-[11px] font-semibold tracking-wider text-slate-500 uppercase">Đơn Đặt Gas Trong Ngày</span>
           <span class="text-[10px] px-1.5 py-0.5 rounded font-mono font-semibold bg-slate-100 text-slate-600">{{ currentDate }}</span>
         </div>
         <div class="text-2xl font-bold font-mono text-slate-900 tracking-tight">
-          {{ formatCurrency(salesMetrics.totalAmount) }}
+          {{ orderMetrics.todayCount }} <span class="text-xs font-normal text-slate-500">đơn</span>
         </div>
-        <div class="text-xs text-slate-500 mt-1 flex items-center justify-between">
-          <span>Số phiếu: <strong class="text-slate-800">{{ salesMetrics.totalBills }}</strong></span>
-          <span>Bình giao: <strong class="text-slate-800">{{ salesMetrics.totalQuantity }}</strong></span>
+        <div class="text-xs text-slate-500 mt-1">
+          Giá trị đơn: <strong class="text-slate-800">{{ formatCurrency(orderMetrics.todayAmount) }}</strong>
         </div>
       </div>
 
-      <!-- 2. Thực Thu Tiền Mặt -->
+      <!-- 2. Đơn Chờ Điều Phối -->
       <div class="bg-white border border-slate-200 p-4 rounded-xl shadow-2xs">
         <div class="flex items-center justify-between mb-1">
-          <span class="text-[11px] font-semibold tracking-wider text-emerald-700 uppercase">Thực Thu Tiền Mặt</span>
-          <span class="text-[10px] px-1.5 py-0.5 rounded font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">Trong ca</span>
+          <span class="text-[11px] font-semibold tracking-wider text-orange-700 uppercase">Đơn Chờ Điều Phối</span>
+          <span class="text-[10px] px-1.5 py-0.5 rounded font-bold bg-orange-50 text-orange-700 border border-orange-200">Cần xử lý</span>
         </div>
-        <div class="text-2xl font-bold font-mono text-emerald-600 tracking-tight">
-          {{ formatCurrency(salesMetrics.paidAmount) }}
+        <div class="text-2xl font-bold font-mono text-orange-600 tracking-tight">
+          {{ orderMetrics.pendingCount }} <span class="text-xs font-normal text-slate-500">đơn</span>
         </div>
         <div class="text-xs text-slate-500 mt-1">
-          Đơn online ngày chọn: <strong class="text-slate-800">{{ orderMetrics.todayCount }}</strong> ({{ formatCurrency(orderMetrics.todayAmount) }})
+          Đang giao: <strong class="text-slate-800">{{ orderMetrics.inProgressCount }}</strong> đơn
         </div>
       </div>
 
-      <!-- 3. Tổng Công Nợ Tiền Mặt Toàn Hệ Thống -->
-      <div class="bg-white border border-slate-200 p-4 rounded-xl shadow-2xs" :class="systemDebtMetrics.totalRemainingDebt > 0 ? 'border-rose-300 bg-rose-50/15' : ''">
+      <!-- 3. Tồn Bình Đầy Toàn Kho -->
+      <div class="bg-white border border-slate-200 p-4 rounded-xl shadow-2xs" :class="lowStockCount > 0 ? 'border-rose-300 bg-rose-50/15' : ''">
         <div class="flex items-center justify-between mb-1">
-          <span class="text-[11px] font-semibold tracking-wider text-rose-600 uppercase">Tổng Công Nợ Sổ Nợ</span>
-          <span class="text-[10px] px-1.5 py-0.5 rounded font-bold bg-rose-50 text-rose-700 border border-rose-200">Toàn hệ thống</span>
+          <span class="text-[11px] font-semibold tracking-wider text-slate-500 uppercase">Bình Đầy Trong Kho</span>
+          <span class="text-[10px] px-1.5 py-0.5 rounded font-bold" :class="lowStockCount > 0 ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'">
+            {{ lowStockCount > 0 ? `${lowStockCount} loại dưới ngưỡng` : 'Đủ cung ứng' }}
+          </span>
         </div>
-        <div class="text-2xl font-bold font-mono text-rose-600 tracking-tight">
-          {{ formatCurrency(systemDebtMetrics.totalRemainingDebt) }}
+        <div class="text-2xl font-bold font-mono" :class="lowStockCount > 0 ? 'text-rose-600' : 'text-slate-900'">
+          {{ totalFullStock }} <span class="text-xs font-normal text-slate-500">bình</span>
         </div>
         <div class="text-xs text-slate-500 mt-1">
-          {{ systemDebtMetrics.unpaidBillsCount }} phiếu nợ · Trong ngày: <strong class="text-slate-700">{{ formatCurrency(salesMetrics.todayDebtAmount) }}</strong>
+          Vỏ rỗng tồn bãi: <strong class="text-slate-800">{{ totalEmptyStock }}</strong> vỏ
         </div>
       </div>
 
@@ -235,38 +236,34 @@
         </div>
       </div>
 
-      <!-- Cột Phải (1 col): Đối Soát Quyết Toán Ca & Nhập Hàng NCC -->
+      <!-- Cột Phải (1 col): Chi Phí Vận Hành & Nhập Hàng NCC -->
       <div class="space-y-4">
         <div class="bg-white border border-slate-200 rounded-xl p-5 shadow-2xs flex flex-col justify-between">
           <div>
             <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-3">
-              <h3 class="text-sm font-bold text-slate-900 uppercase tracking-tight">Đối Soát Nộp Két Ca Trực</h3>
+              <h3 class="text-sm font-bold text-slate-900 uppercase tracking-tight">Chi Phí Vận Hành Trong Ngày</h3>
               <span class="text-[10px] font-mono font-semibold text-slate-500">{{ currentDate }}</span>
             </div>
 
             <div class="space-y-3 text-xs mb-4">
               <div class="flex justify-between py-1.5 border-b border-slate-100">
-                <span class="text-slate-500">Tổng tiền thực thu ca giao:</span>
-                <span class="font-mono font-bold text-slate-800">{{ formatCurrency(salesMetrics.paidAmount) }}</span>
-              </div>
-              <div class="flex justify-between py-1.5 border-b border-slate-100">
-                <span class="text-slate-500">Chi phí vận hành ({{ expensesList.length }} phiếu):</span>
-                <span class="font-mono font-bold text-rose-600">- {{ formatCurrency(expensesMetrics.totalAmount) }}</span>
+                <span class="text-slate-500">Số phiếu chi đã ghi:</span>
+                <span class="font-mono font-bold text-slate-800">{{ expensesList.length }}</span>
               </div>
               <div class="flex justify-between py-2 bg-slate-50 px-2.5 rounded-lg border border-slate-200">
-                <span class="font-bold text-slate-900">Tiền mặt thực tế nộp két:</span>
-                <span class="font-mono font-extrabold text-emerald-700 text-sm">
-                  {{ formatCurrency(Math.max(0, salesMetrics.paidAmount - expensesMetrics.totalAmount)) }}
+                <span class="font-bold text-slate-900">Tổng chi phí ngày chọn:</span>
+                <span class="font-mono font-extrabold text-rose-600 text-sm">
+                  - {{ formatCurrency(expensesMetrics.totalAmount) }}
                 </span>
               </div>
             </div>
           </div>
 
           <router-link
-            to="/admin/view_report"
+            to="/expenses"
             class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg transition-colors shadow-2xs"
           >
-            <span>Xuất Báo Cáo &amp; Đối Soát Ca</span>
+            <span>Quản Lý Chi Phí Vận Hành</span>
             <span>&rarr;</span>
           </router-link>
         </div>
@@ -344,16 +341,16 @@
         </router-link>
 
         <router-link
-          to="/admin/view_report"
+          to="/expenses"
           class="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs hover:border-slate-400 transition-all flex flex-col justify-between group"
         >
           <div>
             <div class="flex items-center justify-between mb-1.5">
-              <span class="text-xs font-bold text-slate-900">4. Đối Soát Thu Chi</span>
+              <span class="text-xs font-bold text-slate-900">4. Chi Phí Vận Hành</span>
               <span class="text-slate-400 group-hover:translate-x-0.5 transition-transform">&rarr;</span>
             </div>
             <p class="text-xs text-slate-500 leading-relaxed">
-              Quyết toán tiền mặt shipper, kiểm tra chi phí và công nợ.
+              Ghi nhận và kiểm soát các khoản chi phí phát sinh trong ngày.
             </p>
           </div>
         </router-link>
@@ -382,51 +379,20 @@ import { computed, onMounted, ref } from 'vue'
 import EmployeeLayout from '../components/layout/EmployeeLayout.vue'
 import customerOrderService, { orderStatusMeta } from '../services/customerOrderService.js'
 import customerService from '../services/customerService.js'
-import debtService from '../services/debtService.js'
-import { deliveryReportService } from '../services/deliveryReportService.js'
 import { expenseService } from '../services/expenseService.js'
 import { inventoryService } from '../services/inventoryService.js'
 import reportService from '../services/reportService.js'
 import { FALLBACK_IMAGE, formatDateTime, resolveImageUrl } from '../utils/shop.js'
 
 const currentDate = ref(new Date().toISOString().split('T')[0])
-const reports = ref([])
 const inventoryList = ref([])
 const expensesList = ref([])
 const customerOrders = ref([])
-const debtsList = ref([])
 const customersList = ref([])
 const purchaseReport = ref(null)
 const loading = ref(true)
 const loadError = ref('')
 const lastUpdatedAt = ref('')
-
-const salesMetrics = computed(() => {
-  const totalBills = reports.value.length
-  const totalQuantity = reports.value.reduce((sum, r) => sum + (Number(r.quantity) || 0), 0)
-  const totalAmount = reports.value.reduce((sum, r) => sum + (Number(r.total) || 0), 0)
-  const paidAmount = reports.value.reduce((sum, r) => {
-    if (r.actualReceived !== undefined && r.actualReceived !== null) {
-      return sum + (Number(r.actualReceived) || 0)
-    }
-    return sum + (r.paymentStatus === 'PAID' ? Number(r.total) || 0 : 0)
-  }, 0)
-  const todayDebtAmount = Math.max(0, totalAmount - paidAmount)
-  const debtShells = reports.value.reduce((sum, r) => sum + (Number(r.debtShells) || 0), 0)
-
-  return { totalBills, totalQuantity, totalAmount, paidAmount, todayDebtAmount, debtShells }
-})
-
-const systemDebtMetrics = computed(() => {
-  const totalRemainingDebt = debtsList.value.reduce(
-    (sum, d) => sum + (Number(d.remainingDebt) || 0),
-    0
-  )
-  return {
-    totalRemainingDebt,
-    unpaidBillsCount: debtsList.value.length
-  }
-})
 
 const systemShellMetrics = computed(() => {
   let totalOwedShells = 0
@@ -501,21 +467,17 @@ async function loadAllData() {
     })
 
   try {
-    const [repRes, invRes, expRes, ordersRes, debtsRes, custRes, poRes] = await Promise.all([
-      track(deliveryReportService.getTodayReports(currentDate.value), { data: [] }),
+    const [invRes, expRes, ordersRes, custRes, poRes] = await Promise.all([
       track(inventoryService.getInventories(), { data: [] }),
       track(expenseService.getTodayExpenses(currentDate.value), { data: [] }),
       track(customerOrderService.getOrders(), []),
-      track(debtService.getDebts(), []),
       track(customerService.getAll(), { data: [] }),
       track(reportService.getPurchaseReport({ from: currentDate.value, to: currentDate.value, includeUnreceived: true }), null)
     ])
 
-    reports.value = repRes?.data || []
     inventoryList.value = invRes?.data || []
     expensesList.value = expRes?.data || []
     customerOrders.value = Array.isArray(ordersRes) ? ordersRes : []
-    debtsList.value = Array.isArray(debtsRes) ? debtsRes : []
     customersList.value = Array.isArray(custRes?.data) ? custRes.data : (Array.isArray(custRes) ? custRes : [])
     purchaseReport.value = poRes
     lastUpdatedAt.value = new Date().toLocaleTimeString('vi-VN', { hour12: false })

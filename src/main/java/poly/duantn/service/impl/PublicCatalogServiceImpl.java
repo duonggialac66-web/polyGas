@@ -5,16 +5,13 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import poly.duantn.dto.PublicCatalogItemResponse;
-import poly.duantn.entity.Customer;
-import poly.duantn.entity.CustomerPriceEntity;
 import poly.duantn.entity.Inventory;
 import poly.duantn.exception.ResourceNotFoundException;
-import poly.duantn.repository.CustomerPriceRepository;
-import poly.duantn.repository.CustomerRepository;
 import poly.duantn.repository.InventoryRepository;
 import poly.duantn.service.PublicCatalogService;
 
-import java.util.*;
+import java.util.List;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Service
@@ -24,12 +21,9 @@ import java.util.stream.Collectors;
 public class PublicCatalogServiceImpl implements PublicCatalogService {
 
     private final InventoryRepository inventoryRepository;
-    private final CustomerRepository customerRepository;
-    private final CustomerPriceRepository customerPriceRepository;
 
     @Override
-    public List<PublicCatalogItemResponse> getPublicCatalog(String keyword, String authenticatedUsername) {
-        Map<UUID, Double> customPriceMap = resolveCustomerPrices(authenticatedUsername);
+    public List<PublicCatalogItemResponse> getPublicCatalog(String keyword) {
         List<Inventory> inventories = inventoryRepository.findAll();
 
         if (keyword != null && !keyword.trim().isEmpty()) {
@@ -41,32 +35,15 @@ public class PublicCatalogServiceImpl implements PublicCatalogService {
         }
 
         return inventories.stream()
-                .map(inv -> PublicCatalogItemResponse.fromEntity(inv, customPriceMap.get(inv.getId())))
+                .map(PublicCatalogItemResponse::fromEntity)
                 .collect(Collectors.toList());
     }
 
     @Override
-    public PublicCatalogItemResponse getCatalogItem(UUID id, String authenticatedUsername) {
+    public PublicCatalogItemResponse getCatalogItem(UUID id) {
         Inventory inventory = inventoryRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Sản phẩm bình gas", "id", id));
 
-        Map<UUID, Double> customPriceMap = resolveCustomerPrices(authenticatedUsername);
-        return PublicCatalogItemResponse.fromEntity(inventory, customPriceMap.get(inventory.getId()));
-    }
-
-    private Map<UUID, Double> resolveCustomerPrices(String authenticatedUsername) {
-        if (authenticatedUsername == null || authenticatedUsername.isBlank()) {
-            return Collections.emptyMap();
-        }
-        Optional<Customer> customerOpt = customerRepository.findByUserUsername(authenticatedUsername);
-        if (customerOpt.isEmpty()) {
-            return Collections.emptyMap();
-        }
-        return customerPriceRepository.findByCustomerId(customerOpt.get().getId()).stream()
-                .collect(Collectors.toMap(
-                        cp -> cp.getInventory().getId(),
-                        CustomerPriceEntity::getCurrentPrice,
-                        (a, b) -> a
-                ));
+        return PublicCatalogItemResponse.fromEntity(inventory);
     }
 }

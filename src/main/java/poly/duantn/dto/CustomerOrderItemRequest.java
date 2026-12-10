@@ -29,7 +29,7 @@ public class CustomerOrderItemRequest implements Serializable {
     private Integer quantity;
 
     /**
-     * Đơn giá (tùy chọn: nếu null hoặc do khách tự đặt, hệ thống tự lấy theo CustomerPrice hoặc defaultMinPrice)
+     * Đơn giá (tùy chọn: nếu null hoặc do khách tự đặt, hệ thống tự lấy theo defaultMinPrice của kho)
      */
     @PositiveOrZero(message = "Đơn giá sản phẩm không được là số âm")
     private Double unitPrice;

@@ -137,13 +137,6 @@ erDiagram
         int owed_empty_qty "vỏ khách đang giữ"
         date last_order_date
     }
-    customer_prices {
-        uniqueidentifier id PK
-        uniqueidentifier customer_id FK
-        uniqueidentifier inventory_id FK
-        float current_price
-        float previous_price
-    }
     customer_orders {
         uniqueidentifier id PK
         nvarchar order_code UK
@@ -163,22 +156,6 @@ erDiagram
         float subtotal
         float cost_price "DỰ KIẾN THÊM - T2.4 snapshot giá vốn"
     }
-    delivery_reports {
-        uniqueidentifier id PK
-        uniqueidentifier employee_id FK
-        uniqueidentifier customer_id FK "nullable - khách lẻ"
-        uniqueidentifier inventory_id FK
-        uniqueidentifier customer_order_id "FK có ở DB, JPA map UUID để chống trừ tồn 2 lần"
-        date report_date
-        int quantity
-        int empty_returned_qty
-        int damaged_empty_qty
-        float unit_price
-        float total
-        float actual_received
-        nvarchar payment_status "PAID UNPAID PARTIAL"
-        nvarchar receipt_url "ảnh biên lai"
-    }
     inventories {
         uniqueidentifier id PK
     }
@@ -191,14 +168,9 @@ erDiagram
     users ||--o{ customer_orders : "shipper được phân công"
     customer_orders ||--|{ customer_order_items : "gồm"
     inventories ||--o{ customer_order_items : "bán ra"
-    customers ||--o{ customer_prices : "giá riêng"
-    inventories ||--o{ customer_prices : "áp cho loại bình"
-    customers |o--o{ delivery_reports : "mua hàng"
-    users ||--o{ delivery_reports : "nhân viên lập"
-    inventories ||--o{ delivery_reports : "loại bình giao"
 ```
 
-> `customer_prices` có `UK(customer_id, inventory_id)`; `delivery_reports.customer_id` cho phép NULL (khách lẻ không có hồ sơ).
+> Hai bảng `customer_prices` (giá riêng theo khách) và `delivery_reports` (báo cáo giao gas) **đã bị loại bỏ khỏi hệ thống**: doanh thu và hoa hồng nay tính trực tiếp từ `customer_orders` ở trạng thái `COMPLETED`.
 
 ---
 
@@ -319,7 +291,6 @@ erDiagram
     users ||--o{ notifications
     users ||--o{ document_change_logs
     users ||--o{ customer_orders : "shipper"
-    users ||--o{ delivery_reports : "nhân viên"
     users ||--o{ purchase_orders : "lập"
     users |o--o{ supplier_cylinder_transactions : "ghi nhận"
     users ||--o{ stocktakes : "lập"
@@ -327,10 +298,7 @@ erDiagram
     users ||--o{ expenses
     users ||--o{ monthly_salary_inputs
     customers ||--o{ customer_orders
-    customers ||--o{ customer_prices
-    customers |o--o{ delivery_reports
     customer_orders ||--|{ customer_order_items
-    customer_orders |o--o{ delivery_reports : "FK mềm"
     suppliers ||--o{ purchase_orders
     suppliers ||--o{ supplier_cylinder_transactions
     purchase_orders ||--|{ purchase_order_items
@@ -338,8 +306,6 @@ erDiagram
     stocktakes ||--|{ stocktake_items
     inventories ||--o{ purchase_order_items
     inventories ||--o{ customer_order_items
-    inventories ||--o{ customer_prices
-    inventories ||--o{ delivery_reports
     inventories ||--o{ stocktake_items
     inventories ||--o{ stock_transactions
     inventories ||--|| salary_configs
@@ -366,7 +332,6 @@ erDiagram
 
 | Cột | Kiểu | Vì sao dễ hiểu sai |
 |---|---|---|
-| `delivery_reports.customer_order_id` | `UUID` | DB **có** FK thật (`FK_DeliveryReports_CustomerOrder` trong script SQL) nhưng entity khai báo `UUID` thuần → JPA không điều hướng được quan hệ, chỉ dùng để **chống trừ tồn kho 2 lần** (T2.2). Xoá đơn khách sẽ bị FK chặn nếu còn phiếu giao. |
 | `document_change_logs.document_id` | `UUID` | Quan hệ **đa hình**: `document_type` quyết định trỏ bảng nào. |
 | `notifications.reference_id` | `NVARCHAR` | Mã nghiệp vụ dạng chuỗi (mã đơn, mã phiếu). |
 | `stock_transactions.reference_id` | `NVARCHAR(100)` | Mã chứng từ sinh ra biến động (mã đơn NCC / đơn khách / phiếu kiểm kê). |
@@ -377,7 +342,7 @@ erDiagram
 
 1. **`stock_transactions` ghi 1 dòng / 1 chiều tồn.** Đổi cả bình đầy và vỏ trong cùng 1 nghiệp vụ → **2 dòng** (`quantity_type = FULL` và `EMPTY`). Đừng thiết kế báo cáo giả định 1 dòng = 1 nghiệp vụ.
 2. **`suppliers.owed_empty_qty` là số dư dẫn xuất** của `supplier_cylinder_transactions.balance_after` mới nhất. Hai nguồn phải khớp; script `database/supplier_cylinder_transactions.sql` có query đối chiếu.
-3. **`customers.owed_empty_qty` chưa có sổ chi tiết** (khác NCC). T3.3 chỉ suy được "để lâu bao nhiêu ngày" từ `delivery_reports.created_at`. Nếu muốn sổ vỏ khách đầy đủ thì phải phát sinh task mới (bảng `customer_cylinder_transactions`).
+3. **`customers.owed_empty_qty` chưa có sổ chi tiết** (khác NCC). Bảng `delivery_reports` đã bị loại bỏ khỏi hệ thống nên không còn nguồn suy ra "để lâu bao nhiêu ngày"; muốn có sổ vỏ khách đầy đủ thì phải phát sinh task mới (bảng `customer_cylinder_transactions`).
 4. **`employee_locations.active_orders_count` là cột trang trí** — service ghi đè bằng `countByAssignedEmployeeIdAndStatusIn` trước khi trả API. Đừng dùng cột này để báo cáo.
 5. **`stocktake_items.diff_*` là cột suy ra** từ `actual - system`; mọi báo cáo nên tính lại thay vì tin cột.
 6. **`salary_configs.inventory_id` là UNIQUE** → 1 loại bình chỉ có 1 cấu hình hoa hồng. T4.3 muốn "nhiều mức hoa hồng theo bậc" thì phải đổi ràng buộc này.
@@ -386,7 +351,7 @@ erDiagram
 
 ---
 
-## 9. Bảng ERD — tiếng Việt (22 bảng)
+## 9. Bảng ERD — tiếng Việt (20 bảng)
 
 | # | Bảng | Nghiệp vụ | Mục đích | PK | Khoá ngoại (n-1) | Ghi chú |
 |---|---|---|---|---|---|---|
@@ -402,20 +367,18 @@ erDiagram
 | 10 | `stock_transactions` | Nhật ký kho | Mọi biến động tồn theo từng chiều (bình đầy hoặc vỏ) | `id` | `inventory_id`, `performed_by` | 1 nghiệp vụ đổi cả 2 chiều = **2 dòng**; `batch_id` luôn NULL |
 | 11 | `customer_orders` | Đơn khách đặt | Đơn từ cổng khách: mã, khách, shipper, địa chỉ, tổng tiền, 6 trạng thái | `id` | `customer_id`, `assigned_employee_id` | `order_code` UNIQUE; COMPLETED mới trừ tồn |
 | 12 | `customer_order_items` | Chi tiết đơn khách | Loại bình, số lượng, đơn giá, thành tiền | `id` | `customer_order_id`, `inventory_id` | Sẽ thêm `cost_price` (T2.4) để tính lãi |
-| 13 | `customer_prices` | Giá riêng khách | Giá riêng theo khách × loại bình | `id` | `customer_id`, `inventory_id` | UK(customer,inventory); `previous_price` chỉ giữ 1 mức |
-| 14 | `delivery_reports` | Phiếu giao gas | Phiếu giao: nhân viên, khách, loại bình, số lượng, vỏ thu, tiền, biên lai | `id` | `employee_id`, `customer_id`, `inventory_id`, `customer_order_id` | **1 phiếu = 1 loại bình** → đơn nhiều loại phải lập nhiều phiếu |
-| 15 | `expenses` | Chi phí vận hành | Chi phí theo nhân viên và ngày | `id` | `employee_id` | Chưa có phân loại chi phí → báo cáo chỉ group theo mô tả |
-| 16 | `salary_configs` | Cấu hình hoa hồng | Hoa hồng mỗi bình + thưởng mốc | `id` | `inventory_id` | `inventory_id` UNIQUE → 1 loại bình 1 cấu hình |
-| 17 | `salary_formulas` | Công thức lương | Biểu thức SpEL + ngày hiệu lực | `id` | — | Có bảng nhưng **chưa có service nào dùng** (T4.1) |
-| 18 | `monthly_salary_inputs` | Bảng lương tháng | Ngày công, tăng ca, thưởng, lương tính được từng nhân viên/kỳ | `id` | `employee_id`, `salary_formula_id` | UK(employee,month); cần cột trạng thái kỳ (T4.2) |
-| 19 | `notifications` | Thông báo | Thông báo khi đơn đổi trạng thái | `id` | `recipient_id` | Index(recipient_id, is_read) đã có |
-| 20 | `employee_locations` | Vị trí shipper | Toạ độ GPS + trạng thái online/busy/offline | `id` | `employee_id` | 1-1 `users`; `active_orders_count` là cột trang trí |
-| 21 | `document_change_logs` | Nhật ký thay đổi | Audit: ai sửa gì, dữ liệu cũ/mới | `id` | `performed_by` | `document_id` đa hình; hiện chỉ phủ kho + kiểm kê |
-| 22 | `inventory_batches` | Lô nhập (**bỏ**) | Bảng cũ của mô hình phân lô | `id` | `supplier_id`, `inventory_id`, `purchase_order_id` | Không có entity, không dùng — bỏ phân lô 05/12/2026 |
+| 13 | `expenses` | Chi phí vận hành | Chi phí theo nhân viên và ngày | `id` | `employee_id` | Chưa có phân loại chi phí → báo cáo chỉ group theo mô tả |
+| 14 | `salary_configs` | Cấu hình hoa hồng | Hoa hồng mỗi bình + thưởng mốc | `id` | `inventory_id` | `inventory_id` UNIQUE → 1 loại bình 1 cấu hình |
+| 15 | `salary_formulas` | Công thức lương | Biểu thức SpEL + ngày hiệu lực | `id` | — | Có bảng nhưng **chưa có service nào dùng** (T4.1) |
+| 16 | `monthly_salary_inputs` | Bảng lương tháng | Ngày công, tăng ca, thưởng, lương tính được từng nhân viên/kỳ | `id` | `employee_id`, `salary_formula_id` | UK(employee,month); cần cột trạng thái kỳ (T4.2) |
+| 17 | `notifications` | Thông báo | Thông báo khi đơn đổi trạng thái | `id` | `recipient_id` | Index(recipient_id, is_read) đã có |
+| 18 | `employee_locations` | Vị trí shipper | Toạ độ GPS + trạng thái online/busy/offline | `id` | `employee_id` | 1-1 `users`; `active_orders_count` là cột trang trí |
+| 19 | `document_change_logs` | Nhật ký thay đổi | Audit: ai sửa gì, dữ liệu cũ/mới | `id` | `performed_by` | `document_id` đa hình; hiện chỉ phủ kho + kiểm kê |
+| 20 | `inventory_batches` | Lô nhập (**bỏ**) | Bảng cũ của mô hình phân lô | `id` | `supplier_id`, `inventory_id`, `purchase_order_id` | Không có entity, không dùng — bỏ phân lô 05/12/2026 |
 
 ---
 
-## 10. ERD table — English (22 tables)
+## 10. ERD table — English (20 tables)
 
 | No | Table | Business object | Purpose | PK | Foreign keys (n-1) | Notes |
 |---|---|---|---|---|---|---|
@@ -431,16 +394,14 @@ erDiagram
 | 10 | `stock_transactions` | Stock ledger | Every stock movement per dimension (full cylinders or empty shells) | `id` | `inventory_id`, `performed_by` | One business action touching both dimensions = **2 rows**; `batch_id` always NULL |
 | 11 | `customer_orders` | Customer order | Storefront order: code, customer, shipper, address, total, six statuses | `id` | `customer_id`, `assigned_employee_id` | `order_code` UNIQUE; stock is deducted only on COMPLETED |
 | 12 | `customer_order_items` | Customer order line | Cylinder type, quantity, unit price, line total | `id` | `customer_order_id`, `inventory_id` | `cost_price` snapshot to be added (T2.4) |
-| 13 | `customer_prices` | Customer-specific price | Per-customer price per cylinder type | `id` | `customer_id`, `inventory_id` | UK(customer,inventory); only one previous price is retained |
-| 14 | `delivery_reports` | Gas delivery receipt | Delivery: employee, customer, cylinder type, quantity, shells returned, money, receipt image | `id` | `employee_id`, `customer_id`, `inventory_id`, `customer_order_id` | **One receipt = one cylinder type** → multi-item orders need several receipts |
-| 15 | `expenses` | Operating expense | Expense per employee and date | `id` | `employee_id` | No expense category → reports can only group by free-text description |
-| 16 | `salary_configs` | Commission settings | Commission per cylinder plus milestone bonus | `id` | `inventory_id` | `inventory_id` UNIQUE → one config per cylinder type |
-| 17 | `salary_formulas` | Salary formula | SpEL expression and effective date | `id` | — | Table exists but **no service uses it yet** (T4.1) |
-| 18 | `monthly_salary_inputs` | Monthly payroll | Work days, overtime, bonus and computed salary per employee and period | `id` | `employee_id`, `salary_formula_id` | UK(employee,month); needs a period status column (T4.2) |
-| 19 | `notifications` | Notification | Notifications pushed when an order changes status | `id` | `recipient_id` | Index(recipient_id, is_read) already present |
-| 20 | `employee_locations` | Shipper location | GPS coordinates plus online/busy/offline status | `id` | `employee_id` | 1-1 with `users`; `active_orders_count` is a display-only column |
-| 21 | `document_change_logs` | Change log | Audit trail: who changed what, before/after payloads | `id` | `performed_by` | `document_id` is polymorphic; currently covers stock and stocktake only |
-| 22 | `inventory_batches` | Import batch (**unused**) | Legacy table from the batch-tracking model | `id` | `supplier_id`, `inventory_id`, `purchase_order_id` | No entity, not used — batch tracking dropped 05/12/2026 |
+| 13 | `expenses` | Operating expense | Expense per employee and date | `id` | `employee_id` | No expense category → reports can only group by free-text description |
+| 14 | `salary_configs` | Commission settings | Commission per cylinder plus milestone bonus | `id` | `inventory_id` | `inventory_id` UNIQUE → one config per cylinder type |
+| 15 | `salary_formulas` | Salary formula | SpEL expression and effective date | `id` | — | Table exists but **no service uses it yet** (T4.1) |
+| 16 | `monthly_salary_inputs` | Monthly payroll | Work days, overtime, bonus and computed salary per employee and period | `id` | `employee_id`, `salary_formula_id` | UK(employee,month); needs a period status column (T4.2) |
+| 17 | `notifications` | Notification | Notifications pushed when an order changes status | `id` | `recipient_id` | Index(recipient_id, is_read) already present |
+| 18 | `employee_locations` | Shipper location | GPS coordinates plus online/busy/offline status | `id` | `employee_id` | 1-1 with `users`; `active_orders_count` is a display-only column |
+| 19 | `document_change_logs` | Change log | Audit trail: who changed what, before/after payloads | `id` | `performed_by` | `document_id` is polymorphic; currently covers stock and stocktake only |
+| 20 | `inventory_batches` | Import batch (**unused**) | Legacy table from the batch-tracking model | `id` | `supplier_id`, `inventory_id`, `purchase_order_id` | No entity, not used — batch tracking dropped 05/12/2026 |
 
 ---
 
@@ -448,14 +409,13 @@ erDiagram
 
 **Đủ cho vận hành hằng ngày của một cửa hàng:** đặt gas từ NCC, bán/giao gas, thu tiền mặt và ghi nợ, quản kho theo loại bình, kiểm kê, sổ vỏ nợ NCC, nhật ký kho, lương theo công thức. Không thiếu bảng nào cho các luồng này — nên **không cần vẽ lại ERD**.
 
-**Chưa đủ ở 4 điểm** (chi tiết + đề xuất nằm ở file Excel `docs/POLYGAS_ERD_VI_EN_05-12-2026.xlsx`, sheet `DanhGia_VI`):
+**Chưa đủ ở 3 điểm** (chi tiết + đề xuất nằm ở file Excel `docs/POLYGAS_ERD_VI_EN_05-12-2026.xlsx`, sheet `DanhGia_VI`):
 
 | # | Thiếu gì | Ảnh hưởng | Xử lý |
 |---|---|---|---|
-| 1 | `delivery_reports` chỉ chứa **1 loại bình/phiếu** | Đơn nhiều loại bình phải lập nhiều phiếu → báo cáo theo đơn dễ đếm trùng doanh thu | Chốt quy ước "1 đơn = n phiếu, báo cáo theo phiếu" **trước T3.1** |
-| 2 | Không có **sổ thanh toán** (chỉ có `actual_received` luỹ kế) | Mất lịch sử từng lần thu tiền, không biết ai thu | Chấp nhận cho bản này; cần kế toán chuẩn thì thêm `payment_transactions` |
-| 3 | Không có **sổ vỏ khách** (chỉ `customers.owed_empty_qty`) | Không đối soát được tranh chấp vỏ với khách | T3.3 chỉ cảnh báo; muốn đủ thì thêm bảng giống NCC |
-| 4 | `expenses` **không có phân loại** + thiếu ~8 index cho báo cáo | Báo cáo chi phí chỉ group theo chuỗi tự do; T2.3/T3.1/T3.6 quét bảng | Thêm `category`; thêm index khi làm T3.x |
+| 1 | Không có **sổ thanh toán** (đơn khách chỉ lưu tổng tiền, đã bỏ `delivery_reports.actual_received`) | Mất lịch sử từng lần thu tiền, không biết ai thu | Chấp nhận cho bản này; cần kế toán chuẩn thì thêm `payment_transactions` |
+| 2 | Không có **sổ vỏ khách** (chỉ `customers.owed_empty_qty`) | Không đối soát được tranh chấp vỏ với khách | T3.3 chỉ cảnh báo; muốn đủ thì thêm bảng giống NCC |
+| 3 | `expenses` **không có phân loại** + thiếu ~8 index cho báo cáo | Báo cáo chi phí chỉ group theo chuỗi tự do; T2.3/T3.1/T3.6 quét bảng | Thêm `category`; thêm index khi làm T3.x |
 
 **Rủi ro lớn nhất không nằm ở ERD:** chưa từng chạy runtime, chỉ 3 test class, 0 lint. ERD đúng đến đâu cũng chưa được chứng minh bằng một lần chạy thật → **T5.5 (Maven wrapper + CI) vẫn là ưu tiên số 1**. Khi chạy được: dump schema thật rồi đối chiếu lại file này, vì script SQL và entity từng lệch nhau (mục 2 roadmap).
 

@@ -44,18 +44,18 @@
         <span class="text-[10px] tracking-tight">Kho Gas</span>
       </router-link>
 
-      <!-- Admin Tab 4: Đối Soát -->
+      <!-- Admin Tab 4: Khách Hàng -->
       <router-link
-        to="/admin/view_report"
+        to="/customers"
         class="flex flex-col items-center py-1.5 px-1 rounded-lg transition-colors duration-150 group"
-        :class="isActive('/admin/view_report') 
+        :class="isActive('/customers') 
           ? 'text-slate-900 font-bold bg-slate-100' 
           : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'"
       >
         <svg class="w-5 h-5 mb-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
         </svg>
-        <span class="text-[10px] tracking-tight">Đối Soát</span>
+        <span class="text-[10px] tracking-tight">Khách Hàng</span>
       </router-link>
 
       <!-- Admin Tab 5: Cửa Hàng 3D -->
@@ -75,19 +75,18 @@
 
     <!-- MENU DÀNH CHO NHÂN VIÊN (SHIPPER/EMPLOYEE) THEO ĐÚNG SRS -->
     <div v-else class="max-w-md mx-auto grid grid-cols-4 gap-1 items-center">
-      <!-- Employee Tab 1: Giao Gas -->
+      <!-- Employee Tab 1: Đơn Khách -->
       <router-link
-        to="/employment"
+        to="/orders"
         class="flex flex-col items-center py-1.5 px-2 rounded-lg transition-colors duration-150 group"
-        :class="isActive('/employment') 
+        :class="isActive('/orders') 
           ? 'text-slate-900 font-bold bg-slate-100' 
           : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'"
       >
         <svg class="w-5 h-5 mb-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM19 17a2 2 0 11-4 0 2 2 0 014 0z" />
-          <path stroke-linecap="round" stroke-linejoin="round" d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
         </svg>
-        <span class="text-[11px] tracking-tight">Giao Gas</span>
+        <span class="text-[11px] tracking-tight">Đơn Khách</span>
       </router-link>
 
       <!-- Employee Tab 2: Danh Bạ Khách Hàng -->
@@ -105,23 +104,18 @@
         <span class="text-[11px] tracking-tight">Khách Hàng</span>
       </router-link>
 
-      <!-- Employee Tab 3: Sổ Nợ Khách Hàng -->
+      <!-- Employee Tab 3: Kho Gas -->
       <router-link
-        to="/debts"
-        class="flex flex-col items-center py-1.5 px-2 rounded-lg transition-colors duration-150 group relative"
-        :class="isActive('/debts') 
+        to="/inventory"
+        class="flex flex-col items-center py-1.5 px-2 rounded-lg transition-colors duration-150 group"
+        :class="isActive('/inventory') 
           ? 'text-slate-900 font-bold bg-slate-100' 
           : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'"
       >
-        <div class="relative">
-          <svg class="w-5 h-5 mb-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-          <span v-if="debtCount > 0" class="absolute -top-1 -right-2 px-1.5 py-0.2 bg-rose-600 text-white text-[9px] font-bold rounded-full leading-tight">
-            {{ debtCount }}
-          </span>
-        </div>
-        <span class="text-[11px] tracking-tight">Sổ Nợ</span>
+        <svg class="w-5 h-5 mb-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+        </svg>
+        <span class="text-[11px] tracking-tight">Kho Gas</span>
       </router-link>
 
       <!-- Employee Tab 4: Chi Phí Vận Hành -->
@@ -144,13 +138,6 @@
 <script setup>
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
-
-defineProps({
-  debtCount: {
-    type: Number,
-    default: 0
-  }
-})
 
 const route = useRoute()
 const userRole = computed(() => localStorage.getItem('role') || 'EMPLOYEE')

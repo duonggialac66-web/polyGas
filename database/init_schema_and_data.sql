@@ -79,34 +79,8 @@ BEGIN
 END
 GO
 
--- 4. BẢNG bao_cao_giao_hang
-IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = N'bao_cao_giao_hang')
-BEGIN
-    CREATE TABLE bao_cao_giao_hang (
-        id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
-        nhan_vien_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES nguoi_dung(id),
-        ngay_giao DATE NOT NULL,
-        khach_hang_id UNIQUEIDENTIFIER NULL FOREIGN KEY REFERENCES khach_hang(id),
-        ten_khach NVARCHAR(255) NOT NULL,
-        ton_kho_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES ton_kho(id),
-        don_khach_id UNIQUEIDENTIFIER NULL,
-        so_luong INT NOT NULL CHECK (so_luong > 0),
-        vo_tra_lai INT NOT NULL DEFAULT 0 CHECK (vo_tra_lai >= 0),
-        vo_hu INT NOT NULL DEFAULT 0 CHECK (vo_hu >= 0),
-        don_gia FLOAT NOT NULL DEFAULT 0,
-        tong_tien FLOAT NOT NULL DEFAULT 0,
-        thuc_nhan FLOAT NOT NULL DEFAULT 0,
-        trang_thai_thanh_toan NVARCHAR(20) NOT NULL DEFAULT N'PAID',
-        ghi_chu NVARCHAR(MAX) NULL,
-        duong_dan_bien_lai NVARCHAR(500) NULL,
-        ngay_tao DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
-        ngay_cap_nhat DATETIME2 NOT NULL DEFAULT SYSDATETIME()
-    );
-    CREATE NONCLUSTERED INDEX IX_BaoCaoGH_NhanVien_NgayGiao ON bao_cao_giao_hang(nhan_vien_id, ngay_giao);
-    CREATE NONCLUSTERED INDEX IX_BaoCaoGH_TrangThaiTT ON bao_cao_giao_hang(trang_thai_thanh_toan);
-    CREATE NONCLUSTERED INDEX IX_BaoCaoGH_TonKho ON bao_cao_giao_hang(ton_kho_id);
-END
-ELSE
+-- 4. NÂNG CẤP BẢNG bang_luong_thang (chỉ chạy khi CSDL đã tồn tại từ phiên bản cũ)
+IF OBJECT_ID('bang_luong_thang', 'U') IS NOT NULL
 BEGIN
     IF COL_LENGTH('bang_luong_thang', 'tong_hoa_hong') IS NULL
         ALTER TABLE bang_luong_thang ADD tong_hoa_hong FLOAT NOT NULL DEFAULT 0;
@@ -117,6 +91,11 @@ BEGIN
     IF COL_LENGTH('bang_luong_thang', 'nguoi_chot') IS NULL
         ALTER TABLE bang_luong_thang ADD nguoi_chot NVARCHAR(100) NULL;
 END
+GO
+
+-- 4b. DỌN CÁC BẢNG NGHIỆP VỤ ĐÃ NGỪNG SỬ DỤNG (báo cáo giao gas, bảng giá riêng)
+IF EXISTS (SELECT * FROM sys.tables WHERE name = N'bao_cao_giao_hang') DROP TABLE bao_cao_giao_hang;
+IF EXISTS (SELECT * FROM sys.tables WHERE name = N'gia_rieng_khach') DROP TABLE gia_rieng_khach;
 GO
 
 -- 5. BẢNG chi_phi
@@ -192,21 +171,6 @@ GO
 -- PHẦN 2: 13 BẢNG NGHIỆP VỤ V3
 -- =========================================================================
 
--- 9. BẢNG gia_rieng_khach
-IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = N'gia_rieng_khach')
-BEGIN
-    CREATE TABLE gia_rieng_khach (
-        id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
-        khach_hang_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES khach_hang(id),
-        ton_kho_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES ton_kho(id),
-        gia_hien_tai FLOAT NOT NULL DEFAULT 0,
-        gia_truoc FLOAT NULL,
-        ngay_cap_nhat DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
-        CONSTRAINT UK_GiaRiengKhach_Khach_TonKho UNIQUE (khach_hang_id, ton_kho_id)
-    );
-END
-GO
-
 -- 10. BẢNG don_dat_khach
 IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = N'don_dat_khach')
 BEGIN
@@ -227,15 +191,6 @@ BEGIN
     );
     CREATE NONCLUSTERED INDEX IX_DonDatKhach_TrangThai ON don_dat_khach(trang_thai);
     CREATE NONCLUSTERED INDEX IX_DonDatKhach_NhanVien ON don_dat_khach(nhan_vien_phan_cong_id);
-END
-GO
-
--- FK từ bao_cao_giao_hang(don_khach_id) -> don_dat_khach(id)
-IF NOT EXISTS (SELECT * FROM sys.foreign_keys WHERE name = N'FK_BaoCaoGH_DonDatKhach')
-BEGIN
-    ALTER TABLE bao_cao_giao_hang
-    ADD CONSTRAINT FK_BaoCaoGH_DonDatKhach
-    FOREIGN KEY (don_khach_id) REFERENCES don_dat_khach(id);
 END
 GO
 
@@ -493,31 +448,31 @@ GO
 IF NOT EXISTS (SELECT * FROM nguoi_dung WHERE ten_dang_nhap = N'admin')
 BEGIN
     INSERT INTO nguoi_dung (id, ten, ten_dang_nhap, mat_khau, vai_tro, so_dien_thoai, ngay_vao_lam, trang_thai, luong_co_ban)
-    VALUES (NEWID(), N'Quản trị viên PolyGas', N'admin', '$2a$10$7zBfWq2R9jA7K7k1rMv.yeJ1a4L1nO6hE9x2V3c4bYyR9Qc1O6789', N'ADMIN', '0901234567', '2026-01-01', N'ACTIVE', 15000000);
+    VALUES (NEWID(), N'Quản trị viên PolyGas', N'admin', '$2a$10$eABdN3iR.eNX6szsZ6Jn0eK/l9tvnhkWHF013378S1s2p9UH1R74a', N'ADMIN', '0901234567', '2026-01-01', N'ACTIVE', 15000000);
 END
 
 IF NOT EXISTS (SELECT * FROM nguoi_dung WHERE ten_dang_nhap = N'shipper01')
 BEGIN
     INSERT INTO nguoi_dung (id, ten, ten_dang_nhap, mat_khau, vai_tro, so_dien_thoai, ngay_vao_lam, trang_thai, luong_co_ban)
-    VALUES (NEWID(), N'Nguyễn Văn Giao', N'shipper01', '$2a$10$7zBfWq2R9jA7K7k1rMv.yeJ1a4L1nO6hE9x2V3c4bYyR9Qc1O6789', N'EMPLOYEE', '0987654321', '2026-02-01', N'ACTIVE', 7000000);
+    VALUES (NEWID(), N'Nguyễn Văn Giao', N'shipper01', '$2a$10$eABdN3iR.eNX6szsZ6Jn0eK/l9tvnhkWHF013378S1s2p9UH1R74a', N'EMPLOYEE', '0987654321', '2026-02-01', N'ACTIVE', 7000000);
 END
 
 IF NOT EXISTS (SELECT * FROM nguoi_dung WHERE ten_dang_nhap = N'shipper02')
 BEGIN
     INSERT INTO nguoi_dung (id, ten, ten_dang_nhap, mat_khau, vai_tro, so_dien_thoai, ngay_vao_lam, trang_thai, luong_co_ban)
-    VALUES (NEWID(), N'Trần Văn Tốc', N'shipper02', '$2a$10$7zBfWq2R9jA7K7k1rMv.yeJ1a4L1nO6hE9x2V3c4bYyR9Qc1O6789', N'EMPLOYEE', '0933445566', '2026-03-01', N'ACTIVE', 6800000);
+    VALUES (NEWID(), N'Trần Văn Tốc', N'shipper02', '$2a$10$eABdN3iR.eNX6szsZ6Jn0eK/l9tvnhkWHF013378S1s2p9UH1R74a', N'EMPLOYEE', '0933445566', '2026-03-01', N'ACTIVE', 6800000);
 END
 
 IF NOT EXISTS (SELECT * FROM nguoi_dung WHERE ten_dang_nhap = N'accountant01')
 BEGIN
     INSERT INTO nguoi_dung (id, ten, ten_dang_nhap, mat_khau, vai_tro, so_dien_thoai, ngay_vao_lam, trang_thai, luong_co_ban)
-    VALUES (NEWID(), N'Trần Thị Hạnh', N'accountant01', '$2a$10$7zBfWq2R9jA7K7k1rMv.yeJ1a4L1nO6hE9x2V3c4bYyR9Qc1O6789', N'ADMIN', '0912345678', '2026-02-15', N'ACTIVE', 10000000);
+    VALUES (NEWID(), N'Trần Thị Hạnh', N'accountant01', '$2a$10$eABdN3iR.eNX6szsZ6Jn0eK/l9tvnhkWHF013378S1s2p9UH1R74a', N'ADMIN', '0912345678', '2026-02-15', N'ACTIVE', 10000000);
 END
 
 IF NOT EXISTS (SELECT * FROM nguoi_dung WHERE ten_dang_nhap = N'customer01')
 BEGIN
     INSERT INTO nguoi_dung (id, ten, ten_dang_nhap, mat_khau, vai_tro, so_dien_thoai, ngay_vao_lam, trang_thai, luong_co_ban)
-    VALUES (NEWID(), N'Quán Ăn Bình Dân Cô Ba', N'customer01', '$2a$10$7zBfWq2R9jA7K7k1rMv.yeJ1a4L1nO6hE9x2V3c4bYyR9Qc1O6789', N'CUSTOMER', '0912345679', '2026-03-01', N'ACTIVE', 0);
+    VALUES (NEWID(), N'Quán Ăn Bình Dân Cô Ba', N'customer01', '$2a$10$eABdN3iR.eNX6szsZ6Jn0eK/l9tvnhkWHF013378S1s2p9UH1R74a', N'CUSTOMER', '0912345679', '2026-03-01', N'ACTIVE', 0);
 END
 
 DECLARE @idXam UNIQUEIDENTIFIER = NEWID();

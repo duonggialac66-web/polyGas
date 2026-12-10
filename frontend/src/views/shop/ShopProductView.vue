@@ -93,9 +93,6 @@
                 >
                   {{ product.inStock ? `Còn ${product.availableFullQuantity} bình sẵn kho` : 'Tạm hết hàng' }}
                 </span>
-                <span v-if="hasCustomerPrice" class="shop-eyebrow rounded-[2px] bg-[#0056a8] px-3 py-1 text-white">
-                  Giá riêng tài khoản của bạn
-                </span>
               </div>
 
               <h1 v-reveal="{ variant: 'mask', delay: 60 }" class="shop-display mt-5 text-[clamp(2rem,4.5vw,3.2rem)] text-[#0b0f17]">
@@ -114,9 +111,6 @@
               <div class="mt-2 flex flex-wrap items-baseline gap-3">
                 <p class="font-studio text-3xl font-bold tabular-nums text-[#c2410c]">
                   {{ formatCurrency(product.effectivePrice) }}
-                </p>
-                <p v-if="hasCustomerPrice" class="font-studio text-sm text-slate-500 line-through">
-                  {{ formatCurrency(product.defaultMinPrice) }}
                 </p>
               </div>
               <p class="shop-eyebrow mt-1.5 text-slate-600">Giá đã gồm VAT • Đổi vỏ tại cửa hàng hoặc tận bếp</p>
@@ -240,17 +234,10 @@ const badges = [
 
 const maxQuantity = computed(() => Math.max(1, Number(product.value?.availableFullQuantity) || 1))
 
-const hasCustomerPrice = computed(
-  () =>
-    Number(product.value?.customerPrice || 0) > 0 &&
-    Number(product.value?.customerPrice) !== Number(product.value?.defaultMinPrice)
-)
-
 const specs = computed(() => [
   { label: 'Loại sản phẩm', value: product.value?.containerType || '—' },
   { label: 'Tồn kho hiện tại', value: `${product.value?.availableFullQuantity || 0} bình` },
   { label: 'Giá niêm yết', value: formatCurrency(product.value?.defaultMinPrice) },
-  { label: 'Giá áp dụng cho bạn', value: formatCurrency(product.value?.effectivePrice) },
   { label: 'Cập nhật gần nhất', value: formatDateTimeSafe(product.value?.updatedAt) }
 ])
 

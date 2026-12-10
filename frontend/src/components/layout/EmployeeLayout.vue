@@ -22,14 +22,6 @@
           <!-- Tổng Quan (standalone) -->
           <SidebarLink to="/dashboard" icon="dashboard" label="Tổng quan" />
 
-          <SidebarGroup title="Bán hàng">
-            <SidebarLink to="/orders" icon="clipboard" label="Đơn đặt gas" />
-            <SidebarLink to="/employment" icon="truck" label="Báo cáo giao gas" />
-            <SidebarLink to="/customers" icon="users" label="Khách hàng" />
-            <SidebarLink to="/customer-prices" icon="tag" label="Bảng giá riêng" />
-            <SidebarLink to="/debts" icon="wallet" label="Sổ nợ" :badge="debtCount || null" />
-          </SidebarGroup>
-
           <SidebarGroup title="Kho & Nhà cung cấp">
             <SidebarLink to="/inventory" icon="cube" label="Tồn kho & Sản phẩm" />
             <SidebarLink to="/purchase-orders" icon="cart" label="Đặt hàng NCC" />
@@ -41,7 +33,8 @@
           </SidebarGroup>
 
           <SidebarGroup title="Tài chính">
-            <SidebarLink to="/admin/view_report" icon="receipt" label="Đối soát ca" />
+            <SidebarLink to="/orders" icon="clipboard" label="Đơn đặt gas" />
+            <SidebarLink to="/customers" icon="users" label="Khách hàng" />
             <SidebarLink to="/expenses" icon="cash" label="Chi phí vận hành" />
             <SidebarLink to="/change-logs" icon="history" label="Nhật ký thay đổi" />
           </SidebarGroup>
@@ -56,10 +49,8 @@
         </template>
 
         <template v-else>
-          <SidebarLink to="/employment" icon="truck" label="Giao gas" />
           <SidebarLink to="/orders" icon="clipboard" label="Đơn khách" />
           <SidebarLink to="/customers" icon="users" label="Khách hàng" />
-          <SidebarLink to="/debts" icon="wallet" label="Sổ nợ" :badge="debtCount || null" />
           <SidebarLink to="/expenses" icon="cash" label="Chi phí" />
           <SidebarLink to="/inventory" icon="cube" label="Kho gas" />
           <SidebarLink to="/notifications" icon="bell" label="Thông báo" :badge="notificationState.unreadCount || null" />
@@ -159,7 +150,7 @@
     </div>
 
     <!-- Mobile bottom nav -->
-    <BottomNav :debt-count="debtCount" />
+    <BottomNav />
   </div>
 </template>
 
@@ -174,7 +165,6 @@ import { notificationState, refreshUnreadCount } from '../../services/notificati
 
 const props = defineProps({
   isBackendConnected: { type: Boolean, default: true },
-  debtCount: { type: Number, default: 0 },
   wide: { type: Boolean, default: false }
 })
 
@@ -197,7 +187,6 @@ const userRoleLabel = computed(() => {
 const PAGE_TITLES = {
   '/dashboard': 'Tổng quan',
   '/orders': 'Đơn đặt gas',
-  '/employment': 'Báo cáo giao gas',
   '/inventory': 'Tồn kho',
   '/suppliers': 'Nhà cung cấp',
   '/supplier-debts': 'Công nợ vỏ NCC',
@@ -206,10 +195,7 @@ const PAGE_TITLES = {
   '/purchase-report': 'Báo cáo nhập hàng',
   '/stocktakes': 'Kiểm kê',
   '/customers': 'Khách hàng',
-  '/customer-prices': 'Bảng giá riêng',
-  '/debts': 'Sổ nợ',
   '/expenses': 'Chi phí',
-  '/admin/view_report': 'Đối soát ca',
   '/users': 'Nhân sự',
   '/salary': 'Lương & Hoa hồng',
   '/locations': 'Vị trí shipper',

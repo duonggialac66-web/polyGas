@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import poly.duantn.dto.*;
 import poly.duantn.entity.*;
+import poly.duantn.entity.enums.CustomerOrderStatus;
 import poly.duantn.entity.enums.Role;
 import poly.duantn.entity.enums.UserStatus;
 import poly.duantn.exception.BadRequestException;
@@ -46,7 +47,7 @@ public class SalaryServiceImpl implements SalaryService {
     private final SalaryFormulaRepository salaryFormulaRepository;
     private final MonthlySalaryInputRepository monthlySalaryInputRepository;
     private final InventoryRepository inventoryRepository;
-    private final DeliveryReportRepository deliveryReportRepository;
+    private final CustomerOrderRepository customerOrderRepository;
     private final UserRepository userRepository;
     private final DocumentChangeLogService documentChangeLogService;
 
@@ -259,12 +260,10 @@ public class SalaryServiceImpl implements SalaryService {
         input.setSalaryFormula(activeFormula);
 
         YearMonth ym = YearMonth.parse(month);
-        List<DeliveryReport> reports = deliveryReportRepository.findByEmployeeIdAndReportDateBetweenWithDetails(
-                employee.getId(), ym.atDay(1), ym.atEndOfMonth()
-        );
+        List<CustomerOrderEntity> orders = loadCompletedOrders(employee.getId(), ym);
         Map<UUID, SalaryConfig> configMap = loadConfigMap();
 
-        CommissionCalculation comm = computeCommission(reports, configMap);
+        CommissionCalculation comm = computeCommission(orders, configMap);
         double baseSalary = employee.getBaseSalary() != null ? employee.getBaseSalary() : 0.0;
         double calculated = evaluateFormula(
                 activeFormula.getFormulaExpression(),
@@ -328,14 +327,10 @@ public class SalaryServiceImpl implements SalaryService {
 
         String targetMonth = normalizeMonth(month);
         YearMonth ym = YearMonth.parse(targetMonth);
-        LocalDate startDate = ym.atDay(1);
-        LocalDate endDate = ym.atEndOfMonth();
 
-        List<DeliveryReport> reports = deliveryReportRepository.findByEmployeeIdAndReportDateBetweenWithDetails(
-                employee.getId(), startDate, endDate
-        );
+        List<CustomerOrderEntity> orders = loadCompletedOrders(employee.getId(), ym);
         Map<UUID, SalaryConfig> configMap = loadConfigMap();
-        CommissionCalculation comm = computeCommission(reports, configMap);
+        CommissionCalculation comm = computeCommission(orders, configMap);
 
         MonthlySalaryInput savedInput = monthlySalaryInputRepository
                 .findByEmployeeIdAndMonth(employee.getId(), targetMonth)
@@ -425,10 +420,11 @@ public class SalaryServiceImpl implements SalaryService {
             }
         }
 
-        List<DeliveryReport> monthReports = deliveryReportRepository.findAllByReportDateBetweenWithDetails(startDate, endDate);
-        Map<UUID, List<DeliveryReport>> reportsByEmpId = monthReports.stream()
-                .filter(r -> r.getEmployee() != null)
-                .collect(Collectors.groupingBy(r -> r.getEmployee().getId()));
+        List<CustomerOrderEntity> monthOrders = customerOrderRepository.findByStatusAndUpdatedAtBetween(
+                CustomerOrderStatus.COMPLETED, startDate.atStartOfDay(), endDate.atTime(23, 59, 59));
+        Map<UUID, List<CustomerOrderEntity>> ordersByEmpId = monthOrders.stream()
+                .filter(o -> o.getAssignedEmployee() != null)
+                .collect(Collectors.groupingBy(o -> o.getAssignedEmployee().getId()));
 
         Map<UUID, SalaryConfig> configMap = loadConfigMap();
         LocalDateTime finalizeTime = finalize ? LocalDateTime.now() : null;
@@ -437,8 +433,8 @@ public class SalaryServiceImpl implements SalaryService {
 
         for (User employee : staffMap.values()) {
             MonthlySalaryInput existing = inputByEmpId.get(employee.getId());
-            List<DeliveryReport> empReports = reportsByEmpId.getOrDefault(employee.getId(), Collections.emptyList());
-            CommissionCalculation comm = computeCommission(empReports, configMap);
+            List<CustomerOrderEntity> empOrders = ordersByEmpId.getOrDefault(employee.getId(), Collections.emptyList());
+            CommissionCalculation comm = computeCommission(empOrders, configMap);
 
             double baseSalary = employee.getBaseSalary() != null ? employee.getBaseSalary() : 0.0;
             double workDays = existing != null && existing.getWorkDays() != null ? existing.getWorkDays() : 26.0;
@@ -575,28 +571,46 @@ public class SalaryServiceImpl implements SalaryService {
                 .build();
     }
 
+    /**
+     * Đơn đặt gas đã giao thành công trong tháng của một nhân viên — nguồn tính hoa hồng.
+     * Mốc thời gian dùng updatedAt (lần cập nhật cuối = thời điểm chốt đơn COMPLETED).
+     */
+    private List<CustomerOrderEntity> loadCompletedOrders(UUID employeeId, YearMonth ym) {
+        return customerOrderRepository.findByAssignedEmployeeIdAndStatusAndUpdatedAtBetween(
+                employeeId,
+                CustomerOrderStatus.COMPLETED,
+                ym.atDay(1).atStartOfDay(),
+                ym.atEndOfMonth().atTime(23, 59, 59)
+        );
+    }
+
     private CommissionCalculation computeCommission(
-            List<DeliveryReport> reports,
+            List<CustomerOrderEntity> orders,
             Map<UUID, SalaryConfig> configByInventoryId
     ) {
-        if (reports == null || reports.isEmpty()) {
+        if (orders == null || orders.isEmpty()) {
             return new CommissionCalculation(0, 0.0, Collections.emptyList());
         }
 
         Map<UUID, Integer> qtyByInv = new LinkedHashMap<>();
         Map<UUID, Inventory> invById = new LinkedHashMap<>();
 
-        for (DeliveryReport r : reports) {
-            if (r.getInventory() == null) {
+        for (CustomerOrderEntity order : orders) {
+            if (order.getItems() == null) {
                 continue;
             }
-            UUID invId = r.getInventory().getId();
-            int qty = r.getQuantity() != null ? r.getQuantity() : 0;
-            if (qty <= 0) {
-                continue;
+            for (CustomerOrderItemEntity item : order.getItems()) {
+                if (item.getInventory() == null) {
+                    continue;
+                }
+                UUID invId = item.getInventory().getId();
+                int qty = item.getQuantity() != null ? item.getQuantity() : 0;
+                if (qty <= 0) {
+                    continue;
+                }
+                qtyByInv.merge(invId, qty, Integer::sum);
+                invById.putIfAbsent(invId, item.getInventory());
             }
-            qtyByInv.merge(invId, qty, Integer::sum);
-            invById.putIfAbsent(invId, r.getInventory());
         }
 
         List<SalaryCommissionItemResponse> items = new ArrayList<>();

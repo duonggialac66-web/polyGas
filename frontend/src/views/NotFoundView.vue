@@ -44,11 +44,11 @@
 
           <router-link
             v-else-if="isLoggedIn"
-            to="/employment"
+            to="/orders"
             class="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50"
           >
-            <ShopIcon name="truck" size="sm" />
-            <span>Báo cáo giao gas</span>
+            <ShopIcon name="receipt" size="sm" />
+            <span>Đơn đặt gas</span>
           </router-link>
 
           <router-link
@@ -82,6 +82,6 @@ const homePath = computed(() => {
   if (!isLoggedIn.value) return '/shop'
   if (isCustomer.value) return '/shop'
   if (role.value === 'ADMIN' || role.value === 'ROLE_ADMIN') return '/dashboard'
-  return '/employment'
+  return '/orders'
 })
 </script>

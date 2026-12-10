@@ -78,7 +78,7 @@ public class CustomerOrderController {
     }
 
     /**
-     * Tạo mới đơn đặt gas (tự động áp dụng giá riêng CustomerPrice nếu có)
+     * Tạo mới đơn đặt gas (áp dụng giá bán niêm yết của kho, nhân viên được phép nhập giá riêng)
      * POST /api/v1/customer-orders
      */
     @PostMapping

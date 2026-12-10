@@ -8,6 +8,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import poly.duantn.dto.*;
 import poly.duantn.entity.*;
+import poly.duantn.entity.enums.CustomerOrderStatus;
 import poly.duantn.entity.enums.Role;
 import poly.duantn.entity.enums.UserStatus;
 import poly.duantn.exception.BadRequestException;
@@ -30,7 +31,7 @@ public class SalaryServiceTest {
     @Mock private SalaryFormulaRepository salaryFormulaRepository;
     @Mock private MonthlySalaryInputRepository monthlySalaryInputRepository;
     @Mock private InventoryRepository inventoryRepository;
-    @Mock private DeliveryReportRepository deliveryReportRepository;
+    @Mock private CustomerOrderRepository customerOrderRepository;
     @Mock private UserRepository userRepository;
     @Mock private DocumentChangeLogService documentChangeLogService;
 
@@ -95,21 +96,24 @@ public class SalaryServiceTest {
                 .isFinalized(false)
                 .build();
 
-        DeliveryReport report = DeliveryReport.builder()
+        // Đơn đặt gas đã giao thành công trong tháng: 100 bình 12kg
+        CustomerOrderEntity completedOrder = CustomerOrderEntity.builder()
                 .id(UUID.randomUUID())
-                .employee(shipper)
+                .assignedEmployee(shipper)
+                .status(CustomerOrderStatus.COMPLETED)
+                .build();
+        completedOrder.addItem(CustomerOrderItemEntity.builder()
                 .inventory(inv12)
                 .quantity(100)
-                .reportDate(LocalDate.of(2026, 11, 15))
-                .build();
+                .unitPrice(380_000.0)
+                .build());
 
         when(monthlySalaryInputRepository.existsByMonthAndIsFinalizedTrue("2026-11")).thenReturn(false);
         when(monthlySalaryInputRepository.findByMonth("2026-11")).thenReturn(List.of(input));
         when(salaryFormulaRepository.findFirstByIsActiveTrueOrderByEffectiveDateDesc()).thenReturn(Optional.of(formula));
         when(userRepository.findAll()).thenReturn(List.of(shipper, customer));
-        when(deliveryReportRepository.findAllByReportDateBetweenWithDetails(
-                LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30)))
-                .thenReturn(List.of(report));
+        when(customerOrderRepository.findByStatusAndUpdatedAtBetween(eq(CustomerOrderStatus.COMPLETED), any(), any()))
+                .thenReturn(List.of(completedOrder));
         when(salaryConfigRepository.findAllByOrderByInventoryContainerTypeAsc()).thenReturn(List.of(cfg12));
         when(monthlySalaryInputRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
 
@@ -166,7 +170,8 @@ public class SalaryServiceTest {
         when(monthlySalaryInputRepository.findByMonth("2026-11")).thenReturn(Collections.emptyList());
         when(salaryFormulaRepository.findFirstByIsActiveTrueOrderByEffectiveDateDesc()).thenReturn(Optional.of(formula));
         when(userRepository.findAll()).thenReturn(List.of(admin, s1, s2));
-        when(deliveryReportRepository.findAllByReportDateBetweenWithDetails(any(), any())).thenReturn(Collections.emptyList());
+        when(customerOrderRepository.findByStatusAndUpdatedAtBetween(eq(CustomerOrderStatus.COMPLETED), any(), any()))
+                .thenReturn(Collections.emptyList());
         when(salaryConfigRepository.findAllByOrderByInventoryContainerTypeAsc()).thenReturn(Collections.emptyList());
         when(monthlySalaryInputRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
 
@@ -188,7 +193,8 @@ public class SalaryServiceTest {
         when(monthlySalaryInputRepository.findByMonth("2026-11")).thenReturn(Collections.emptyList());
         when(salaryFormulaRepository.findFirstByIsActiveTrueOrderByEffectiveDateDesc()).thenReturn(Optional.of(formula));
         when(userRepository.findAll()).thenReturn(List.of(emp));
-        when(deliveryReportRepository.findAllByReportDateBetweenWithDetails(any(), any())).thenReturn(Collections.emptyList());
+        when(customerOrderRepository.findByStatusAndUpdatedAtBetween(eq(CustomerOrderStatus.COMPLETED), any(), any()))
+                .thenReturn(Collections.emptyList());
         when(salaryConfigRepository.findAllByOrderByInventoryContainerTypeAsc()).thenReturn(Collections.emptyList());
         when(monthlySalaryInputRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
 
@@ -216,11 +222,15 @@ public class SalaryServiceTest {
         Inventory inv12 = Inventory.builder().id(invId).containerType("Bình 12kg Xám").build();
         SalaryConfig cfg = SalaryConfig.builder().inventory(inv12).commissionPerUnit(15_000.0).build();
         SalaryFormula formula = SalaryFormula.builder().name("Chuẩn").formulaExpression(DEFAULT_EXPR).isActive(true).build();
-        DeliveryReport r1 = DeliveryReport.builder().employee(shipper).inventory(inv12).quantity(10)
-                .reportDate(LocalDate.of(2026, 12, 5)).build();
+        CustomerOrderEntity r1 = CustomerOrderEntity.builder()
+                .assignedEmployee(shipper)
+                .status(CustomerOrderStatus.COMPLETED)
+                .build();
+        r1.addItem(CustomerOrderItemEntity.builder().inventory(inv12).quantity(10).unitPrice(380_000.0).build());
 
         when(userRepository.findByUsername("shipper01")).thenReturn(Optional.of(shipper));
-        when(deliveryReportRepository.findByEmployeeIdAndReportDateBetweenWithDetails(eq(empId), any(), any()))
+        when(customerOrderRepository.findByAssignedEmployeeIdAndStatusAndUpdatedAtBetween(
+                eq(empId), eq(CustomerOrderStatus.COMPLETED), any(), any()))
                 .thenReturn(List.of(r1));
         when(salaryConfigRepository.findAllByOrderByInventoryContainerTypeAsc()).thenReturn(List.of(cfg));
         when(monthlySalaryInputRepository.findByEmployeeIdAndMonth(empId, "2026-12")).thenReturn(Optional.empty());

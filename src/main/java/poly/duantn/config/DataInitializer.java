@@ -10,7 +10,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import poly.duantn.entity.*;
 import poly.duantn.entity.enums.CustomerOrderStatus;
-import poly.duantn.entity.enums.PaymentStatus;
 import poly.duantn.entity.enums.PurchaseOrderStatus;
 import poly.duantn.entity.enums.Role;
 import poly.duantn.entity.enums.StockQuantityType;
@@ -41,8 +40,6 @@ public class DataInitializer implements CommandLineRunner {
     private final SalaryConfigRepository salaryConfigRepository;
     private final SalaryFormulaRepository salaryFormulaRepository;
     private final CustomerRepository customerRepository;
-    private final CustomerPriceRepository customerPriceRepository;
-    private final DeliveryReportRepository deliveryReportRepository;
     private final ExpenseRepository expenseRepository;
     private final MonthlySalaryInputRepository monthlySalaryInputRepository;
     private final SupplierRepository supplierRepository;
@@ -84,13 +81,11 @@ public class DataInitializer implements CommandLineRunner {
             seedSalaryFormula();
             seedCustomers();
             seedSampleCustomer();
-            seedCustomerPrices();
             seedSuppliers();
             seedSupplierItems();
             seedSupplierCylinderTransactions();
             seedPurchaseOrders();
             seedStockTransactions();
-            seedDeliveryReports();
             seedExpenses();
             seedNotifications();
             seedCustomerOrders();
@@ -185,7 +180,6 @@ public class DataInitializer implements CommandLineRunner {
             jdbcTemplate.execute("ALTER TABLE nguoi_dung ALTER COLUMN ten NVARCHAR(255) NOT NULL");
             jdbcTemplate.execute("ALTER TABLE khach_hang ALTER COLUMN ten NVARCHAR(255) NOT NULL");
             jdbcTemplate.execute("ALTER TABLE khach_hang ALTER COLUMN dia_chi NVARCHAR(500) NULL");
-            jdbcTemplate.execute("ALTER TABLE bao_cao_giao_hang ALTER COLUMN ten_khach NVARCHAR(255) NOT NULL");
             jdbcTemplate.execute("ALTER TABLE chi_phi ALTER COLUMN mo_ta NVARCHAR(500) NOT NULL");
             jdbcTemplate.execute("ALTER TABLE cong_thuc_luong ALTER COLUMN ten NVARCHAR(255) NOT NULL");
             jdbcTemplate.execute("ALTER TABLE cong_thuc_luong ALTER COLUMN mo_ta NVARCHAR(1000) NULL");
@@ -230,6 +224,8 @@ public class DataInitializer implements CommandLineRunner {
                     "nhat_ky_kho",
                     "thong_bao",
                     "nhat_ky_thay_doi",
+                    "bao_cao_giao_hang",
+                    "gia_rieng_khach",
                     "chi_tiet_don_khach",
                     "don_dat_khach",
                     "chi_tiet_don_nhap",
@@ -239,9 +235,7 @@ public class DataInitializer implements CommandLineRunner {
                     "vi_tri_nhan_vien"
             );
             monthlySalaryInputRepository.deleteAllInBatch();
-            deliveryReportRepository.deleteAllInBatch();
             expenseRepository.deleteAllInBatch();
-            customerPriceRepository.deleteAllInBatch();
             salaryConfigRepository.deleteAllInBatch();
             salaryFormulaRepository.deleteAllInBatch();
             customerRepository.deleteAllInBatch();
@@ -294,9 +288,9 @@ public class DataInitializer implements CommandLineRunner {
                 }
                 notificationRepository.save(Notification.builder()
                         .recipient(customer.getUser())
-                        .title("Giá riêng cho tài khoản của bạn đã được thiết lập")
-                        .message("Bạn được hưởng giá ưu đãi riêng cho bình 12kg. Giá ưu đãi áp dụng ngay khi đặt gas online.")
-                        .type("PRICE")
+                        .title("Chào mừng bạn đến với PolyGas")
+                        .message("Bạn có thể đặt bình gas trực tuyến ngay trên cổng khách hàng và theo dõi trạng thái đơn giao.")
+                        .type("SYSTEM")
                         .build());
             });
         } catch (Exception ex) {
@@ -383,13 +377,10 @@ public class DataInitializer implements CommandLineRunner {
         log.info("-> Đã nạp đơn đặt gas mẫu {} ({}, {} ₫)", orderCode, status, saved.getTotalAmount());
     }
 
-    /** Thêm dòng bình gas vào đơn mẫu, ưu tiên giá riêng của khách nếu đã cấu hình */
+    /** Thêm dòng bình gas vào đơn mẫu theo giá bán niêm yết của kho */
     private void seedCustomerOrderItem(CustomerOrderEntity order, Customer customer, String containerType, int quantity) {
         inventoryRepository.findByContainerType(containerType).ifPresent(inventory -> {
-            double unitPrice = customerPriceRepository
-                    .findByCustomerIdAndInventoryId(customer.getId(), inventory.getId())
-                    .map(CustomerPriceEntity::getCurrentPrice)
-                    .orElse(inventory.getDefaultMinPrice() != null ? inventory.getDefaultMinPrice() : 0.0);
+            double unitPrice = inventory.getDefaultMinPrice() != null ? inventory.getDefaultMinPrice() : 0.0;
 
             CustomerOrderItemEntity item = CustomerOrderItemEntity.builder()
                     .inventory(inventory)
@@ -596,39 +587,6 @@ public class DataInitializer implements CommandLineRunner {
         }
     }
 
-    /**
-     * Seed bảng giá bán riêng cho tài khoản khách hàng mẫu customer01
-     * (để cổng đặt gas online hiển thị đúng nhãn "Giá riêng" thay vì giá niêm yết)
-     */
-    private void seedCustomerPrices() {
-        try {
-            Optional<Customer> customerOpt = customerRepository.findByUserUsername("customer01");
-            if (customerOpt.isEmpty() || customerPriceRepository.count() > 0) {
-                return;
-            }
-            Customer customer = customerOpt.get();
-            seedCustomerPriceItem(customer, "Bình 12kg Xám", 365000.0, 380000.0);
-            seedCustomerPriceItem(customer, "Bình 12kg Đỏ", 375000.0, 390000.0);
-            seedCustomerPriceItem(customer, "Bình 45kg Công Nghiệp", 1320000.0, 1350000.0);
-        } catch (Exception ex) {
-            log.warn("-> Bỏ qua nạp bảng giá riêng cho khách hàng mẫu: {}", ex.getMessage());
-        }
-    }
-
-    private void seedCustomerPriceItem(Customer customer, String containerType, double price, double previousPrice) {
-        inventoryRepository.findByContainerType(containerType).ifPresent(inventory -> {
-            if (!customerPriceRepository.existsByCustomerIdAndInventoryId(customer.getId(), inventory.getId())) {
-                customerPriceRepository.save(CustomerPriceEntity.builder()
-                        .customer(customer)
-                        .inventory(inventory)
-                        .currentPrice(price)
-                        .previousPrice(previousPrice)
-                        .build());
-                log.info("-> Đã nạp giá riêng cho {} - {}: {} ₫", customer.getName(), containerType, price);
-            }
-        });
-    }
-
     private void seedInventories() {
         if (inventoryRepository.count() > 0) {
             return;
@@ -790,76 +748,6 @@ public class DataInitializer implements CommandLineRunner {
         } catch (Exception e) {
             log.warn("-> Lỗi nạp khách hàng '{}': {}", name, e.getMessage());
         }
-    }
-
-    private void seedDeliveryReports() {
-        if (deliveryReportRepository.count() > 0) {
-            return;
-        }
-
-        User shipper = userRepository.findByUsername("shipper01").orElse(null);
-        if (shipper == null) return;
-
-        Inventory inv12Grey = inventoryRepository.findByContainerType("Bình 12kg Xám").orElse(null);
-        Inventory inv45 = inventoryRepository.findByContainerType("Bình 45kg Công Nghiệp").orElse(null);
-        Inventory inv12Red = inventoryRepository.findByContainerType("Bình 12kg Đỏ").orElse(null);
-
-        Customer cComNieu = customerRepository.findByNameContainingIgnoreCase("Cơm Niêu").stream().findFirst().orElse(null);
-        Customer cBienDong = customerRepository.findByNameContainingIgnoreCase("Biển Đông").stream().findFirst().orElse(null);
-        Customer cMai = customerRepository.findByNameContainingIgnoreCase("Chị Mai").stream().findFirst().orElse(null);
-
-        if (inv12Grey != null && cComNieu != null) {
-            deliveryReportRepository.save(DeliveryReport.builder()
-                    .employee(shipper)
-                    .customer(cComNieu)
-                    .customerName(cComNieu.getName())
-                    .inventory(inv12Grey)
-                    .quantity(2)
-                    .emptyReturnedQty(2)
-                    .unitPrice(350000.0)
-                    .total(700000.0)
-                    .actualReceived(700000.0)
-                    .paymentStatus(PaymentStatus.PAID)
-                    .reportDate(LocalDate.now())
-                    .notes("Giao tại bếp tầng trệt, khách trả tiền mặt đủ")
-                    .receiptUrl("/receipts/phieu-giao-gas-mau.png")
-                    .build());
-        }
-
-        if (inv45 != null && cBienDong != null) {
-            deliveryReportRepository.save(DeliveryReport.builder()
-                    .employee(shipper)
-                    .customer(cBienDong)
-                    .customerName(cBienDong.getName())
-                    .inventory(inv45)
-                    .quantity(1)
-                    .emptyReturnedQty(0)
-                    .unitPrice(1250000.0)
-                    .total(1250000.0)
-                    .actualReceived(0.0)
-                    .paymentStatus(PaymentStatus.DEBT)
-                    .reportDate(LocalDate.now())
-                    .notes("Khách hẹn chiều 17h ghé lấy tiền mặt, nợ 1 vỏ 45kg chưa trả")
-                    .build());
-        }
-
-        if (inv12Red != null && cMai != null) {
-            deliveryReportRepository.save(DeliveryReport.builder()
-                    .employee(shipper)
-                    .customer(cMai)
-                    .customerName(cMai.getName())
-                    .inventory(inv12Red)
-                    .quantity(1)
-                    .emptyReturnedQty(1)
-                    .unitPrice(360000.0)
-                    .total(360000.0)
-                    .actualReceived(360000.0)
-                    .paymentStatus(PaymentStatus.PAID)
-                    .reportDate(LocalDate.now())
-                    .notes("Khách thanh toán qua mã QR")
-                    .build());
-        }
-        log.info("-> Đã nạp các phiếu báo cáo giao gas trong ngày vào CSDL");
     }
 
     private void seedExpenses() {
@@ -1068,6 +956,7 @@ public class DataInitializer implements CommandLineRunner {
                 continue;
             }
             PurchaseOrderItem item = PurchaseOrderItem.builder()
+                    .gasTypeName(containerTypes[i])
                     .inventory(inventory)
                     .quantity(quantities[i])
                     .unitPrice(unitPrices[i])

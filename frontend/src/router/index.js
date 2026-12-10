@@ -5,7 +5,6 @@ import { isLoggedIn } from '../services/api.js'
 const LoginView = () => import('../views/LoginView.vue')
 const NotFoundView = () => import('../views/NotFoundView.vue')
 const DashboardView = () => import('../views/DashboardView.vue')
-const EmploymentView = () => import('../views/EmploymentView.vue')
 const InventoryView = () => import('../views/InventoryView.vue')
 const SupplierView = () => import('../views/SupplierView.vue')
 const SupplierDebtView = () => import('../views/SupplierDebtView.vue')
@@ -14,15 +13,12 @@ const PurchaseReportView = () => import('../views/PurchaseReportView.vue')
 const PurchaseOrderView = () => import('../views/PurchaseOrderView.vue')
 const StocktakeView = () => import('../views/StocktakeView.vue')
 const OrderManagementView = () => import('../views/OrderManagementView.vue')
-const CustomerPriceView = () => import('../views/CustomerPriceView.vue')
 const NotificationView = () => import('../views/NotificationView.vue')
 const ChangeLogView = () => import('../views/ChangeLogView.vue')
 const EmployeeLocationView = () => import('../views/EmployeeLocationView.vue')
 const ProfileView = () => import('../views/ProfileView.vue')
 const CustomersView = () => import('../views/CustomersView.vue')
-const DebtsView = () => import('../views/DebtsView.vue')
 const ExpensesView = () => import('../views/ExpensesView.vue')
-const AdminViewReport = () => import('../views/AdminViewReport.vue')
 const UsersView = () => import('../views/UsersView.vue')
 const StorefrontSettingsView = () => import('../views/StorefrontSettingsView.vue')
 const SalaryView = () => import('../views/SalaryView.vue')
@@ -51,7 +47,7 @@ function isCustomerRole() {
 function homeForRole() {
   if (isAdminRole()) return { name: 'Dashboard' }
   if (isCustomerRole()) return { name: 'ShopHome' }
-  return { name: 'Employment' }
+  return { name: 'Orders' }
 }
 
 // Vai trò được phép vào các màn hình nội bộ (không dành cho khách hàng)
@@ -114,7 +110,7 @@ const routes = [
     path: '/',
     redirect: () => {
       if (!isLoggedIn()) return '/login'
-      return isAdminRole() ? '/dashboard' : isCustomerRole() ? '/shop' : '/employment'
+      return isAdminRole() ? '/dashboard' : isCustomerRole() ? '/shop' : '/orders'
     }
   },
   {
@@ -180,17 +176,6 @@ const routes = [
     meta: { title: 'Điều Phối Đơn Đặt Gas - PolyGas Enterprise', requiresAuth: true, roles: STAFF_ROLES }
   },
   {
-    path: '/admin/view_report',
-    alias: '/admin/view-report',
-    name: 'AdminViewReport',
-    component: AdminViewReport,
-    meta: {
-      title: 'Đối Soát Thu Chi & Báo Cáo Ca - PolyGas',
-      requiresAuth: true,
-      roles: ['ADMIN', 'ROLE_ADMIN']
-    }
-  },
-  {
     path: '/users',
     name: 'Users',
     component: UsersView,
@@ -211,12 +196,6 @@ const routes = [
     }
   },
   {
-    path: '/employment',
-    name: 'Employment',
-    component: EmploymentView,
-    meta: { title: 'Báo Cáo Giao Gas - PolyGas Enterprise', requiresAuth: true, roles: STAFF_ROLES }
-  },
-  {
     path: '/storefront-settings',
     name: 'StorefrontSettings',
     component: StorefrontSettingsView,
@@ -231,12 +210,6 @@ const routes = [
     name: 'Customers',
     component: CustomersView,
     meta: { title: 'Danh Bạ Khách Hàng - PolyGas', requiresAuth: true, roles: STAFF_ROLES }
-  },
-  {
-    path: '/customer-prices',
-    name: 'CustomerPrices',
-    component: CustomerPriceView,
-    meta: { title: 'Bảng Giá Riêng Khách Hàng - PolyGas', requiresAuth: true, roles: STAFF_ROLES }
   },
   {
     path: '/notifications',
@@ -261,12 +234,6 @@ const routes = [
     name: 'Profile',
     component: ProfileView,
     meta: { title: 'Hồ Sơ Cá Nhân - PolyGas Enterprise', requiresAuth: true, roles: STAFF_ROLES }
-  },
-  {
-    path: '/debts',
-    name: 'Debts',
-    component: DebtsView,
-    meta: { title: 'Sổ Nợ Cần Thu - PolyGas', requiresAuth: true, roles: STAFF_ROLES }
   },
   {
     path: '/expenses',

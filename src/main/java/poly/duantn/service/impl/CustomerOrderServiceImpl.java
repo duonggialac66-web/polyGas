@@ -36,9 +36,7 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
     private final CustomerOrderRepository customerOrderRepository;
     private final CustomerRepository customerRepository;
     private final InventoryRepository inventoryRepository;
-    private final CustomerPriceRepository customerPriceRepository;
     private final UserRepository userRepository;
-    private final DeliveryReportRepository deliveryReportRepository;
     private final NotificationService notificationService;
     private final StockTransactionService stockTransactionService;
 
@@ -220,15 +218,9 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
     /**
      * Chốt đơn khách hàng sang COMPLETED: đồng bộ tồn kho và ghi nhật ký kho.
      * Mỗi bình giao đi trừ 1 bình đầy và cộng 1 vỏ rỗng thu về.
-     * Nếu đơn đã có phiếu giao gas thì phiếu đó đã trừ tồn — bỏ qua để tránh trừ hai lần.
      */
     private void applyCompletionToInventory(CustomerOrderEntity order) {
         if (order.getItems() == null || order.getItems().isEmpty()) {
-            return;
-        }
-
-        if (deliveryReportRepository.existsByCustomerOrderId(order.getId())) {
-            log.info("Đơn {} đã có phiếu giao gas, bỏ qua trừ tồn kho khi chốt đơn", order.getOrderCode());
             return;
         }
 
@@ -300,12 +292,7 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
 
         for (CustomerOrderItemRequest reqItem : itemRequests) {
             Inventory inv = inventoryCache.get(reqItem.getInventoryId());
-            Double customPrice = customerPriceRepository
-                    .findByCustomerIdAndInventoryId(customer.getId(), inv.getId())
-                    .map(CustomerPriceEntity::getCurrentPrice)
-                    .orElse(null);
-
-            Double resolvedPrice = resolveEffectiveUnitPrice(inv, customPrice, reqItem.getUnitPrice(), isStaff);
+            Double resolvedPrice = resolveEffectiveUnitPrice(inv, reqItem.getUnitPrice(), isStaff);
 
             CustomerOrderItemEntity orderItem = CustomerOrderItemEntity.builder()
                     .inventory(inv)
@@ -317,12 +304,9 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
         }
     }
 
-    private Double resolveEffectiveUnitPrice(Inventory inventory, Double customPrice, Double requestedPrice, boolean isStaff) {
+    private Double resolveEffectiveUnitPrice(Inventory inventory, Double requestedPrice, boolean isStaff) {
         if (isStaff && requestedPrice != null) {
             return requestedPrice;
-        }
-        if (customPrice != null) {
-            return customPrice;
         }
         return inventory.getDefaultMinPrice() != null ? inventory.getDefaultMinPrice() : 0.0;
     }

@@ -123,13 +123,6 @@
               <span class="h-1.5 w-1.5 bg-current"></span>
               {{ activeProduct.inStock ? `Sẵn kho (${activeProduct.availableFullQuantity} bình)` : 'Tạm hết hàng' }}
             </span>
-
-            <span
-              v-if="hasCustomerPrice"
-              class="rounded-[2px] bg-[#0056a8] px-2.5 py-1 font-studio text-[11px] font-bold uppercase tracking-wider text-white"
-            >
-              Áp dụng giá riêng
-            </span>
           </div>
 
           <div>
@@ -165,14 +158,11 @@
 
           <div>
             <p class="font-studio text-[11px] uppercase tracking-wider text-slate-400">
-              {{ hasCustomerPrice ? 'Giá tài khoản của bạn' : 'Giá tham khảo niêm yết' }}
+              Giá tham khảo niêm yết
             </p>
             <div class="mt-1 flex flex-wrap items-baseline gap-3">
               <span class="font-studio text-3xl font-bold tabular-nums text-[#f37021]">
                 {{ formatCurrency(activeProduct.effectivePrice) }}
-              </span>
-              <span v-if="hasCustomerPrice" class="font-studio text-sm text-slate-400 line-through">
-                {{ formatCurrency(activeProduct.defaultMinPrice) }}
               </span>
             </div>
           </div>
@@ -258,11 +248,6 @@ const displayProducts = computed(() => {
 })
 
 const activeProduct = computed(() => displayProducts.value[activeIndex.value] || displayProducts.value[0])
-
-const hasCustomerPrice = computed(() => {
-  const p = activeProduct.value
-  return p && Number(p.customerPrice || 0) > 0 && Number(p.customerPrice) !== Number(p.defaultMinPrice)
-})
 
 const activeSpecs = computed(() => {
   const type = detectCylinderArchetype(activeProduct.value?.containerType)
