@@ -18,5 +18,13 @@ public enum PaymentStatus {
      *   (Số tiền thực thu < Tổng giá trị đơn hàng).
      * - Đơn hàng này sẽ tự động được đưa vào Sổ theo dõi công nợ để thu hồi sau.
      */
-    DEBT
+    DEBT,
+
+    /**
+     * Chuyển khoản (Transfer):
+     * - Khách hàng thanh toán bằng hình thức chuyển khoản ngân hàng.
+     * - Shipper cần upload biên lai chuyển khoản để admin đối soát.
+     * - Số tiền thực thu tự động = 0 cho đến khi admin xác nhận.
+     */
+    TRANSFER
 }

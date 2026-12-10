@@ -17,6 +17,7 @@ export const notificationState = reactive({
 /** Nhãn + màu theo loại thông báo */
 export const NOTIFICATION_TYPE_META = {
   ORDER: { label: 'Đơn hàng', classes: 'bg-sky-50 text-sky-700 border-sky-200' },
+  ORDER_ASSIGNED: { label: 'Phân công đơn', classes: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
   PRICE: { label: 'Giá riêng', classes: 'bg-amber-50 text-amber-700 border-amber-200' },
   STOCK: { label: 'Kho', classes: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   DEBT: { label: 'Công nợ', classes: 'bg-rose-50 text-rose-700 border-rose-200' },

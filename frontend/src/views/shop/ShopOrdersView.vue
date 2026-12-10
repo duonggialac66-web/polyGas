@@ -75,7 +75,7 @@
           </header>
 
           <!-- Tiến trình -->
-          <div v-if="order.status !== 'CANCELLED'" class="border-b border-shop-line px-5 py-5">
+          <div v-if="order.status !== 'CANCELLED' && order.status !== 'REJECTED'" class="border-b border-shop-line px-5 py-5">
             <ol class="flex items-start">
               <li v-for="(step, index) in progressFor(order)" :key="step.value" class="flex flex-1 items-start last:flex-none">
                 <div class="flex w-16 flex-col items-center gap-2.5">
@@ -99,7 +99,22 @@
             </ol>
           </div>
 
-          <div v-else class="border-b border-shop-line bg-shop-accent-soft px-5 py-3">
+          <!-- Chờ báo giá -->
+          <div v-else-if="order.status === 'QUOTE_REQUESTED'" class="border-b border-shop-line bg-amber-50 px-5 py-3">
+            <p class="text-xs font-medium text-amber-700">
+              Đang chờ PolyGas báo giá. Chúng tôi sẽ thông báo khi có báo giá.
+            </p>
+          </div>
+
+          <!-- Đã từ chối -->
+          <div v-else-if="order.status === 'REJECTED'" class="border-b border-shop-line bg-shop-accent-soft px-5 py-3">
+            <p class="text-xs font-medium text-shop-danger">
+              Bạn đã từ chối báo giá đơn này.
+            </p>
+          </div>
+
+          <!-- Đã huỷ -->
+          <div v-else-if="order.status === 'CANCELLED'" class="border-b border-shop-line bg-shop-accent-soft px-5 py-3">
             <p class="text-xs font-medium text-shop-danger">
               Đơn đã huỷ<span v-if="order.cancelReason"> · Lý do: {{ order.cancelReason }}</span>
             </p>
@@ -127,10 +142,12 @@
                   {{ item.containerType }}
                 </RouterLink>
                 <p class="mt-0.5 text-xs text-shop-muted">
-                  {{ item.quantity }} bình × {{ formatCurrency(item.unitPrice) }}
+                  {{ item.quantity }} bình<span v-if="item.unitPrice"> × {{ formatCurrency(item.unitPrice) }}</span>
                 </p>
               </div>
-              <p class="shop-display shrink-0 text-lg text-shop-ink">{{ formatCurrency(item.subtotal) }}</p>
+              <p class="shop-display shrink-0 text-lg text-shop-ink">
+                  {{ item.subtotal ? formatCurrency(item.subtotal) : '' }}
+                </p>
             </li>
           </ul>
 
@@ -154,10 +171,31 @@
             <div class="flex items-center gap-3">
               <div class="text-right">
                 <p class="shop-label">Tổng tiền</p>
-                <p class="shop-display mt-1 text-xl text-shop-ink">{{ formatCurrency(order.totalAmount) }}</p>
+                <p class="shop-display mt-1 text-xl text-shop-ink">
+                  {{ order.totalAmount ? formatCurrency(order.totalAmount) : 'Chờ báo giá' }}
+                </p>
               </div>
+              <!-- Xác nhận / Từ chối báo giá -->
+              <template v-if="order.status === 'QUOTED'">
+                <button
+                  type="button"
+                  class="rounded-full border border-emerald-500 bg-emerald-50 px-4 py-2.5 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-60"
+                  :disabled="processingId === order.id"
+                  @click="confirmQuote(order)"
+                >
+                  {{ processingId === order.id ? 'Đang xử lý…' : 'Xác nhận báo giá' }}
+                </button>
+                <button
+                  type="button"
+                  class="rounded-full border border-shop-danger/40 px-4 py-2.5 text-xs font-bold text-shop-danger transition hover:border-shop-danger disabled:cursor-not-allowed disabled:opacity-60"
+                  :disabled="processingId === order.id"
+                  @click="rejectQuote(order)"
+                >
+                  Từ chối
+                </button>
+              </template>
               <button
-                v-if="order.status === 'PENDING'"
+                v-if="order.status === 'QUOTE_REQUESTED' || order.status === 'PENDING'"
                 type="button"
                 class="rounded-full border border-shop-line px-4 py-2.5 text-xs font-bold text-shop-danger transition hover:border-shop-danger disabled:cursor-not-allowed disabled:opacity-60"
                 :disabled="cancellingId === order.id"
@@ -178,9 +216,9 @@
         <p class="shop-cond mt-5 text-2xl text-shop-ink">
           {{ activeTab === 'ALL' ? 'Bạn chưa có đơn gas nào' : 'Không có đơn ở trạng thái này' }}
         </p>
-        <p class="mt-2 text-[13px] text-shop-muted">Đặt bình gas đầu tiên, chúng tôi giao trong 2 giờ nội thành.</p>
+        <p class="mt-2 text-[13px] text-shop-muted">Đặt bình gas đầu tiên, chúng tôi sẽ báo giá sớm nhất.</p>
         <RouterLink to="/shop" class="shop-pill mt-6 text-[13px]">
-          Xem bảng giá gas
+          Xem sản phẩm
           <span class="shop-pill-chip"><ShopIcon name="arrowRight" size="sm" /></span>
         </RouterLink>
       </div>
@@ -204,29 +242,34 @@ import {
 
 const tabs = [
   { value: 'ALL', label: 'Tất cả' },
+  { value: 'QUOTE_REQUESTED', label: 'Chờ báo giá' },
+  { value: 'QUOTED', label: 'Đã báo giá' },
   { value: 'PENDING', label: 'Chờ xác nhận' },
-  { value: 'CONFIRMED', label: 'Đã xác nhận' },
   { value: 'DELIVERING', label: 'Đang giao' },
   { value: 'COMPLETED', label: 'Hoàn thành' },
+  { value: 'REJECTED', label: 'Đã từ chối' },
   { value: 'CANCELLED', label: 'Đã huỷ' }
 ]
 
 const progressSteps = [
-  { value: 'PENDING', label: 'Đã đặt' },
-  { value: 'CONFIRMED', label: 'Xác nhận' },
+  { value: 'QUOTE_REQUESTED', label: 'Đặt hàng' },
+  { value: 'QUOTED', label: 'Báo giá' },
+  { value: 'PENDING', label: 'Xác nhận' },
   { value: 'DELIVERING', label: 'Đang giao' },
   { value: 'COMPLETED', label: 'Hoàn thành' }
 ]
 
-const STEP_ORDER = ['PENDING', 'CONFIRMED', 'ASSIGNED', 'DELIVERING', 'COMPLETED']
+const STEP_ORDER = ['QUOTE_REQUESTED', 'QUOTED', 'PENDING', 'ASSIGNED', 'DELIVERING', 'COMPLETED']
 
-// Tông màu trạng thái cho nền tối (ORDER_STATUS_META trong utils dùng cho nền sáng)
+// Tông màu trạng thái cho nền tối
 const STATUS_TONE = {
-  PENDING: 'border-[#f5c451]/40 text-[#f5c451]',
-  CONFIRMED: 'border-[#7cc7ff]/40 text-[#7cc7ff]',
+  QUOTE_REQUESTED: 'border-[#f5c451]/40 text-[#f5c451]',
+  QUOTED: 'border-[#a78bfa]/40 text-[#a78bfa]',
+  PENDING: 'border-[#7cc7ff]/40 text-[#7cc7ff]',
   ASSIGNED: 'border-[#a99bff]/40 text-[#a99bff]',
   DELIVERING: 'border-shop-primary/50 text-shop-primary',
   COMPLETED: 'border-shop-primary/50 text-shop-primary',
+  REJECTED: 'border-shop-danger/40 text-shop-danger',
   CANCELLED: 'border-shop-danger/40 text-shop-danger'
 }
 
@@ -237,12 +280,13 @@ const loading = ref(true)
 const errorMessage = ref('')
 const activeTab = ref('ALL')
 const cancellingId = ref(null)
+const processingId = ref(null)
 
 const filteredOrders = computed(() => {
   if (activeTab.value === 'ALL') return orders.value
   return orders.value.filter((order) => {
-    if (activeTab.value === 'CONFIRMED') {
-      return order.status === 'CONFIRMED' || order.status === 'ASSIGNED'
+    if (activeTab.value === 'PENDING') {
+      return order.status === 'PENDING' || order.status === 'ASSIGNED'
     }
     return order.status === activeTab.value
   })
@@ -300,6 +344,34 @@ async function cancelOrder(order) {
     window.alert(error.message || 'Không huỷ được đơn hàng. Vui lòng gọi 1900 6868.')
   } finally {
     cancellingId.value = null
+  }
+}
+
+async function confirmQuote(order) {
+  if (!window.confirm(`Xác nhận đồng ý với báo giá đơn ${order.orderCode}?`)) return
+  processingId.value = order.id
+  try {
+    const updated = await shopService.confirmQuote(order.id)
+    const index = orders.value.findIndex((item) => item.id === order.id)
+    if (index >= 0) orders.value[index] = { ...orders.value[index], ...updated }
+  } catch (error) {
+    window.alert(error.message || 'Không xác nhận được báo giá.')
+  } finally {
+    processingId.value = null
+  }
+}
+
+async function rejectQuote(order) {
+  if (!window.confirm(`Từ chối báo giá đơn ${order.orderCode}?`)) return
+  processingId.value = order.id
+  try {
+    const updated = await shopService.rejectQuote(order.id)
+    const index = orders.value.findIndex((item) => item.id === order.id)
+    if (index >= 0) orders.value[index] = { ...orders.value[index], ...updated }
+  } catch (error) {
+    window.alert(error.message || 'Không từ chối được báo giá.')
+  } finally {
+    processingId.value = null
   }
 }
 

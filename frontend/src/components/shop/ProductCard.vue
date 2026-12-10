@@ -19,12 +19,7 @@
         {{ product.inStock ? 'Sẵn kho' : 'Hết hàng' }}
       </span>
 
-      <span
-        v-if="hasCustomerPrice"
-        class="absolute right-3 top-3 rounded-[2px] bg-[#0056a8] px-2.5 py-1 font-studio text-[10px] font-bold uppercase tracking-wider text-white"
-      >
-        Giá riêng
-      </span>
+
     </RouterLink>
 
     <div class="flex flex-1 flex-col p-5">
@@ -38,25 +33,17 @@
         {{ product.description || 'Bình gas chính hãng, kiểm định van và màng co QR an toàn.' }}
       </p>
 
-      <div class="mt-4 flex flex-wrap items-baseline gap-2 border-t border-slate-200 pt-3">
-        <p class="font-studio text-[1.55rem] font-bold tabular-nums text-[#c2410c]">
-          {{ formatCurrency(product.effectivePrice) }}
-        </p>
-        <p v-if="hasCustomerPrice" class="font-studio text-xs text-slate-500 line-through">
-          {{ formatCurrency(product.defaultMinPrice) }}
-        </p>
-      </div>
-      <p class="shop-eyebrow mt-1 text-slate-600">
-        {{ product.inStock ? `Còn ${product.availableFullQuantity} bình • VAT` : 'Gọi để đặt trước' }}
+      <p class="shop-eyebrow mt-4 border-t border-slate-200 pt-3 text-slate-600">
+        {{ product.inStock ? `Còn ${product.availableFullQuantity} bình` : 'Gọi để đặt trước' }}
       </p>
 
       <button
         type="button"
-        class="shop-pill shop-pill--orange mt-4 w-full text-[12px]"
+        class="shop-pill shop-pill--orange mt-3 w-full text-[12px]"
         :disabled="!product.inStock"
         @click="emit('add', product)"
       >
-        <span>{{ product.inStock ? 'Thêm vào giỏ' : 'Tạm hết hàng' }}</span>
+        <span>{{ product.inStock ? 'Đặt gas' : 'Tạm hết hàng' }}</span>
         <span class="shop-pill-chip"><ShopIcon name="plus" size="sm" /></span>
       </button>
     </div>
@@ -64,9 +51,9 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import ShopIcon from './ShopIcon.vue'
-import { FALLBACK_IMAGE_DARK, formatCurrency, resolveImageUrl } from '../../utils/shop.js'
+import { FALLBACK_IMAGE_DARK, resolveImageUrl } from '../../utils/shop.js'
 
 const props = defineProps({
   product: { type: Object, required: true }
@@ -76,11 +63,7 @@ const emit = defineEmits(['add'])
 
 const imageSrc = ref(resolveImageUrl(props.product.imageUrl))
 
-const hasCustomerPrice = computed(
-  () =>
-    Number(props.product.customerPrice || 0) > 0 &&
-    Number(props.product.customerPrice) !== Number(props.product.defaultMinPrice)
-)
+
 
 function onImageError() {
   imageSrc.value = FALLBACK_IMAGE_DARK

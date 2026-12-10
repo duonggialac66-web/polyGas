@@ -7,10 +7,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
-import poly.duantn.dto.ApiResponse;
-import poly.duantn.dto.CustomerOrderRequest;
-import poly.duantn.dto.CustomerOrderResponse;
-import poly.duantn.dto.CustomerOrderStatusRequest;
+import poly.duantn.dto.*;
 import poly.duantn.entity.enums.CustomerOrderStatus;
 import poly.duantn.exception.BadRequestException;
 import poly.duantn.service.CustomerOrderService;
@@ -78,7 +75,9 @@ public class CustomerOrderController {
     }
 
     /**
-     * Tạo mới đơn đặt gas (tự động áp dụng giá riêng CustomerPrice nếu có)
+     * Tạo mới đơn đặt gas.
+     * Khách hàng → QUOTE_REQUESTED (chờ admin báo giá).
+     * Nhân viên → PENDING hoặc ASSIGNED (có sẵn giá).
      * POST /api/v1/customer-orders
      */
     @PostMapping
@@ -95,7 +94,7 @@ public class CustomerOrderController {
     }
 
     /**
-     * Cập nhật thông tin đơn đặt gas (chỉ khi đơn đang PENDING hoặc CONFIRMED)
+     * Cập nhật thông tin đơn đặt gas (chỉ khi đơn đang QUOTE_REQUESTED hoặc PENDING)
      * PUT /api/v1/customer-orders/{id}
      */
     @PutMapping("/{id}")
@@ -124,7 +123,7 @@ public class CustomerOrderController {
         String username = authentication != null ? authentication.getName() : null;
 
         if (!isStaff) {
-            // Khách hàng chỉ được phép tự hủy đơn đang ở trạng thái PENDING của chính mình
+            // Khách hàng chỉ được phép tự hủy đơn đang ở trạng thái QUOTE_REQUESTED hoặc PENDING
             if (request.getStatus() != CustomerOrderStatus.CANCELLED) {
                 throw new BadRequestException("Khách hàng chỉ có quyền hủy đơn hàng đang chờ xác nhận");
             }
@@ -133,7 +132,8 @@ public class CustomerOrderController {
             }
             request.setAssignedEmployeeId(null);
             CustomerOrderResponse existing = customerOrderService.getOrderById(id, username, false);
-            if (existing.getStatus() != CustomerOrderStatus.PENDING) {
+            if (existing.getStatus() != CustomerOrderStatus.QUOTE_REQUESTED
+                    && existing.getStatus() != CustomerOrderStatus.PENDING) {
                 throw new BadRequestException("Không thể hủy đơn hàng đã được xác nhận hoặc đang giao");
             }
         }
@@ -143,7 +143,49 @@ public class CustomerOrderController {
     }
 
     /**
-     * Xóa đơn đặt gas (chỉ khi đơn đang PENDING hoặc CANCELLED)
+     * Admin báo giá cho đơn hàng đang ở trạng thái QUOTE_REQUESTED.
+     * POST /api/v1/customer-orders/{id}/quote
+     */
+    @PostMapping("/{id}/quote")
+    public ResponseEntity<ApiResponse<CustomerOrderResponse>> submitQuote(
+            @PathVariable UUID id,
+            @Valid @RequestBody QuoteRequest request,
+            Authentication authentication
+    ) {
+        CustomerOrderResponse updated = customerOrderService.submitQuote(id, request);
+        return ResponseEntity.ok(ApiResponse.ok(updated, "Đã báo giá cho đơn hàng thành công"));
+    }
+
+    /**
+     * Khách hàng xác nhận báo giá (chuyển sang PENDING).
+     * POST /api/v1/customer-orders/{id}/confirm
+     */
+    @PostMapping("/{id}/confirm")
+    public ResponseEntity<ApiResponse<CustomerOrderResponse>> confirmQuote(
+            @PathVariable UUID id,
+            Authentication authentication
+    ) {
+        String username = authentication != null ? authentication.getName() : null;
+        CustomerOrderResponse updated = customerOrderService.confirmOrRejectQuote(id, username, true);
+        return ResponseEntity.ok(ApiResponse.ok(updated, "Đã xác nhận báo giá thành công"));
+    }
+
+    /**
+     * Khách hàng từ chối báo giá (chuyển sang REJECTED).
+     * POST /api/v1/customer-orders/{id}/reject
+     */
+    @PostMapping("/{id}/reject")
+    public ResponseEntity<ApiResponse<CustomerOrderResponse>> rejectQuote(
+            @PathVariable UUID id,
+            Authentication authentication
+    ) {
+        String username = authentication != null ? authentication.getName() : null;
+        CustomerOrderResponse updated = customerOrderService.confirmOrRejectQuote(id, username, false);
+        return ResponseEntity.ok(ApiResponse.ok(updated, "Đã từ chối báo giá"));
+    }
+
+    /**
+     * Xóa đơn đặt gas (chỉ khi đơn đang QUOTE_REQUESTED, PENDING, CANCELLED hoặc REJECTED)
      * DELETE /api/v1/customer-orders/{id}
      */
     @DeleteMapping("/{id}")
@@ -155,6 +197,51 @@ public class CustomerOrderController {
         boolean isStaff = isStaff(authentication);
         customerOrderService.deleteOrder(id, username, isStaff);
         return ResponseEntity.ok(ApiResponse.<Void>ok(null, "Xóa đơn đặt gas thành công"));
+    }
+
+    /**
+     * Shipper nhận đơn hàng được phân công (ASSIGNED → DELIVERING)
+     * PUT /api/v1/customer-orders/{id}/accept
+     */
+    @PutMapping("/{id}/accept")
+    public ResponseEntity<ApiResponse<CustomerOrderResponse>> acceptOrder(
+            @PathVariable UUID id,
+            Authentication authentication
+    ) {
+        String username = authentication != null ? authentication.getName() : null;
+        CustomerOrderResponse updated = customerOrderService.acceptOrder(id, username);
+        return ResponseEntity.ok(ApiResponse.ok(updated, "Đã nhận đơn hàng thành công"));
+    }
+
+    /**
+     * Shipper hoàn thành đơn hàng (DELIVERING → COMPLETED).
+     * Tự động tạo phiếu báo cáo giao gas, cập nhật tồn kho và xử lý thanh toán.
+     * PUT /api/v1/customer-orders/{id}/complete
+     */
+    @PutMapping("/{id}/complete")
+    public ResponseEntity<ApiResponse<DeliveryReportResponse>> completeOrder(
+            @PathVariable UUID id,
+            @Valid @RequestBody CompleteOrderRequest request,
+            Authentication authentication
+    ) {
+        String username = authentication != null ? authentication.getName() : null;
+        DeliveryReportResponse report = customerOrderService.completeOrder(id, request, username);
+        return ResponseEntity.ok(ApiResponse.ok(report, "Đã hoàn thành đơn hàng và tạo phiếu giao gas"));
+    }
+
+    /**
+     * Lấy danh sách đơn hàng được phân công cho shipper hiện tại
+     * GET /api/v1/customer-orders/shipper/orders
+     */
+    @GetMapping("/shipper/orders")
+    public ResponseEntity<ApiResponse<List<CustomerOrderResponse>>> getShipperOrders(
+            @RequestParam(required = false) CustomerOrderStatus status,
+            Authentication authentication
+    ) {
+        String username = authentication != null ? authentication.getName() : null;
+        // Shipper là nhân viên → isStaff = true, nhưng không truyền employeeId để service tự lọc theo username
+        List<CustomerOrderResponse> orders = customerOrderService.getShipperOrders(status, username);
+        return ResponseEntity.ok(ApiResponse.ok(orders, "Lấy danh sách đơn hàng của shipper thành công"));
     }
 
     private boolean isStaff(Authentication authentication) {

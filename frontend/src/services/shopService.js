@@ -59,6 +59,21 @@ export const shopService = {
   },
 
   /**
+   * Khách hàng xác nhận hoặc từ chối báo giá
+   * POST /api/v1/customer-orders/{id}/confirm  (accepted=true)
+   * POST /api/v1/customer-orders/{id}/reject   (accepted=false)
+   */
+  async confirmQuote(orderId) {
+    const res = await apiClient.post(`/customer-orders/${orderId}/confirm`)
+    return res?.data !== undefined ? res.data : res
+  },
+
+  async rejectQuote(orderId) {
+    const res = await apiClient.post(`/customer-orders/${orderId}/reject`)
+    return res?.data !== undefined ? res.data : res
+  },
+
+  /**
    * Đăng ký tài khoản khách hàng mới (tạo User CUSTOMER + hồ sơ Customer, trả token luôn)
    * POST /api/v1/auth/register-customer
    */

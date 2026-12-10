@@ -285,6 +285,16 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             // Vỏ rỗng trong kho: trừ phần trả NCC (không vượt quá tồn), cộng phần vượt sau khi trừ nợ
             int newEmptyQty = Math.max(0, emptyBefore - (exchanged - excessOverReceived)) + excessAfterDebt;
             inventory.setEmptyQuantity(newEmptyQty);
+
+            // Cập nhật giá vốn bình quân gia quyền khi nhập kho
+            double unitPrice = item.getUnitPrice() != null ? item.getUnitPrice() : 0.0;
+            if (unitPrice > 0 && quantity > 0) {
+                double oldCost = inventory.getCostPrice() != null ? inventory.getCostPrice() : 0.0;
+                double newCost = (fullBefore * oldCost + quantity * unitPrice) / (fullBefore + quantity);
+                inventory.setCostPrice(newCost);
+                log.debug("Cập nhật giá vốn {}: {} ₫ -> {} ₫", inventory.getContainerType(), (long) oldCost, (long) newCost);
+            }
+
             inventory.setUpdatedAt(LocalDateTime.now());
             inventoryRepository.save(inventory);
 

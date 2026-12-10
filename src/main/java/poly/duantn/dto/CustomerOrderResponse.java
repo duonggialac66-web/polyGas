@@ -31,6 +31,8 @@ public class CustomerOrderResponse {
     private Double latitude;
     private Double longitude;
     private Double totalAmount;
+    private Double totalCost;
+    private Double totalProfit;
     private CustomerOrderStatus status;
     private String statusLabel;
     private String cancelReason;
@@ -78,6 +80,26 @@ public class CustomerOrderResponse {
         } catch (Exception ignored) {
         }
 
+        // Tính giá vốn và lợi nhuận khi đơn đã hoàn thành
+        Double totalCost = null;
+        Double totalProfit = null;
+        if (order.getStatus() == CustomerOrderStatus.COMPLETED && order.getItems() != null) {
+            try {
+                double cost = order.getItems().stream()
+                        .mapToDouble(item -> {
+                            double cp = 0.0;
+                            if (item.getInventory() != null && item.getInventory().getCostPrice() != null) {
+                                cp = item.getInventory().getCostPrice();
+                            }
+                            int qty = item.getQuantity() != null ? item.getQuantity() : 0;
+                            return cp * qty;
+                        }).sum();
+                totalCost = cost;
+                totalProfit = (order.getTotalAmount() != null ? order.getTotalAmount() : 0.0) - cost;
+            } catch (Exception ignored) {
+            }
+        }
+
         return CustomerOrderResponse.builder()
                 .id(order.getId())
                 .orderCode(order.getOrderCode())
@@ -91,6 +113,8 @@ public class CustomerOrderResponse {
                 .latitude(order.getLatitude())
                 .longitude(order.getLongitude())
                 .totalAmount(order.getTotalAmount())
+                .totalCost(totalCost)
+                .totalProfit(totalProfit)
                 .status(order.getStatus())
                 .statusLabel(order.getStatus() != null ? order.getStatus().getLabel() : null)
                 .cancelReason(order.getCancelReason())

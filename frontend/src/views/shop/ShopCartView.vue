@@ -17,12 +17,12 @@
         <span class="grid h-12 w-12 place-items-center rounded-full bg-shop-cream text-shop-primary">
           <ShopIcon name="check" size="lg" />
         </span>
-        <h2 class="shop-display mt-6 text-[clamp(1.8rem,4vw,2.8rem)]">Đặt gas thành công</h2>
+        <h2 class="shop-display mt-6 text-[clamp(1.8rem,4vw,2.8rem)]">Gửi yêu cầu báo giá thành công</h2>
         <p class="mt-4 text-sm font-bold">
-          Mã đơn {{ successOrder.orderCode }} · {{ formatCurrency(successOrder.totalAmount) }}
+          Mã đơn {{ successOrder.orderCode }}
         </p>
         <p class="mt-2 max-w-xl text-[13px] leading-6 text-shop-cream/80">
-          Bộ phận điều phối sẽ gọi xác nhận và phân công shipper giao trong 2 giờ.
+          Yêu cầu báo giá đã được gửi. PolyGas sẽ liên hệ báo giá sớm nhất.
         </p>
         <div class="mt-7 flex flex-col gap-3 sm:flex-row">
           <RouterLink
@@ -51,7 +51,7 @@
         <p class="shop-cond mt-5 text-2xl text-shop-ink">Giỏ hàng đang trống</p>
         <p class="mt-2 text-[13px] text-shop-muted">Chọn loại bình gas bạn cần, chúng tôi giao trong 2 giờ.</p>
         <RouterLink to="/shop" class="shop-pill mt-6 text-[13px]">
-          Xem bảng giá gas
+          Xem sản phẩm
           <span class="shop-pill-chip"><ShopIcon name="arrowRight" size="sm" /></span>
         </RouterLink>
       </div>
@@ -89,7 +89,7 @@
                     >
                       {{ item.containerType }}
                     </RouterLink>
-                    <p class="mt-1 text-[13px] text-shop-muted">{{ formatCurrency(item.unitPrice) }} / bình</p>
+                    <p class="mt-1 text-[13px] text-shop-muted">Số lượng: {{ item.quantity }} bình</p>
                   </div>
                   <button
                     type="button"
@@ -121,7 +121,7 @@
                       <ShopIcon name="plus" size="sm" />
                     </button>
                   </div>
-                  <p class="shop-display text-xl text-shop-ink">{{ formatCurrency(item.quantity * item.unitPrice) }}</p>
+                  <p class="shop-display text-xl text-shop-ink">{{ item.quantity }} bình</p>
                 </div>
               </div>
             </li>
@@ -174,9 +174,9 @@
             </div>
           </div>
 
-          <!-- Tóm tắt thanh toán -->
+          <!-- Tóm tắt đơn -->
           <div class="rounded-2xl border border-shop-line bg-shop-panel p-5 sm:p-6">
-            <h2 class="shop-eyebrow text-shop-muted">Tóm tắt đơn</h2>
+            <h2 class="shop-eyebrow text-shop-muted">Tóm tắt yêu cầu</h2>
             <dl class="mt-5 space-y-3 text-[13px]">
               <div class="flex justify-between text-shop-muted">
                 <dt>Số lượng bình</dt>
@@ -187,12 +187,12 @@
                 <dd class="font-semibold text-shop-primary">Miễn phí</dd>
               </div>
               <div class="flex items-end justify-between gap-3 border-t border-shop-line pt-4">
-                <dt class="shop-label">Tổng thanh toán</dt>
-                <dd class="shop-display text-2xl text-shop-ink">{{ formatCurrency(totalAmount) }}</dd>
+                <dt class="shop-label">Giá</dt>
+                <dd class="shop-display text-lg text-shop-ink">Theo báo giá của PolyGas</dd>
               </div>
             </dl>
             <p class="mt-3 text-[11px] leading-5 text-shop-faint">
-              Thanh toán trực tiếp cho shipper khi nhận gas. Giá có thể thay đổi nếu kho cập nhật trước lúc giao.
+              Sau khi gửi yêu cầu, PolyGas sẽ báo giá từng loại bình. Bạn có thể xác nhận hoặc từ chối báo giá.
             </p>
 
             <div v-if="errorMessage" class="mt-3 rounded-xl border border-shop-danger/40 bg-shop-accent-soft px-3 py-2 text-xs font-medium text-shop-danger">
@@ -205,7 +205,7 @@
               :disabled="submitting || !isLoggedIn"
               @click="submitOrder"
             >
-              {{ submitting ? 'Đang gửi đơn…' : 'Xác nhận đặt gas' }}
+              {{ submitting ? 'Đang gửi yêu cầu…' : 'Gửi yêu cầu báo giá' }}
               <span class="shop-pill-chip"><ShopIcon name="check" size="sm" /></span>
             </button>
           </div>
@@ -227,7 +227,6 @@ import {
   cartSummary,
   clearCart,
   FALLBACK_IMAGE_DARK,
-  formatCurrency,
   readCart,
   removeFromCart,
   resolveImageUrl,
@@ -252,7 +251,6 @@ const form = reactive({
 })
 
 const totalQuantity = computed(() => cartSummary(items.value).totalQuantity)
-const totalAmount = computed(() => cartSummary(items.value).totalAmount)
 
 function changeQuantity(item, quantity) {
   items.value = updateCartQuantity(item.inventoryId, quantity)

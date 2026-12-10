@@ -12,7 +12,6 @@ const SupplierDebtView = () => import('../views/SupplierDebtView.vue')
 const PurchaseOrderView = () => import('../views/PurchaseOrderView.vue')
 const StocktakeView = () => import('../views/StocktakeView.vue')
 const OrderManagementView = () => import('../views/OrderManagementView.vue')
-const CustomerPriceView = () => import('../views/CustomerPriceView.vue')
 const NotificationView = () => import('../views/NotificationView.vue')
 const ChangeLogView = () => import('../views/ChangeLogView.vue')
 const EmployeeLocationView = () => import('../views/EmployeeLocationView.vue')
@@ -30,6 +29,7 @@ const ShopCartView = () => import('../views/shop/ShopCartView.vue')
 const ShopOrdersView = () => import('../views/shop/ShopOrdersView.vue')
 const ShopProfileView = () => import('../views/shop/ShopProfileView.vue')
 const ShopRegisterView = () => import('../views/shop/ShopRegisterView.vue')
+const ShipperOrdersView = () => import('../views/shop/ShipperOrdersView.vue')
 
 function getRole() {
   return localStorage.getItem('role') || ''
@@ -219,12 +219,6 @@ const routes = [
     meta: { title: 'Danh Bạ Khách Hàng - PolyGas', requiresAuth: true, roles: STAFF_ROLES }
   },
   {
-    path: '/customer-prices',
-    name: 'CustomerPrices',
-    component: CustomerPriceView,
-    meta: { title: 'Bảng Giá Riêng Khách Hàng - PolyGas', requiresAuth: true, roles: STAFF_ROLES }
-  },
-  {
     path: '/notifications',
     name: 'Notifications',
     component: NotificationView,
@@ -259,6 +253,12 @@ const routes = [
     name: 'Expenses',
     component: ExpensesView,
     meta: { title: 'Chi Phí Vận Hành - PolyGas', requiresAuth: true, roles: STAFF_ROLES }
+  },
+  {
+    path: '/shipper/orders',
+    name: 'ShipperOrders',
+    component: ShipperOrdersView,
+    meta: { title: 'Đơn Hàng Shipper - PolyGas', requiresAuth: true, roles: ['EMPLOYEE', 'ROLE_EMPLOYEE', 'ADMIN', 'ROLE_ADMIN'] }
   },
 
   // ===== CATCH ALL =====

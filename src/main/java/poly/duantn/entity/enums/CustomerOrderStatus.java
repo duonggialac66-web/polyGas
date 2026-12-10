@@ -9,14 +9,19 @@ import java.util.Set;
 public enum CustomerOrderStatus {
 
     /**
-     * Chờ xác nhận (Khách hàng vừa đặt đơn)
+     * Khách hàng vừa gửi yêu cầu đặt gas, chờ admin báo giá
      */
-    PENDING("Chờ xác nhận"),
+    QUOTE_REQUESTED("Chờ báo giá"),
 
     /**
-     * Đã xác nhận (Admin/Cửa hàng đã tiếp nhận đơn)
+     * Admin đã báo giá, chờ khách hàng xác nhận hoặc từ chối
      */
-    CONFIRMED("Đã xác nhận"),
+    QUOTED("Đã báo giá"),
+
+    /**
+     * Khách hàng đã xác nhận báo giá, chờ admin phân công shipper
+     */
+    PENDING("Chờ xác nhận"),
 
     /**
      * Đã phân công nhân viên giao hàng (Shipper)
@@ -32,6 +37,11 @@ public enum CustomerOrderStatus {
      * Giao hàng và thu vỏ/thanh toán hoàn tất
      */
     COMPLETED("Hoàn thành"),
+
+    /**
+     * Khách hàng từ chối báo giá
+     */
+    REJECTED("Đã từ chối"),
 
     /**
      * Đơn hàng đã bị hủy
@@ -52,7 +62,7 @@ public enum CustomerOrderStatus {
      * Kiểm tra trạng thái cuối (không thể chuyển tiếp sang trạng thái khác)
      */
     public boolean isTerminal() {
-        return this == COMPLETED || this == CANCELLED;
+        return this == COMPLETED || this == CANCELLED || this == REJECTED;
     }
 
     /**
@@ -60,11 +70,12 @@ public enum CustomerOrderStatus {
      */
     public Set<CustomerOrderStatus> allowedNextStatuses() {
         return switch (this) {
-            case PENDING -> EnumSet.of(CONFIRMED, ASSIGNED, CANCELLED);
-            case CONFIRMED -> EnumSet.of(ASSIGNED, CANCELLED);
+            case QUOTE_REQUESTED -> EnumSet.of(QUOTED, CANCELLED);
+            case QUOTED -> EnumSet.of(PENDING, REJECTED, CANCELLED);
+            case PENDING -> EnumSet.of(ASSIGNED, CANCELLED);
             case ASSIGNED -> EnumSet.of(ASSIGNED, DELIVERING, CANCELLED);
             case DELIVERING -> EnumSet.of(COMPLETED, CANCELLED);
-            case COMPLETED, CANCELLED -> EnumSet.noneOf(CustomerOrderStatus.class);
+            case COMPLETED, CANCELLED, REJECTED -> EnumSet.noneOf(CustomerOrderStatus.class);
         };
     }
 

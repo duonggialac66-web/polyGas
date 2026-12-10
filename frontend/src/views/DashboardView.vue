@@ -421,9 +421,9 @@ const systemShellMetrics = computed(() => {
 })
 
 const orderMetrics = computed(() => {
-  const pendingCount = customerOrders.value.filter((o) => o.status === 'PENDING').length
+  const pendingCount = customerOrders.value.filter((o) => o.status === 'QUOTE_REQUESTED' || o.status === 'QUOTED' || o.status === 'PENDING').length
   const inProgressCount = customerOrders.value.filter((o) =>
-    ['CONFIRMED', 'ASSIGNED', 'DELIVERING'].includes(o.status)
+    ['ASSIGNED', 'DELIVERING'].includes(o.status)
   ).length
   const todayOrders = customerOrders.value.filter((o) =>
     String(o.createdAt || '').startsWith(currentDate.value)

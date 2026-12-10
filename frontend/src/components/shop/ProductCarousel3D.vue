@@ -124,12 +124,7 @@
               {{ activeProduct.inStock ? `Sẵn kho (${activeProduct.availableFullQuantity} bình)` : 'Tạm hết hàng' }}
             </span>
 
-            <span
-              v-if="hasCustomerPrice"
-              class="rounded-[2px] bg-[#0056a8] px-2.5 py-1 font-studio text-[11px] font-bold uppercase tracking-wider text-white"
-            >
-              Áp dụng giá riêng
-            </span>
+
           </div>
 
           <div>
@@ -165,16 +160,11 @@
 
           <div>
             <p class="font-studio text-[11px] uppercase tracking-wider text-slate-400">
-              {{ hasCustomerPrice ? 'Giá tài khoản của bạn' : 'Giá tham khảo niêm yết' }}
+              Đặt gas ngay
             </p>
-            <div class="mt-1 flex flex-wrap items-baseline gap-3">
-              <span class="font-studio text-3xl font-bold tabular-nums text-[#f37021]">
-                {{ formatCurrency(activeProduct.effectivePrice) }}
-              </span>
-              <span v-if="hasCustomerPrice" class="font-studio text-sm text-slate-400 line-through">
-                {{ formatCurrency(activeProduct.defaultMinPrice) }}
-              </span>
-            </div>
+            <p class="mt-1 text-sm text-slate-300">
+              Chọn sản phẩm và nhấn "Đặt gas" để gửi yêu cầu báo giá.
+            </p>
           </div>
         </div>
 
@@ -186,7 +176,7 @@
               :disabled="!activeProduct?.inStock || activeProduct?.isFallback"
               @click="emit('add', activeProduct)"
             >
-              <span>{{ activeProduct?.inStock ? 'Thêm vào giỏ' : 'Tạm hết hàng' }}</span>
+              <span>{{ activeProduct?.inStock ? 'Đặt gas' : 'Tạm hết hàng' }}</span>
               <span class="shop-pill-chip"><ShopIcon name="plus" size="sm" /></span>
             </button>
             <RouterLink
@@ -231,7 +221,7 @@ import * as THREE from 'three'
 import gsap from 'gsap'
 import ShopIcon from './ShopIcon.vue'
 import { buildGasCylinderModel, detectCylinderArchetype, disposeObject3D } from '../../utils/gasModels3D.js'
-import { formatCurrency, FALLBACK_IMAGE, resolveImageUrl } from '../../utils/shop.js'
+import { FALLBACK_IMAGE, resolveImageUrl } from '../../utils/shop.js'
 
 const props = defineProps({
   products: { type: Array, default: () => [] },
@@ -259,10 +249,7 @@ const displayProducts = computed(() => {
 
 const activeProduct = computed(() => displayProducts.value[activeIndex.value] || displayProducts.value[0])
 
-const hasCustomerPrice = computed(() => {
-  const p = activeProduct.value
-  return p && Number(p.customerPrice || 0) > 0 && Number(p.customerPrice) !== Number(p.defaultMinPrice)
-})
+
 
 const activeSpecs = computed(() => {
   const type = detectCylinderArchetype(activeProduct.value?.containerType)
@@ -631,7 +618,7 @@ function handleVisibilityChange() {
 watch(
   () =>
     (props.products || [])
-      .map((p) => `${p.inventoryId}:${p.effectivePrice}:${p.containerType}:${p.availableFullQuantity}`)
+      .map((p) => `${p.inventoryId}:${p.containerType}:${p.availableFullQuantity}`)
       .join('|'),
   () => {
     rebuildModels()

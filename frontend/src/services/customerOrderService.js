@@ -9,40 +9,54 @@ function unwrap(res) {
  * `step` dùng để vẽ thanh tiến trình trong modal chi tiết.
  */
 export const CUSTOMER_ORDER_STATUS_META = {
-  PENDING: {
-    label: 'Chờ xác nhận',
-    short: 'Chờ xác nhận',
+  QUOTE_REQUESTED: {
+    label: 'Chờ báo giá',
+    short: 'Chờ báo giá',
     badge: 'bg-amber-50 text-amber-700 border-amber-200',
     dot: 'bg-amber-500',
     step: 0
   },
-  CONFIRMED: {
-    label: 'Đã xác nhận',
-    short: 'Đã xác nhận',
+  QUOTED: {
+    label: 'Đã báo giá',
+    short: 'Đã báo giá',
+    badge: 'bg-violet-50 text-violet-700 border-violet-200',
+    dot: 'bg-violet-500',
+    step: 1
+  },
+  PENDING: {
+    label: 'Chờ xác nhận',
+    short: 'Chờ xác nhận',
     badge: 'bg-sky-50 text-sky-700 border-sky-200',
     dot: 'bg-sky-500',
-    step: 1
+    step: 2
   },
   ASSIGNED: {
     label: 'Đã phân công shipper',
     short: 'Đã phân công',
     badge: 'bg-indigo-50 text-indigo-700 border-indigo-200',
     dot: 'bg-indigo-500',
-    step: 2
+    step: 3
   },
   DELIVERING: {
     label: 'Đang giao hàng',
     short: 'Đang giao',
     badge: 'bg-blue-50 text-blue-700 border-blue-200',
     dot: 'bg-blue-500',
-    step: 3
+    step: 4
   },
   COMPLETED: {
     label: 'Hoàn thành',
     short: 'Hoàn thành',
     badge: 'bg-emerald-50 text-emerald-700 border-emerald-200',
     dot: 'bg-emerald-500',
-    step: 4
+    step: 5
+  },
+  REJECTED: {
+    label: 'Đã từ chối',
+    short: 'Đã từ chối',
+    badge: 'bg-rose-50 text-rose-700 border-rose-200',
+    dot: 'bg-rose-500',
+    step: -1
   },
   CANCELLED: {
     label: 'Đã hủy',
@@ -63,13 +77,33 @@ export function orderStatusMeta(status) {
   }
 }
 
-/** Các bước hiển thị trên thanh tiến trình (bỏ ASSIGNED để gọn) */
+/** Các bước hiển thị trên thanh tiến trình */
 export const ORDER_PROGRESS_STEPS = [
-  { value: 'PENDING', label: 'Đã đặt' },
-  { value: 'CONFIRMED', label: 'Xác nhận' },
+  { value: 'QUOTE_REQUESTED', label: 'Đặt hàng' },
+  { value: 'QUOTED', label: 'Báo giá' },
+  { value: 'PENDING', label: 'Xác nhận' },
   { value: 'DELIVERING', label: 'Đang giao' },
   { value: 'COMPLETED', label: 'Hoàn thành' }
 ]
+
+/** Trạng thái thanh toán báo cáo giao gas */
+export const PAYMENT_STATUS_META = {
+  PAID: {
+    label: 'Đã thu tiền',
+    badge: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    dot: 'bg-emerald-500'
+  },
+  DEBT: {
+    label: 'Ghi nợ',
+    badge: 'bg-rose-50 text-rose-700 border-rose-200',
+    dot: 'bg-rose-500'
+  },
+  TRANSFER: {
+    label: 'Chuyển khoản',
+    badge: 'bg-blue-50 text-blue-700 border-blue-200',
+    dot: 'bg-blue-500'
+  }
+}
 
 /**
  * Service đơn đặt gas cho màn hình điều phối nội bộ (ADMIN/EMPLOYEE)
@@ -108,6 +142,31 @@ export const customerOrderService = {
   async deleteOrder(id) {
     const res = await apiClient.delete(`/customer-orders/${id}`)
     return res
+  },
+
+  /** POST /api/v1/customer-orders/{id}/quote — Admin báo giá */
+  async submitQuote(id, payload) {
+    const res = await apiClient.post(`/customer-orders/${id}/quote`, payload)
+    return unwrap(res)
+  },
+
+  /** PUT /api/v1/customer-orders/{id}/accept — Shipper nhận đơn */
+  async acceptOrder(id) {
+    const res = await apiClient.put(`/customer-orders/${id}/accept`)
+    return unwrap(res)
+  },
+
+  /** PUT /api/v1/customer-orders/{id}/complete — Shipper hoàn thành đơn */
+  async completeOrder(id, payload) {
+    const res = await apiClient.put(`/customer-orders/${id}/complete`, payload)
+    return unwrap(res)
+  },
+
+  /** GET /api/v1/customer-orders/shipper/orders — Lấy đơn của shipper hiện tại */
+  async getShipperOrders(params = {}) {
+    const res = await apiClient.get('/customer-orders/shipper/orders', { params })
+    const data = unwrap(res)
+    return Array.isArray(data) ? data : []
   }
 }
 
