@@ -67,7 +67,7 @@
         >
           {{ tab.label }}
           <span class="ml-1 font-mono text-[10px]" :class="activeTab === tab.value ? 'text-slate-300' : 'text-slate-400'">
-            {{ tab.value === 'ALL' ? orders.length : countByStatus(tab.value) }}
+            {{ tab.value === 'REPORTS' ? deliveryReports.length : (tab.value === 'ALL' ? orders.length : countByStatus(tab.value)) }}
           </span>
         </button>
       </div>
@@ -80,9 +80,66 @@
     </div>
 
     <!-- Empty -->
-    <div v-else-if="filteredOrders.length === 0" class="text-center py-16 bg-white rounded-xl border border-slate-200">
+    <div v-else-if="activeTab === 'REPORTS' && deliveryReports.length === 0" class="text-center py-16 bg-white rounded-xl border border-slate-200">
+      <div class="text-3xl mb-2">📋</div>
+      <p class="text-sm text-slate-500">Chưa có báo cáo giao gas nào</p>
+    </div>
+    <div v-else-if="activeTab !== 'REPORTS' && filteredOrders.length === 0" class="text-center py-16 bg-white rounded-xl border border-slate-200">
       <div class="text-3xl mb-2">📦</div>
       <p class="text-sm text-slate-500">Chưa có đơn hàng nào</p>
+    </div>
+
+    <!-- Delivery Reports List -->
+    <div v-else-if="activeTab === 'REPORTS'" class="space-y-3">
+      <div
+        v-for="report in deliveryReports"
+        :key="report.id"
+        class="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs hover:shadow-sm transition-shadow"
+      >
+        <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2 mb-2">
+              <span class="font-mono font-bold text-slate-900 text-sm">{{ report.containerType }}</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-bold border bg-emerald-50 text-emerald-700 border-emerald-200">
+                {{ report.quantity }} bình
+              </span>
+              <span
+                class="px-1.5 py-0.5 rounded text-[10px] font-bold border"
+                :class="report.paymentStatus === 'PAID' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200'"
+              >
+                {{ report.paymentStatus === 'PAID' ? 'Đã thu' : 'Ghi nợ' }}
+              </span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-xs">
+              <div>
+                <span class="text-slate-500">Khách hàng:</span>
+                <span class="ml-1 font-bold text-slate-900">{{ report.customerName }}</span>
+              </div>
+              <div>
+                <span class="text-slate-500">Ngày giao:</span>
+                <span class="ml-1 font-semibold text-slate-800">{{ report.reportDate }}</span>
+              </div>
+              <div>
+                <span class="text-slate-500">Đơn giá:</span>
+                <span class="ml-1 font-mono text-slate-800">{{ formatCurrency(report.unitPrice) }}</span>
+              </div>
+              <div>
+                <span class="text-slate-500">Thành tiền:</span>
+                <span class="ml-1 font-mono font-bold text-slate-900">{{ formatCurrency(report.total) }}</span>
+              </div>
+              <div v-if="report.emptyReturnedQty">
+                <span class="text-slate-500">Vỏ thu về:</span>
+                <span class="ml-1 font-semibold text-slate-800">{{ report.emptyReturnedQty }}</span>
+              </div>
+              <div v-if="report.actualReceived">
+                <span class="text-slate-500">Thực thu:</span>
+                <span class="ml-1 font-mono font-bold text-emerald-700">{{ formatCurrency(report.actualReceived) }}</span>
+              </div>
+            </div>
+            <p v-if="report.notes" class="text-xs text-slate-500 mt-2 italic">{{ report.notes }}</p>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- Order List -->
@@ -384,6 +441,7 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import EmployeeLayout from '../../components/layout/EmployeeLayout.vue'
 import { customerOrderService, CUSTOMER_ORDER_STATUS_META, PAYMENT_STATUS_META } from '../../services/customerOrderService'
 import inventoryService from '../../services/inventoryService'
+import deliveryReportService from '../../services/deliveryReportService'
 
 const loading = ref(false)
 const completing = ref(false)
@@ -391,6 +449,7 @@ const processingId = ref(null)
 const orders = ref([])
 const activeTab = ref('ALL')
 const inventoryList = ref([])
+const deliveryReports = ref([])
 
 const toast = reactive({ message: '', type: 'success' })
 
@@ -398,7 +457,8 @@ const tabs = [
   { value: 'ALL', label: 'Tất cả' },
   { value: 'ASSIGNED', label: 'Chờ nhận' },
   { value: 'DELIVERING', label: 'Đang giao' },
-  { value: 'COMPLETED', label: 'Hoàn thành' }
+  { value: 'COMPLETED', label: 'Hoàn thành' },
+  { value: 'REPORTS', label: 'Báo cáo giao gas' }
 ]
 
 const paymentOptions = [
@@ -579,8 +639,18 @@ async function loadInventories() {
   }
 }
 
+async function loadDeliveryReports() {
+  try {
+    const result = await deliveryReportService.getMyReports()
+    deliveryReports.value = result?.data || []
+  } catch (err) {
+    console.error('Lỗi tải báo cáo giao gas:', err)
+  }
+}
+
 onMounted(() => {
   loadOrders()
   loadInventories()
+  loadDeliveryReports()
 })
 </script>
