@@ -229,14 +229,6 @@
             </svg>
             {{ changing ? 'Đang xử lý...' : 'Đổi Mật Khẩu' }}
           </button>
-
-          <!-- Session info -->
-          <div class="pt-3 border-t border-slate-100">
-            <div class="flex items-center justify-between text-[10px] text-slate-500">
-              <span class="uppercase tracking-wider font-semibold">Phiên hiện tại</span>
-              <span class="font-mono">{{ sessionLabel }}</span>
-            </div>
-          </div>
         </form>
       </section>
     </div>
@@ -248,7 +240,8 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import EmployeeLayout from '../components/layout/EmployeeLayout.vue'
 import profileService, { passwordChecks, roleMeta, statusMeta } from '../services/profileService.js'
-import { clearAuthStorage } from '../services/api.js'
+import { logout } from '../services/api.js'
+import { updateUserName } from '../stores/auth.js'
 
 const API_ORIGIN = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api/v1').replace(/\/api\/v1\/?$/, '')
 
@@ -286,17 +279,6 @@ const initial = computed(() => {
   return parts.length > 1
     ? parts[parts.length - 1].substring(0, 2).toUpperCase()
     : name.substring(0, 2).toUpperCase()
-})
-
-const sessionLabel = computed(() => {
-  const raw = localStorage.getItem('tokenExpiresAt')
-  if (!raw) return 'Không xác định'
-  const expiresAt = parseInt(raw, 10)
-  if (Number.isNaN(expiresAt)) return 'Không xác định'
-  const remainMinutes = Math.max(0, Math.round((expiresAt - Date.now()) / 60000))
-  return remainMinutes >= 60
-    ? `Còn ${Math.floor(remainMinutes / 60)} giờ ${remainMinutes % 60} phút`
-    : `Còn ${remainMinutes} phút`
 })
 
 function formatDate(value) {
@@ -361,9 +343,7 @@ async function saveProfile() {
     profile.value = updated
     form.name = updated?.name || form.name
     form.phone = updated?.phone || ''
-    localStorage.setItem('name', updated?.name || '')
-    // Đồng bộ tên hiển thị trên header (EmployeeLayout lắng nghe sự kiện này)
-    window.dispatchEvent(new CustomEvent('profile-updated'))
+    updateUserName(updated?.name || '')
     saveSuccess.value = 'Đã lưu thông tin hồ sơ.'
     setTimeout(() => { saveSuccess.value = '' }, 3500)
   } catch (err) {
@@ -404,8 +384,8 @@ async function changePassword() {
     pwd.newPassword = ''
     pwd.confirmPassword = ''
     pwdSuccess.value = 'Đổi mật khẩu thành công. Đang đăng xuất để đăng nhập lại...'
-    setTimeout(() => {
-      clearAuthStorage()
+    setTimeout(async () => {
+      await logout()
       router.replace('/login')
     }, 1600)
   } catch (err) {

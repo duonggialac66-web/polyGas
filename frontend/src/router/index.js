@@ -1,11 +1,11 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { isLoggedIn } from '../services/api.js'
+import { setAuthRedirectResolver } from '../services/api.js'
+import { authState, getRole as getAuthRole, initAuth, isLoggedIn } from '../stores/auth.js'
 
 // Tách bundle theo route (lazy-load) để bundle đầu vào nhẹ, trang nội bộ tải khi cần
 const LoginView = () => import('../views/LoginView.vue')
 const NotFoundView = () => import('../views/NotFoundView.vue')
 const DashboardView = () => import('../views/DashboardView.vue')
-const EmploymentView = () => import('../views/EmploymentView.vue')
 const InventoryView = () => import('../views/InventoryView.vue')
 const SupplierView = () => import('../views/SupplierView.vue')
 const SupplierDebtView = () => import('../views/SupplierDebtView.vue')
@@ -13,13 +13,11 @@ const PurchaseOrderView = () => import('../views/PurchaseOrderView.vue')
 const StocktakeView = () => import('../views/StocktakeView.vue')
 const OrderManagementView = () => import('../views/OrderManagementView.vue')
 const NotificationView = () => import('../views/NotificationView.vue')
-const ChangeLogView = () => import('../views/ChangeLogView.vue')
 const EmployeeLocationView = () => import('../views/EmployeeLocationView.vue')
 const ProfileView = () => import('../views/ProfileView.vue')
 const CustomersView = () => import('../views/CustomersView.vue')
 const DebtsView = () => import('../views/DebtsView.vue')
 const ExpensesView = () => import('../views/ExpensesView.vue')
-const AdminViewReport = () => import('../views/AdminViewReport.vue')
 const UsersView = () => import('../views/UsersView.vue')
 const StorefrontSettingsView = () => import('../views/StorefrontSettingsView.vue')
 const SalaryView = () => import('../views/SalaryView.vue')
@@ -32,7 +30,7 @@ const ShopRegisterView = () => import('../views/shop/ShopRegisterView.vue')
 const ShipperOrdersView = () => import('../views/shop/ShipperOrdersView.vue')
 
 function getRole() {
-  return localStorage.getItem('role') || ''
+  return getAuthRole()
 }
 
 function isAdminRole() {
@@ -49,7 +47,7 @@ function isCustomerRole() {
 function homeForRole() {
   if (isAdminRole()) return { name: 'Dashboard' }
   if (isCustomerRole()) return { name: 'ShopHome' }
-  return { name: 'Employment' }
+  return { name: 'ShipperOrders' }
 }
 
 // Vai trò được phép vào các màn hình nội bộ (không dành cho khách hàng)
@@ -98,13 +96,13 @@ const routes = [
     path: '/shop/orders',
     name: 'ShopOrders',
     component: ShopOrdersView,
-    meta: { title: 'Đơn Gas Của Tôi - PolyGas', requiresAuth: true }
+    meta: { title: 'Đơn Gas Của Tôi - PolyGas', requiresAuth: true, roles: ['CUSTOMER', 'ROLE_CUSTOMER'] }
   },
   {
     path: '/shop/profile',
     name: 'ShopProfile',
     component: ShopProfileView,
-    meta: { title: 'Hồ Sơ Khách Hàng - PolyGas', requiresAuth: true }
+    meta: { title: 'Hồ Sơ Khách Hàng - PolyGas', requiresAuth: true, roles: ['CUSTOMER', 'ROLE_CUSTOMER'] }
   },
 
   // ===== PROTECTED ROUTES (cần đăng nhập) =====
@@ -112,7 +110,7 @@ const routes = [
     path: '/',
     redirect: () => {
       if (!isLoggedIn()) return '/login'
-      return isAdminRole() ? '/dashboard' : isCustomerRole() ? '/shop' : '/employment'
+      return isAdminRole() ? '/dashboard' : isCustomerRole() ? '/shop' : '/shipper/orders'
     }
   },
   {
@@ -166,17 +164,6 @@ const routes = [
     meta: { title: 'Điều Phối Đơn Đặt Gas - PolyGas Enterprise', requiresAuth: true, roles: STAFF_ROLES }
   },
   {
-    path: '/admin/view_report',
-    alias: '/admin/view-report',
-    name: 'AdminViewReport',
-    component: AdminViewReport,
-    meta: {
-      title: 'Đối Soát Thu Chi & Báo Cáo Ca - PolyGas',
-      requiresAuth: true,
-      roles: ['ADMIN', 'ROLE_ADMIN']
-    }
-  },
-  {
     path: '/users',
     name: 'Users',
     component: UsersView,
@@ -195,12 +182,6 @@ const routes = [
       requiresAuth: true,
       roles: ['ADMIN', 'ROLE_ADMIN']
     }
-  },
-  {
-    path: '/employment',
-    name: 'Employment',
-    component: EmploymentView,
-    meta: { title: 'Báo Cáo Giao Gas - PolyGas Enterprise', requiresAuth: true, roles: STAFF_ROLES }
   },
   {
     path: '/storefront-settings',
@@ -223,12 +204,6 @@ const routes = [
     name: 'Notifications',
     component: NotificationView,
     meta: { title: 'Trung Tâm Thông Báo - PolyGas', requiresAuth: true }
-  },
-  {
-    path: '/change-logs',
-    name: 'ChangeLogs',
-    component: ChangeLogView,
-    meta: { title: 'Nhật Ký Thay Đổi Dữ Liệu - PolyGas Enterprise', requiresAuth: true, roles: STAFF_ROLES }
   },
   {
     path: '/locations',
@@ -276,8 +251,15 @@ const router = createRouter({
   linkActiveClass: 'active'
 })
 
+setAuthRedirectResolver(() => Boolean(router.currentRoute.value?.meta?.requiresAuth))
+
 // ===== Navigation Guard =====
-router.beforeEach((to, from, next) => {
+router.beforeEach(async (to, from, next) => {
+  // Đảm bảo đã khôi phục auth state từ GET /auth/me trước khi chạy guard lần đầu
+  if (!authState.initialized) {
+    await initAuth()
+  }
+
   // Cập nhật title tab
   if (to.meta && to.meta.title) {
     document.title = to.meta.title

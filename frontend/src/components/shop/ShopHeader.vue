@@ -124,11 +124,16 @@
 
                 <Transition name="drop">
                   <div v-if="menuOpen" class="absolute right-0 top-12 w-56 overflow-hidden rounded-[4px] border-2 border-[#0b0f17] bg-white shadow-[5px_5px_0_#f37021]">
-                    <RouterLink to="/shop/orders" class="flex items-center gap-2.5 px-4 py-3 text-[13px] font-bold text-[#0b0f17] transition hover:bg-slate-100" @click="menuOpen = false">
-                      <ShopIcon name="receipt" size="sm" class="text-[#c2410c]" /> Đơn của tôi
-                    </RouterLink>
-                    <RouterLink to="/shop/profile" class="flex items-center gap-2.5 px-4 py-3 text-[13px] font-bold text-[#0b0f17] transition hover:bg-slate-100" @click="menuOpen = false">
-                      <ShopIcon name="user" size="sm" class="text-[#c2410c]" /> Hồ sơ &amp; địa chỉ
+                    <template v-if="isCustomer">
+                      <RouterLink to="/shop/orders" class="flex items-center gap-2.5 px-4 py-3 text-[13px] font-bold text-[#0b0f17] transition hover:bg-slate-100" @click="menuOpen = false">
+                        <ShopIcon name="receipt" size="sm" class="text-[#c2410c]" /> Đơn của tôi
+                      </RouterLink>
+                      <RouterLink to="/shop/profile" class="flex items-center gap-2.5 px-4 py-3 text-[13px] font-bold text-[#0b0f17] transition hover:bg-slate-100" @click="menuOpen = false">
+                        <ShopIcon name="user" size="sm" class="text-[#c2410c]" /> Hồ sơ &amp; địa chỉ
+                      </RouterLink>
+                    </template>
+                    <RouterLink v-else :to="staffHomePath" class="flex items-center gap-2.5 px-4 py-3 text-[13px] font-bold text-[#0b0f17] transition hover:bg-slate-100" @click="menuOpen = false">
+                      <ShopIcon name="user" size="sm" class="text-[#c2410c]" /> Về trang Nội bộ
                     </RouterLink>
                     <button type="button" class="flex w-full items-center gap-2.5 border-t border-slate-200 px-4 py-3 text-[13px] font-bold text-[#b91c1c] transition hover:bg-red-50" @click="logout">
                       <ShopIcon name="logout" size="sm" /> Đăng xuất
@@ -178,7 +183,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ShopIcon from './ShopIcon.vue'
-import { clearAuthStorage, isLoggedIn as checkLoggedIn } from '../../services/api.js'
+import { isLoggedIn as checkLoggedIn, logout as apiLogout } from '../../services/api.js'
+import { getName, getRole, getUsername } from '../../stores/auth.js'
 import { loadStorefrontContent, storefrontState } from '../../services/storefrontService.js'
 import { cartSummary, readCart } from '../../utils/shop.js'
 
@@ -190,7 +196,7 @@ const router = useRouter()
 const keyword = ref('')
 const menuOpen = ref(false)
 const searchOpen = ref(false)
-const isLoggedIn = ref(checkLoggedIn())
+const isLoggedIn = computed(() => checkLoggedIn())
 const scrolled = ref(false)
 const hidden = ref(false)
 const animateIn = ref(!entrancePlayed)
@@ -207,15 +213,21 @@ const stripItems = [
   { icon: 'phone', text: 'Tổng đài điều phối 1900 6868' }
 ]
 
+const userRole = computed(() => getRole().replace(/^ROLE_/, ''))
+const isCustomer = computed(() => userRole.value === 'CUSTOMER')
+const staffHomePath = computed(() => userRole.value === 'ADMIN' ? '/dashboard' : '/employment')
+
 const navLinks = computed(() => {
   const links = [{ to: '/shop', label: 'Trang chủ' }]
-  if (isLoggedIn.value) {
+  if (isLoggedIn.value && isCustomer.value) {
     links.push({ to: '/shop/orders', label: 'Đơn của tôi' }, { to: '/shop/profile', label: 'Hồ sơ' })
+  } else if (isLoggedIn.value) {
+    links.push({ to: staffHomePath.value, label: 'Trang nội bộ' })
   }
   return links
 })
 
-const displayName = ref(localStorage.getItem('name') || localStorage.getItem('username') || 'Khách hàng')
+const displayName = computed(() => getName() || getUsername() || 'Khách hàng')
 const cartCount = ref(cartSummary(readCart()).totalQuantity)
 
 const brandName = computed(() => storefrontState.data['brand.name'] || 'PolyGas')
@@ -233,10 +245,9 @@ function submitSearch() {
   router.push({ path: '/shop', query: { q: keyword.value.trim() || undefined } })
 }
 
-function logout() {
-  clearAuthStorage()
+async function logout() {
+  await apiLogout()
   menuOpen.value = false
-  isLoggedIn.value = false
   router.push('/login')
 }
 

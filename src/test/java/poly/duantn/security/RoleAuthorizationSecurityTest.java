@@ -11,16 +11,22 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import poly.duantn.controller.*;
 import poly.duantn.dto.ApiResponse;
 import poly.duantn.dto.CustomerRequest;
+import poly.duantn.dto.CustomerResponse;
 import poly.duantn.dto.UserRequest;
 import poly.duantn.dto.UserResponse;
+import poly.duantn.entity.Customer;
 import poly.duantn.entity.User;
 import poly.duantn.entity.enums.Role;
 import poly.duantn.entity.enums.UserStatus;
+import poly.duantn.exception.BadRequestException;
+import poly.duantn.repository.CustomerRepository;
 import poly.duantn.repository.UserRepository;
+import poly.duantn.service.impl.CustomerServiceImpl;
 
 import java.lang.reflect.Method;
 import java.util.Collections;
@@ -35,27 +41,36 @@ import static org.mockito.Mockito.*;
 public class RoleAuthorizationSecurityTest {
 
     @Mock private UserRepository userRepository;
+    @Mock private CustomerRepository customerRepository;
     @Mock private PasswordEncoder passwordEncoder;
 
     @InjectMocks private UserController userController;
+    @InjectMocks private CustomerServiceImpl customerService;
 
     @Test
-    @DisplayName("TC-AUTH-01: GET /api/v1/users mặc định ẩn tài khoản CUSTOMER khỏi màn Nhân sự và nhận cả ROLE_*")
+    @DisplayName("TC-AUTH-01: GET /api/v1/users ẩn CUSTOMER mặc định, nhận ROLE_*, và ẩn lương với EMPLOYEE")
     void testGetAllUsersExcludesCustomersByDefaultAndNormalizesRoleParam() {
-        User admin = User.builder().id(UUID.randomUUID()).username("admin").name("Admin").role(Role.ADMIN).status(UserStatus.ACTIVE).build();
-        User shipper = User.builder().id(UUID.randomUUID()).username("shipper01").name("Shipper").role(Role.EMPLOYEE).status(UserStatus.ACTIVE).build();
-        User customer = User.builder().id(UUID.randomUUID()).username("customer01").name("Khách").role(Role.CUSTOMER).status(UserStatus.ACTIVE).build();
+        User admin = User.builder().id(UUID.randomUUID()).username("admin").name("Admin").role(Role.ADMIN).status(UserStatus.ACTIVE).baseSalary(15000000.0).build();
+        User shipper = User.builder().id(UUID.randomUUID()).username("shipper01").name("Shipper").role(Role.EMPLOYEE).status(UserStatus.ACTIVE).baseSalary(7000000.0).build();
+        User customer = User.builder().id(UUID.randomUUID()).username("customer01").name("Khách").role(Role.CUSTOMER).status(UserStatus.ACTIVE).baseSalary(0.0).build();
         when(userRepository.findAll()).thenReturn(List.of(admin, shipper, customer));
 
-        ResponseEntity<ApiResponse<List<UserResponse>>> staffRes = userController.getAllUsers(null, null, null, false);
+        Authentication adminAuth = new UsernamePasswordAuthenticationToken(
+                "admin", "N/A", List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+        Authentication empAuth = new UsernamePasswordAuthenticationToken(
+                "shipper01", "N/A", List.of(new SimpleGrantedAuthority("ROLE_EMPLOYEE")));
+
+        ResponseEntity<ApiResponse<List<UserResponse>>> staffRes = userController.getAllUsers(null, null, null, false, adminAuth);
         assertEquals(HttpStatus.OK, staffRes.getStatusCode());
         assertNotNull(staffRes.getBody());
         assertEquals(2, staffRes.getBody().getData().size());
         assertTrue(staffRes.getBody().getData().stream().noneMatch(u -> "CUSTOMER".equals(u.getRole())));
+        assertEquals(15000000.0, staffRes.getBody().getData().get(0).getBaseSalary());
 
-        ResponseEntity<ApiResponse<List<UserResponse>>> empRes = userController.getAllUsers("ROLE_EMPLOYEE", null, null, false);
+        ResponseEntity<ApiResponse<List<UserResponse>>> empRes = userController.getAllUsers("ROLE_EMPLOYEE", null, null, false, empAuth);
         assertEquals(1, empRes.getBody().getData().size());
         assertEquals("shipper01", empRes.getBody().getData().get(0).getUsername());
+        assertNull(empRes.getBody().getData().get(0).getBaseSalary());
     }
 
     @Test
@@ -106,5 +121,29 @@ public class RoleAuthorizationSecurityTest {
         assertNotNull(createCustomer.getAnnotation(PreAuthorize.class));
         assertNotNull(getCustomerById.getAnnotation(PreAuthorize.class));
         assertNotNull(updateCustomer.getAnnotation(PreAuthorize.class));
+
+        Method toggleCustAcc = CustomerController.class.getMethod("toggleAccountStatus", UUID.class);
+        PreAuthorize toggleAnno = toggleCustAcc.getAnnotation(PreAuthorize.class);
+        assertNotNull(toggleAnno);
+        assertTrue(toggleAnno.value().contains("ADMIN"));
+    }
+
+    @Test
+    @DisplayName("TC-AUTH-04: Quản lý khóa/mở tài khoản CUSTOMER riêng ngay ở CustomerServiceImpl")
+    void testToggleCustomerAccountStatusInCustomersDomain() {
+        UUID onlineId = UUID.randomUUID();
+        User custUser = User.builder().id(UUID.randomUUID()).username("customer01").role(Role.CUSTOMER).status(UserStatus.ACTIVE).build();
+        Customer onlineCust = Customer.builder().id(onlineId).name("Quán Cô Ba").user(custUser).build();
+        when(customerRepository.findById(onlineId)).thenReturn(Optional.of(onlineCust));
+
+        CustomerResponse toggled = customerService.toggleCustomerAccountStatus(onlineId);
+        assertEquals("customer01", toggled.getUsername());
+        assertEquals("INACTIVE", toggled.getAccountStatus());
+        verify(userRepository, times(1)).save(custUser);
+
+        UUID offlineId = UUID.randomUUID();
+        Customer offlineCust = Customer.builder().id(offlineId).name("Khách lẻ").user(null).build();
+        when(customerRepository.findById(offlineId)).thenReturn(Optional.of(offlineCust));
+        assertThrows(BadRequestException.class, () -> customerService.toggleCustomerAccountStatus(offlineId));
     }
 }

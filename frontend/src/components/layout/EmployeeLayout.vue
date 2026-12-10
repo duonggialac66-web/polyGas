@@ -24,7 +24,6 @@
 
           <SidebarGroup title="Bán hàng">
             <SidebarLink to="/orders" icon="clipboard" label="Đơn đặt gas" />
-            <SidebarLink to="/employment" icon="truck" label="Báo cáo giao gas" />
             <SidebarLink to="/customers" icon="users" label="Khách hàng" />
             <SidebarLink to="/debts" icon="wallet" label="Sổ nợ" :badge="debtCount || null" />
           </SidebarGroup>
@@ -38,9 +37,7 @@
           </SidebarGroup>
 
           <SidebarGroup title="Tài chính">
-            <SidebarLink to="/admin/view_report" icon="receipt" label="Đối soát ca" />
             <SidebarLink to="/expenses" icon="cash" label="Chi phí vận hành" />
-            <SidebarLink to="/change-logs" icon="history" label="Nhật ký thay đổi" />
           </SidebarGroup>
 
           <SidebarGroup title="Nhân sự & Hệ thống">
@@ -54,7 +51,6 @@
 
         <template v-else>
           <SidebarLink to="/shipper/orders" icon="clipboard" label="Đơn của tôi" />
-          <SidebarLink to="/employment" icon="truck" label="Giao gas" />
           <SidebarLink to="/customers" icon="users" label="Khách hàng" />
           <SidebarLink to="/debts" icon="wallet" label="Sổ nợ" :badge="debtCount || null" />
           <SidebarLink to="/expenses" icon="cash" label="Chi phí" />
@@ -166,7 +162,8 @@ import { useRoute, useRouter } from 'vue-router'
 import BottomNav from './BottomNav.vue'
 import SidebarLink from './SidebarLink.vue'
 import SidebarGroup from './SidebarGroup.vue'
-import { clearAuthStorage } from '../../services/api.js'
+import { logout } from '../../services/api.js'
+import { getName, getRole } from '../../stores/auth.js'
 import { notificationState, refreshUnreadCount } from '../../services/notificationService.js'
 
 const props = defineProps({
@@ -181,8 +178,8 @@ const route = useRoute()
 const router = useRouter()
 const sidebarOpen = ref(false)
 
-const userName = ref(localStorage.getItem('name') || 'Nhân viên')
-const userRole = computed(() => localStorage.getItem('role') || 'EMPLOYEE')
+const userName = computed(() => getName() || 'Nhân viên')
+const userRole = computed(() => getRole() || 'EMPLOYEE')
 const isAdmin = computed(() => userRole.value === 'ADMIN' || userRole.value === 'ROLE_ADMIN')
 const userRoleLabel = computed(() => {
   const r = userRole.value
@@ -194,7 +191,6 @@ const userRoleLabel = computed(() => {
 const PAGE_TITLES = {
   '/dashboard': 'Tổng quan',
   '/orders': 'Đơn đặt gas',
-  '/employment': 'Báo cáo giao gas',
   '/inventory': 'Tồn kho',
   '/suppliers': 'Nhà cung cấp',
   '/supplier-debts': 'Công nợ vỏ NCC',
@@ -203,14 +199,13 @@ const PAGE_TITLES = {
   '/customers': 'Khách hàng',
   '/debts': 'Sổ nợ',
   '/expenses': 'Chi phí',
-  '/admin/view_report': 'Đối soát ca',
   '/users': 'Nhân sự',
   '/salary': 'Lương & Hoa hồng',
   '/locations': 'Vị trí shipper',
   '/storefront-settings': 'Cửa hàng 3D',
   '/notifications': 'Thông báo',
-  '/change-logs': 'Nhật ký thay đổi',
-  '/profile': 'Hồ sơ'
+  '/profile': 'Hồ sơ',
+  '/shipper/orders': 'Đơn của tôi'
 }
 
 const currentPageTitle = computed(() => {
@@ -227,13 +222,9 @@ const userInitial = computed(() => {
   return parts.length > 1 ? parts[parts.length - 1].substring(0, 2).toUpperCase() : name.substring(0, 2).toUpperCase()
 })
 
-function handleLogout() {
-  clearAuthStorage()
+async function handleLogout() {
+  await logout()
   router.push('/login')
-}
-
-function syncProfileName() {
-  userName.value = localStorage.getItem('name') || 'Nhân viên'
 }
 
 watch(() => route.path, () => { sidebarOpen.value = false })
@@ -243,12 +234,10 @@ let notificationTimer = null
 onMounted(() => {
   refreshUnreadCount()
   notificationTimer = setInterval(refreshUnreadCount, 60000)
-  window.addEventListener('profile-updated', syncProfileName)
 })
 
 onBeforeUnmount(() => {
   if (notificationTimer) clearInterval(notificationTimer)
-  window.removeEventListener('profile-updated', syncProfileName)
 })
 </script>
 

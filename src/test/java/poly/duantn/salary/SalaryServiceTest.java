@@ -12,7 +12,6 @@ import poly.duantn.entity.enums.Role;
 import poly.duantn.entity.enums.UserStatus;
 import poly.duantn.exception.BadRequestException;
 import poly.duantn.repository.*;
-import poly.duantn.service.DocumentChangeLogService;
 import poly.duantn.service.impl.SalaryServiceImpl;
 
 import java.time.LocalDate;
@@ -32,7 +31,6 @@ public class SalaryServiceTest {
     @Mock private InventoryRepository inventoryRepository;
     @Mock private DeliveryReportRepository deliveryReportRepository;
     @Mock private UserRepository userRepository;
-    @Mock private DocumentChangeLogService documentChangeLogService;
 
     @InjectMocks private SalaryServiceImpl salaryService;
 

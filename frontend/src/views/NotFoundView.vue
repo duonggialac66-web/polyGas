@@ -44,11 +44,11 @@
 
           <router-link
             v-else-if="isLoggedIn"
-            to="/employment"
+            to="/shipper/orders"
             class="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50"
           >
-            <ShopIcon name="truck" size="sm" />
-            <span>Báo cáo giao gas</span>
+            <ShopIcon name="clipboard" size="sm" />
+            <span>Đơn của tôi</span>
           </router-link>
 
           <router-link
@@ -73,15 +73,16 @@
 import { computed } from 'vue'
 import ShopIcon from '../components/shop/ShopIcon.vue'
 import { isLoggedIn as hasSession } from '../services/api.js'
+import { getRole } from '../stores/auth.js'
 
 const isLoggedIn = computed(() => hasSession())
-const role = computed(() => localStorage.getItem('role') || '')
+const role = computed(() => getRole())
 const isCustomer = computed(() => role.value === 'CUSTOMER' || role.value === 'ROLE_CUSTOMER')
 
 const homePath = computed(() => {
   if (!isLoggedIn.value) return '/shop'
   if (isCustomer.value) return '/shop'
   if (role.value === 'ADMIN' || role.value === 'ROLE_ADMIN') return '/dashboard'
-  return '/employment'
+  return '/shipper/orders'
 })
 </script>

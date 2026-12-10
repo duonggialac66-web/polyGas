@@ -35,6 +35,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtUtil jwtUtil;
     private final UserRepository userRepository;
+    private final AuthCookieService authCookieService;
 
     @Override
     protected void doFilterInternal(
@@ -43,15 +44,22 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             @NonNull FilterChain filterChain
     ) throws ServletException, IOException {
 
-        final String authHeader = request.getHeader("Authorization");
+        // Ưu tiên đọc JWT từ Cookie HttpOnly; nếu không có thì fallback header Authorization: Bearer
+        String token = authCookieService.extractTokenFromCookies(request);
+        if (token == null) {
+            final String authHeader = request.getHeader("Authorization");
+            if (authHeader != null && authHeader.startsWith("Bearer ")) {
+                String bearer = authHeader.substring(7).trim();
+                if (!bearer.isEmpty()) {
+                    token = bearer;
+                }
+            }
+        }
 
-        // Không có header hoặc không phải Bearer → bỏ qua
-        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+        if (token == null) {
             filterChain.doFilter(request, response);
             return;
         }
-
-        final String token = authHeader.substring(7);
 
         try {
             if (!jwtUtil.isTokenValid(token)) {
@@ -144,6 +152,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getServletPath();
         return path.startsWith("/api/v1/auth/login")
-                || path.startsWith("/api/v1/auth/register-customer");
+                || path.startsWith("/api/v1/auth/register-customer")
+                || path.startsWith("/api/v1/auth/logout")
+                || path.startsWith("/api/v1/public/customers/register");
     }
 }
