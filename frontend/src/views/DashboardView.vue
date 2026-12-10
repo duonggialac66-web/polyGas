@@ -234,44 +234,6 @@
           </p>
         </div>
       </div>
-
-      <!-- Cột Phải (1 col): Đối Soát Quyết Toán Ca & Nhập Hàng NCC -->
-      <div class="space-y-4">
-        <div class="bg-white border border-slate-200 rounded-xl p-5 shadow-2xs flex flex-col justify-between">
-          <div>
-            <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-3">
-              <h3 class="text-sm font-bold text-slate-900 uppercase tracking-tight">Đối Soát Nộp Két Ca Trực</h3>
-              <span class="text-[10px] font-mono font-semibold text-slate-500">{{ currentDate }}</span>
-            </div>
-
-            <div class="space-y-3 text-xs mb-4">
-              <div class="flex justify-between py-1.5 border-b border-slate-100">
-                <span class="text-slate-500">Tổng tiền thực thu ca giao:</span>
-                <span class="font-mono font-bold text-slate-800">{{ formatCurrency(salesMetrics.paidAmount) }}</span>
-              </div>
-              <div class="flex justify-between py-1.5 border-b border-slate-100">
-                <span class="text-slate-500">Chi phí vận hành ({{ expensesList.length }} phiếu):</span>
-                <span class="font-mono font-bold text-rose-600">- {{ formatCurrency(expensesMetrics.totalAmount) }}</span>
-              </div>
-              <div class="flex justify-between py-2 bg-slate-50 px-2.5 rounded-lg border border-slate-200">
-                <span class="font-bold text-slate-900">Tiền mặt thực tế nộp két:</span>
-                <span class="font-mono font-extrabold text-emerald-700 text-sm">
-                  {{ formatCurrency(Math.max(0, salesMetrics.paidAmount - expensesMetrics.totalAmount)) }}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <router-link
-            to="/admin/view_report"
-            class="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg transition-colors shadow-2xs"
-          >
-            <span>Xuất Báo Cáo &amp; Đối Soát Ca</span>
-            <span>&rarr;</span>
-          </router-link>
-        </div>
-
-      </div>
     </div>
 
     <!-- Phân Hệ Quản Trị Trung Tâm -->
@@ -325,27 +287,12 @@
         </router-link>
 
         <router-link
-          to="/admin/view_report"
-          class="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs hover:border-slate-400 transition-all flex flex-col justify-between group"
-        >
-          <div>
-            <div class="flex items-center justify-between mb-1.5">
-              <span class="text-xs font-bold text-slate-900">4. Đối Soát Thu Chi</span>
-              <span class="text-slate-400 group-hover:translate-x-0.5 transition-transform">&rarr;</span>
-            </div>
-            <p class="text-xs text-slate-500 leading-relaxed">
-              Quyết toán tiền mặt shipper, kiểm tra chi phí và công nợ.
-            </p>
-          </div>
-        </router-link>
-
-        <router-link
           to="/users"
           class="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs hover:border-slate-400 transition-all flex flex-col justify-between group"
         >
           <div>
             <div class="flex items-center justify-between mb-1.5">
-              <span class="text-xs font-bold text-slate-900">5. Nhân Sự &amp; Quyền Hạn</span>
+              <span class="text-xs font-bold text-slate-900">4. Nhân Sự &amp; Quyền Hạn</span>
               <span class="text-slate-400 group-hover:translate-x-0.5 transition-transform">&rarr;</span>
             </div>
             <p class="text-xs text-slate-500 leading-relaxed">
@@ -364,13 +311,11 @@ import EmployeeLayout from '../components/layout/EmployeeLayout.vue'
 import customerOrderService, { orderStatusMeta } from '../services/customerOrderService.js'
 import customerService from '../services/customerService.js'
 import debtService from '../services/debtService.js'
-import { deliveryReportService } from '../services/deliveryReportService.js'
 import { expenseService } from '../services/expenseService.js'
 import { inventoryService } from '../services/inventoryService.js'
 import { FALLBACK_IMAGE, formatDateTime, resolveImageUrl } from '../utils/shop.js'
 
 const currentDate = ref(new Date().toISOString().split('T')[0])
-const reports = ref([])
 const inventoryList = ref([])
 const expensesList = ref([])
 const customerOrders = ref([])
@@ -472,8 +417,7 @@ async function loadAllData() {
     })
 
   try {
-    const [repRes, invRes, expRes, ordersRes, debtsRes, custRes] = await Promise.all([
-      track(deliveryReportService.getTodayReports(currentDate.value), { data: [] }),
+    const [invRes, expRes, ordersRes, debtsRes, custRes] = await Promise.all([
       track(inventoryService.getInventories(), { data: [] }),
       track(expenseService.getTodayExpenses(currentDate.value), { data: [] }),
       track(customerOrderService.getOrders(), []),
@@ -481,8 +425,7 @@ async function loadAllData() {
       track(customerService.getAll(), { data: [] })
     ])
 
-    reports.value = repRes?.data || []
-    inventoryList.value = invRes?.data || []
+    inventoryList.value = invRes?.data || [];
     expensesList.value = expRes?.data || []
     customerOrders.value = Array.isArray(ordersRes) ? ordersRes : []
     debtsList.value = Array.isArray(debtsRes) ? debtsRes : []

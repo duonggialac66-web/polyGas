@@ -24,7 +24,6 @@
 
           <SidebarGroup title="Bán hàng">
             <SidebarLink to="/orders" icon="clipboard" label="Đơn đặt gas" />
-            <SidebarLink to="/employment" icon="truck" label="Báo cáo giao gas" />
             <SidebarLink to="/customers" icon="users" label="Khách hàng" />
             <SidebarLink to="/debts" icon="wallet" label="Sổ nợ" :badge="debtCount || null" />
           </SidebarGroup>
@@ -38,9 +37,7 @@
           </SidebarGroup>
 
           <SidebarGroup title="Tài chính">
-            <SidebarLink to="/admin/view_report" icon="receipt" label="Đối soát ca" />
             <SidebarLink to="/expenses" icon="cash" label="Chi phí vận hành" />
-            <SidebarLink to="/change-logs" icon="history" label="Nhật ký thay đổi" />
           </SidebarGroup>
 
           <SidebarGroup title="Nhân sự & Hệ thống">
@@ -54,7 +51,6 @@
 
         <template v-else>
           <SidebarLink to="/shipper/orders" icon="clipboard" label="Đơn của tôi" />
-          <SidebarLink to="/employment" icon="truck" label="Giao gas" />
           <SidebarLink to="/customers" icon="users" label="Khách hàng" />
           <SidebarLink to="/debts" icon="wallet" label="Sổ nợ" :badge="debtCount || null" />
           <SidebarLink to="/expenses" icon="cash" label="Chi phí" />
@@ -194,7 +190,6 @@ const userRoleLabel = computed(() => {
 const PAGE_TITLES = {
   '/dashboard': 'Tổng quan',
   '/orders': 'Đơn đặt gas',
-  '/employment': 'Báo cáo giao gas',
   '/inventory': 'Tồn kho',
   '/suppliers': 'Nhà cung cấp',
   '/supplier-debts': 'Công nợ vỏ NCC',
@@ -203,14 +198,13 @@ const PAGE_TITLES = {
   '/customers': 'Khách hàng',
   '/debts': 'Sổ nợ',
   '/expenses': 'Chi phí',
-  '/admin/view_report': 'Đối soát ca',
   '/users': 'Nhân sự',
   '/salary': 'Lương & Hoa hồng',
   '/locations': 'Vị trí shipper',
   '/storefront-settings': 'Cửa hàng 3D',
   '/notifications': 'Thông báo',
-  '/change-logs': 'Nhật ký thay đổi',
-  '/profile': 'Hồ sơ'
+  '/profile': 'Hồ sơ',
+  '/shipper/orders': 'Đơn của tôi'
 }
 
 const currentPageTitle = computed(() => {

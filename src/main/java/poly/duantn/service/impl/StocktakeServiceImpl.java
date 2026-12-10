@@ -17,7 +17,6 @@ import poly.duantn.exception.ResourceNotFoundException;
 import poly.duantn.repository.InventoryRepository;
 import poly.duantn.repository.StocktakeRepository;
 import poly.duantn.repository.UserRepository;
-import poly.duantn.service.DocumentChangeLogService;
 import poly.duantn.service.StocktakeService;
 
 import java.time.LocalDate;
@@ -31,12 +30,9 @@ import java.util.stream.Collectors;
 @Transactional(readOnly = true)
 public class StocktakeServiceImpl implements StocktakeService {
 
-    private static final String DOC_TYPE_STOCKTAKE = "STOCKTAKE";
-
     private final StocktakeRepository stocktakeRepository;
     private final InventoryRepository inventoryRepository;
     private final UserRepository userRepository;
-    private final DocumentChangeLogService documentChangeLogService;
 
     @Override
     public List<StocktakeResponse> getAllStocktakes(
@@ -114,20 +110,6 @@ public class StocktakeServiceImpl implements StocktakeService {
         }
 
         StocktakeResponse response = StocktakeResponse.fromEntity(saved);
-        String reason = (request.getReason() != null && !request.getReason().isBlank())
-                ? request.getReason().trim()
-                : "Tạo mới phiếu kiểm kê kho";
-        documentChangeLogService.logChange(
-                creator,
-                DOC_TYPE_STOCKTAKE,
-                saved.getId(),
-                saved.getStocktakeCode(),
-                "CREATE",
-                reason,
-                null,
-                response
-        );
-
         log.info("Đã tạo phiếu kiểm kê {} bởi {}", saved.getStocktakeCode(), creator.getUsername());
         return response;
     }
@@ -192,25 +174,7 @@ public class StocktakeServiceImpl implements StocktakeService {
         }
 
         StocktakeResponse newSnapshot = StocktakeResponse.fromEntity(saved);
-        String action = saved.getStatus() == StocktakeStatus.CANCELLED
-                ? "CANCEL"
-                : (saved.getStatus() == StocktakeStatus.COMPLETED ? "COMPLETE" : "UPDATE");
-        String reason = (request.getReason() != null && !request.getReason().isBlank())
-                ? request.getReason().trim()
-                : "Cập nhật thông tin phiếu kiểm kê kho";
-
-        documentChangeLogService.logChange(
-                actor,
-                DOC_TYPE_STOCKTAKE,
-                saved.getId(),
-                saved.getStocktakeCode(),
-                action,
-                reason,
-                oldSnapshot,
-                newSnapshot
-        );
-
-        log.info("Đã cập nhật phiếu kiểm kê {} (action={})", saved.getStocktakeCode(), action);
+        log.info("Đã cập nhật phiếu kiểm kê {}", saved.getStocktakeCode());
         return newSnapshot;
     }
 
@@ -235,21 +199,6 @@ public class StocktakeServiceImpl implements StocktakeService {
         applyInventoryAdjustment(saved);
 
         StocktakeResponse newSnapshot = StocktakeResponse.fromEntity(saved);
-        String logReason = (reason != null && !reason.isBlank())
-                ? reason.trim()
-                : "Chốt hoàn thành phiếu kiểm kê và cân bằng tồn kho thực tế";
-
-        documentChangeLogService.logChange(
-                actor,
-                DOC_TYPE_STOCKTAKE,
-                saved.getId(),
-                saved.getStocktakeCode(),
-                "COMPLETE",
-                logReason,
-                oldSnapshot,
-                newSnapshot
-        );
-
         log.info("Đã hoàn thành phiếu kiểm kê {}", saved.getStocktakeCode());
         return newSnapshot;
     }
@@ -274,17 +223,6 @@ public class StocktakeServiceImpl implements StocktakeService {
         Stocktake saved = stocktakeRepository.save(stocktake);
         StocktakeResponse newSnapshot = StocktakeResponse.fromEntity(saved);
 
-        documentChangeLogService.logChange(
-                actor,
-                DOC_TYPE_STOCKTAKE,
-                saved.getId(),
-                saved.getStocktakeCode(),
-                "CANCEL",
-                reason.trim(),
-                oldSnapshot,
-                newSnapshot
-        );
-
         log.info("Đã hủy phiếu kiểm kê {}", saved.getStocktakeCode());
         return newSnapshot;
     }
@@ -297,22 +235,7 @@ public class StocktakeServiceImpl implements StocktakeService {
             throw new BadRequestException("Không thể xóa phiếu kiểm kê đã hoàn thành");
         }
 
-        StocktakeResponse oldSnapshot = StocktakeResponse.fromEntity(stocktake);
         User actor = resolveActor(null, currentUsername, stocktake.getCreatedBy());
-        String logReason = (reason != null && !reason.isBlank())
-                ? reason.trim()
-                : "Xóa phiếu kiểm kê ở trạng thái " + (stocktake.getStatus() != null ? stocktake.getStatus().getLabel() : "N/A");
-
-        documentChangeLogService.logChange(
-                actor,
-                DOC_TYPE_STOCKTAKE,
-                stocktake.getId(),
-                stocktake.getStocktakeCode(),
-                "DELETE",
-                logReason,
-                oldSnapshot,
-                null
-        );
 
         stocktakeRepository.delete(stocktake);
         log.info("Đã xóa phiếu kiểm kê {}", stocktake.getStocktakeCode());

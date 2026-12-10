@@ -42,7 +42,7 @@ public class StocktakeRequest implements Serializable {
     private String notes;
 
     /**
-     * Lý do chỉnh sửa phiếu (dùng ghi nhật ký DocumentChangeLog)
+     * Lý do chỉnh sửa phiếu
      */
     @Size(max = 1000, message = "Lý do thay đổi tối đa 1000 ký tự")
     private String reason;

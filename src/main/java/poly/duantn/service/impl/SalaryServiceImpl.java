@@ -16,10 +16,8 @@ import poly.duantn.entity.enums.UserStatus;
 import poly.duantn.exception.BadRequestException;
 import poly.duantn.exception.ResourceNotFoundException;
 import poly.duantn.repository.*;
-import poly.duantn.service.DocumentChangeLogService;
 import poly.duantn.service.SalaryService;
 
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
@@ -48,7 +46,6 @@ public class SalaryServiceImpl implements SalaryService {
     private final InventoryRepository inventoryRepository;
     private final DeliveryReportRepository deliveryReportRepository;
     private final UserRepository userRepository;
-    private final DocumentChangeLogService documentChangeLogService;
 
     // =========================================================================
     // 1. CẤU HÌNH HOA HỒNG THEO LOẠI BÌNH
@@ -308,7 +305,6 @@ public class SalaryServiceImpl implements SalaryService {
 
         SalaryMonthlyPayrollResponse payroll = buildPayrollInternal(targetMonth, formulaId, true, true, currentUsername);
 
-        recordFinalizeAuditLog(targetMonth, payroll, currentUsername);
         log.info("Đã chốt khóa kỳ lương tháng {} bởi {} ({} nhân viên, tổng quỹ: {})",
                 targetMonth, currentUsername, payroll.getEmployeeCount(), payroll.getTotalPayroll());
         return payroll;
@@ -672,33 +668,6 @@ public class SalaryServiceImpl implements SalaryService {
             return parsed.toString();
         } catch (DateTimeParseException ex) {
             throw new BadRequestException("Tháng lương '" + month + "' không hợp lệ, yêu cầu định dạng YYYY-MM (VD: 2026-11)");
-        }
-    }
-
-    private void recordFinalizeAuditLog(String month, SalaryMonthlyPayrollResponse payroll, String username) {
-        if (documentChangeLogService == null || username == null || username.isBlank()) {
-            return;
-        }
-        try {
-            UUID docId = UUID.nameUUIDFromBytes(("SALARY_" + month).getBytes(StandardCharsets.UTF_8));
-            Map<String, Object> summary = new LinkedHashMap<>();
-            summary.put("month", month);
-            summary.put("employeeCount", payroll.getEmployeeCount());
-            summary.put("totalPayroll", payroll.getTotalPayroll());
-            summary.put("formulaExpression", payroll.getFormulaExpression());
-
-            documentChangeLogService.logChange(
-                    username,
-                    "SALARY_PERIOD",
-                    docId,
-                    "PAYROLL-" + month,
-                    "FINALIZE",
-                    "Chốt khóa kỳ lương tháng " + month,
-                    null,
-                    summary
-            );
-        } catch (Exception ex) {
-            log.warn("Không thể ghi nhật ký chốt lương tháng {}: {}", month, ex.getMessage());
         }
     }
 

@@ -19,9 +19,7 @@ import poly.duantn.repository.CustomerOrderItemRepository;
 import poly.duantn.repository.InventoryRepository;
 import poly.duantn.repository.PurchaseOrderItemRepository;
 import poly.duantn.repository.UserRepository;
-import poly.duantn.service.DocumentChangeLogService;
 
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -43,7 +41,6 @@ public class InventoryController {
 
     private final InventoryRepository inventoryRepository;
     private final UserRepository userRepository;
-    private final DocumentChangeLogService documentChangeLogService;
     private final PurchaseOrderItemRepository purchaseOrderItemRepository;
     private final CustomerOrderItemRepository customerOrderItemRepository;
 
@@ -125,8 +122,6 @@ public class InventoryController {
             throw new BadRequestException("Loại bình '" + newType + "' đã tồn tại trong kho");
         }
 
-        Map<String, Object> before = inventorySnapshot(inventory);
-
         // Chỉ cho phép sửa cấu hình (tên, mô tả, ngưỡng, giá, ảnh) — KHÔNG cho sửa trực tiếp số tồn
         inventory.setContainerType(newType);
         if (request.getWarningThreshold() != null) inventory.setWarningThreshold(request.getWarningThreshold());
@@ -137,8 +132,6 @@ public class InventoryController {
         Inventory updated = inventoryRepository.save(inventory);
         log.info("Đã cập nhật cấu hình loại bình: {}", updated.getContainerType());
 
-        recordInventoryChange(authentication, updated, "UPDATE",
-                "Cập nhật thông tin/cấu hình loại bình " + updated.getContainerType(), before);
         return ResponseEntity.ok(ApiResponse.ok(InventoryResponse.fromEntity(updated), "Cập nhật kho thành công"));
     }
 
@@ -169,40 +162,5 @@ public class InventoryController {
         inventoryRepository.delete(inventory);
         log.info("Đã xóa loại bình gas: {} ({})", typeName, id);
         return ResponseEntity.ok(ApiResponse.ok(null, "Đã xóa loại bình '" + typeName + "' thành công"));
-    }
-
-    /** Ảnh chụp nhanh các trường tồn kho để ghi nhật ký thay đổi (old/new) */
-    private Map<String, Object> inventorySnapshot(Inventory inventory) {
-        Map<String, Object> snapshot = new LinkedHashMap<>();
-        snapshot.put("containerType", inventory.getContainerType());
-        snapshot.put("fullQuantity", inventory.getFullQuantity());
-        snapshot.put("emptyQuantity", inventory.getEmptyQuantity());
-        snapshot.put("warningThreshold", inventory.getWarningThreshold());
-        snapshot.put("defaultMinPrice", inventory.getDefaultMinPrice());
-        return snapshot;
-    }
-
-    /**
-     * Ghi nhật ký thay đổi kho (best-effort): lỗi ghi log không được làm hỏng nghiệp vụ chính.
-     */
-    private void recordInventoryChange(Authentication authentication, Inventory inventory,
-                                       String actionType, String reason, Map<String, Object> before) {
-        if (authentication == null || authentication.getName() == null) {
-            return;
-        }
-        try {
-            userRepository.findByUsername(authentication.getName()).ifPresent(actor ->
-                    documentChangeLogService.logChange(
-                            actor,
-                            DOC_TYPE_INVENTORY,
-                            inventory.getId(),
-                            inventory.getContainerType(),
-                            actionType,
-                            reason,
-                            before,
-                            inventorySnapshot(inventory)));
-        } catch (Exception ex) {
-            log.warn("Không ghi được nhật ký thay đổi kho: {}", ex.getMessage());
-        }
     }
 }
