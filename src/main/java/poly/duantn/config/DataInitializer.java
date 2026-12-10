@@ -319,7 +319,7 @@ public class DataInitializer implements CommandLineRunner {
 
             seedCustomerOrder("ORD-DEMO-0001", online, null, CustomerOrderStatus.PENDING, 25,
                     "Giao trước 17h, gọi điện trước khi tới", null);
-            seedCustomerOrder("ORD-DEMO-0002", other1, null, CustomerOrderStatus.CONFIRMED, 90,
+            seedCustomerOrder("ORD-DEMO-0002", other1, null, CustomerOrderStatus.QUOTED, 90,
                     "Xuất hoá đơn công ty giúp em", null);
             seedCustomerOrder("ORD-DEMO-0003", other2, shipper1, CustomerOrderStatus.ASSIGNED, 180,
                     "Giao vào cửa sau khu bếp", null);
