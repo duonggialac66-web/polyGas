@@ -21,8 +21,7 @@ public interface DeliveryReportRepository extends JpaRepository<DeliveryReport, 
     /**
      * Lấy danh sách báo cáo của nhân viên sắp xếp theo ngày giảm dần
      */
-    @EntityGraph(attributePaths = {"employee", "inventory", "customer"})
-    List<DeliveryReport> findByEmployeeOrderByReportDateDesc(User employee);
+    List<DeliveryReport> findByEmployeeOrderByReportDateDesc(poly.duantn.entity.User employee);
 
     /**
      * Lấy danh sách báo cáo theo ngày và JOIN FETCH sẵn employee, inventory, customer
