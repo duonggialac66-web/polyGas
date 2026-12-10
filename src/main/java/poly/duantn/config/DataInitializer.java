@@ -39,7 +39,6 @@ public class DataInitializer implements CommandLineRunner {
     private final SalaryConfigRepository salaryConfigRepository;
     private final SalaryFormulaRepository salaryFormulaRepository;
     private final CustomerRepository customerRepository;
-    private final CustomerPriceRepository customerPriceRepository;
     private final DeliveryReportRepository deliveryReportRepository;
     private final ExpenseRepository expenseRepository;
     private final MonthlySalaryInputRepository monthlySalaryInputRepository;
@@ -81,7 +80,6 @@ public class DataInitializer implements CommandLineRunner {
             seedCustomers();
             seedSampleCustomer();
             ensureCustomerAccountsIntegrity();
-            seedCustomerPrices();
             seedSuppliers();
             seedSupplierItems();
             seedSupplierCylinderTransactions();
@@ -236,7 +234,6 @@ public class DataInitializer implements CommandLineRunner {
             monthlySalaryInputRepository.deleteAllInBatch();
             deliveryReportRepository.deleteAllInBatch();
             expenseRepository.deleteAllInBatch();
-            customerPriceRepository.deleteAllInBatch();
             salaryConfigRepository.deleteAllInBatch();
             salaryFormulaRepository.deleteAllInBatch();
             customerRepository.deleteAllInBatch();
@@ -322,7 +319,7 @@ public class DataInitializer implements CommandLineRunner {
 
             seedCustomerOrder("ORD-DEMO-0001", online, null, CustomerOrderStatus.PENDING, 25,
                     "Giao trước 17h, gọi điện trước khi tới", null);
-            seedCustomerOrder("ORD-DEMO-0002", other1, null, CustomerOrderStatus.CONFIRMED, 90,
+            seedCustomerOrder("ORD-DEMO-0002", other1, null, CustomerOrderStatus.QUOTED, 90,
                     "Xuất hoá đơn công ty giúp em", null);
             seedCustomerOrder("ORD-DEMO-0003", other2, shipper1, CustomerOrderStatus.ASSIGNED, 180,
                     "Giao vào cửa sau khu bếp", null);
@@ -378,13 +375,10 @@ public class DataInitializer implements CommandLineRunner {
         log.info("-> Đã nạp đơn đặt gas mẫu {} ({}, {} ₫)", orderCode, status, saved.getTotalAmount());
     }
 
-    /** Thêm dòng bình gas vào đơn mẫu, ưu tiên giá riêng của khách nếu đã cấu hình */
+    /** Thêm dòng bình gas vào đơn mẫu */
     private void seedCustomerOrderItem(CustomerOrderEntity order, Customer customer, String containerType, int quantity) {
         inventoryRepository.findByContainerType(containerType).ifPresent(inventory -> {
-            double unitPrice = customerPriceRepository
-                    .findByCustomerIdAndInventoryId(customer.getId(), inventory.getId())
-                    .map(CustomerPriceEntity::getCurrentPrice)
-                    .orElse(inventory.getDefaultMinPrice() != null ? inventory.getDefaultMinPrice() : 0.0);
+            double unitPrice = inventory.getDefaultMinPrice() != null ? inventory.getDefaultMinPrice() : 0.0;
 
             CustomerOrderItemEntity item = CustomerOrderItemEntity.builder()
                     .inventory(inventory)
@@ -557,39 +551,6 @@ public class DataInitializer implements CommandLineRunner {
         } catch (Exception ex) {
             log.warn("-> Không thể kiểm tra đồng bộ tài khoản khách hàng: {}", ex.getMessage());
         }
-    }
-
-    /**
-     * Seed bảng giá bán riêng cho tài khoản khách hàng mẫu customer01
-     * (để cổng đặt gas online hiển thị đúng nhãn "Giá riêng" thay vì giá niêm yết)
-     */
-    private void seedCustomerPrices() {
-        try {
-            Optional<Customer> customerOpt = customerRepository.findByUserUsername("customer01");
-            if (customerOpt.isEmpty() || customerPriceRepository.count() > 0) {
-                return;
-            }
-            Customer customer = customerOpt.get();
-            seedCustomerPriceItem(customer, "Bình 12kg Xám", 365000.0, 380000.0);
-            seedCustomerPriceItem(customer, "Bình 12kg Đỏ", 375000.0, 390000.0);
-            seedCustomerPriceItem(customer, "Bình 45kg Công Nghiệp", 1320000.0, 1350000.0);
-        } catch (Exception ex) {
-            log.warn("-> Bỏ qua nạp bảng giá riêng cho khách hàng mẫu: {}", ex.getMessage());
-        }
-    }
-
-    private void seedCustomerPriceItem(Customer customer, String containerType, double price, double previousPrice) {
-        inventoryRepository.findByContainerType(containerType).ifPresent(inventory -> {
-            if (!customerPriceRepository.existsByCustomerIdAndInventoryId(customer.getId(), inventory.getId())) {
-                customerPriceRepository.save(CustomerPriceEntity.builder()
-                        .customer(customer)
-                        .inventory(inventory)
-                        .currentPrice(price)
-                        .previousPrice(previousPrice)
-                        .build());
-                log.info("-> Đã nạp giá riêng cho {} - {}: {} ₫", customer.getName(), containerType, price);
-            }
-        });
     }
 
     private void seedInventories() {
