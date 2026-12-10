@@ -13,8 +13,6 @@ import poly.duantn.entity.enums.CustomerOrderStatus;
 import poly.duantn.entity.enums.PaymentStatus;
 import poly.duantn.entity.enums.PurchaseOrderStatus;
 import poly.duantn.entity.enums.Role;
-import poly.duantn.entity.enums.StockQuantityType;
-import poly.duantn.entity.enums.StockTransactionType;
 import poly.duantn.entity.enums.SupplierCylinderTransactionType;
 import poly.duantn.entity.enums.UserStatus;
 import poly.duantn.repository.*;
@@ -48,7 +46,6 @@ public class DataInitializer implements CommandLineRunner {
     private final SupplierRepository supplierRepository;
     private final PurchaseOrderRepository purchaseOrderRepository;
     private final SupplierCylinderTransactionRepository supplierCylinderTransactionRepository;
-    private final StockTransactionRepository stockTransactionRepository;
     private final NotificationRepository notificationRepository;
     private final CustomerOrderRepository customerOrderRepository;
     private final EmployeeLocationRepository employeeLocationRepository;
@@ -89,7 +86,6 @@ public class DataInitializer implements CommandLineRunner {
             seedSupplierItems();
             seedSupplierCylinderTransactions();
             seedPurchaseOrders();
-            seedStockTransactions();
             seedDeliveryReports();
             seedExpenses();
             seedNotifications();
@@ -1050,57 +1046,6 @@ public class DataInitializer implements CommandLineRunner {
         }
         po.recalculateTotalAmount();
         purchaseOrderRepository.save(po);
-    }
-
-    /**
-     * Nạp một dòng "Tồn đầu kỳ" cho mỗi loại bình đang có tồn, để màn Nhật ký kho
-     * có dữ liệu mở sổ và khớp với số tồn hiện tại trên danh mục kho.
-     */
-    private void seedStockTransactions() {
-        try {
-            if (stockTransactionRepository.count() > 0) {
-                return;
-            }
-            User admin = userRepository.findByUsername("admin").orElse(null);
-            if (admin == null) {
-                return;
-            }
-            LocalDateTime timestamp = LocalDateTime.now().minusDays(20);
-            for (Inventory inv : inventoryRepository.findAll()) {
-                int full = inv.getFullQuantity() != null ? inv.getFullQuantity() : 0;
-                int empty = inv.getEmptyQuantity() != null ? inv.getEmptyQuantity() : 0;
-
-                if (full > 0) {
-                    stockTransactionRepository.save(StockTransaction.builder()
-                            .inventory(inv)
-                            .performedBy(admin)
-                            .transactionType(StockTransactionType.ADJUST)
-                            .quantityType(StockQuantityType.FULL)
-                            .quantityChange(full)
-                            .quantityBefore(0)
-                            .quantityAfter(full)
-                            .notes("Tồn bình đầy đầu kỳ")
-                            .createdAt(timestamp)
-                            .build());
-                }
-                if (empty > 0) {
-                    stockTransactionRepository.save(StockTransaction.builder()
-                            .inventory(inv)
-                            .performedBy(admin)
-                            .transactionType(StockTransactionType.ADJUST)
-                            .quantityType(StockQuantityType.EMPTY)
-                            .quantityChange(empty)
-                            .quantityBefore(0)
-                            .quantityAfter(empty)
-                            .notes("Tồn vỏ rỗng đầu kỳ")
-                            .createdAt(timestamp)
-                            .build());
-                }
-            }
-            log.info("-> Đã seed nhật ký kho: ghi tồn đầu kỳ cho các loại bình hiện có");
-        } catch (Exception ex) {
-            log.warn("-> Bỏ qua nạp nhật ký kho: {}", ex.getMessage());
-        }
     }
 
     private void seedCylinderHistory(String supplierName, int importQty, int returnedQty, User performedBy) {
