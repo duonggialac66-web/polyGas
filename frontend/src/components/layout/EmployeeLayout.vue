@@ -51,6 +51,7 @@
 
         <template v-else>
           <SidebarLink to="/shipper/orders" icon="clipboard" label="Đơn của tôi" />
+          <SidebarLink to="/shipper/delivery-reports" icon="checklist" label="Báo cáo giao gas" />
           <SidebarLink to="/customers" icon="users" label="Khách hàng" />
           <SidebarLink to="/debts" icon="wallet" label="Sổ nợ" :badge="debtCount || null" />
           <SidebarLink to="/expenses" icon="cash" label="Chi phí" />
@@ -205,7 +206,8 @@ const PAGE_TITLES = {
   '/storefront-settings': 'Cửa hàng 3D',
   '/notifications': 'Thông báo',
   '/profile': 'Hồ sơ',
-  '/shipper/orders': 'Đơn của tôi'
+  '/shipper/orders': 'Đơn của tôi',
+  '/shipper/delivery-reports': 'Báo cáo giao gas'
 }
 
 const currentPageTitle = computed(() => {

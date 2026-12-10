@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import poly.duantn.entity.DeliveryReport;
+import poly.duantn.entity.User;
 import poly.duantn.entity.enums.PaymentStatus;
 
 import java.time.LocalDate;
@@ -16,6 +17,11 @@ import java.util.UUID;
 
 @Repository
 public interface DeliveryReportRepository extends JpaRepository<DeliveryReport, UUID> {
+
+    /**
+     * Lấy danh sách báo cáo của nhân viên sắp xếp theo ngày giảm dần
+     */
+    List<DeliveryReport> findByEmployeeOrderByReportDateDesc(poly.duantn.entity.User employee);
 
     /**
      * Lấy danh sách báo cáo theo ngày và JOIN FETCH sẵn employee, inventory, customer

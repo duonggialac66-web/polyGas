@@ -238,14 +238,6 @@
                   Bắt đầu giao
                 </button>
                 <button
-                  v-if="order.status === 'DELIVERING'"
-                  @click="completeOrder(order)"
-                  :disabled="savingId === order.id"
-                  class="px-2 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 border border-emerald-200 rounded transition-colors disabled:opacity-50"
-                >
-                  Hoàn thành
-                </button>
-                <button
                   @click="openDetail(order)"
                   class="px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 border border-slate-200 rounded transition-colors"
                 >
@@ -402,14 +394,6 @@
               class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50"
             >
               Bắt Đầu Giao
-            </button>
-            <button
-              v-if="detail.order.status === 'DELIVERING'"
-              @click="completeOrder(detail.order)"
-              :disabled="savingId === detail.order.id"
-              class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50"
-            >
-              Xác Nhận Hoàn Thành
             </button>
             <button
               @click="openCancel(detail.order)"
