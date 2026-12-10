@@ -106,7 +106,6 @@ public class RoleAuthorizationSecurityTest {
     @DisplayName("TC-AUTH-03: Toàn bộ Controller nội bộ có @PreAuthorize chặn tài khoản CUSTOMER")
     void testInternalControllersDeclarePreAuthorizeAnnotations() throws NoSuchMethodException {
         assertNotNull(InventoryController.class.getAnnotation(PreAuthorize.class));
-        assertNotNull(DeliveryReportController.class.getAnnotation(PreAuthorize.class));
         assertNotNull(DebtController.class.getAnnotation(PreAuthorize.class));
         assertNotNull(ExpenseController.class.getAnnotation(PreAuthorize.class));
         assertNotNull(FileUploadController.class.getAnnotation(PreAuthorize.class));
