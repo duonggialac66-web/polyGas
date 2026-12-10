@@ -297,6 +297,7 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import EmployeeLayout from '../components/layout/EmployeeLayout.vue'
 import apiClient from '../services/api.js'
+import { getUsername } from '../stores/auth.js'
 
 const users = ref([])
 const loading = ref(false)
@@ -304,7 +305,7 @@ const loadError = ref('')
 const keyword = ref('')
 const selectedRole = ref('')
 const selectedStatus = ref('')
-const currentUsername = ref(localStorage.getItem('username') || '')
+const currentUsername = computed(() => getUsername())
 
 const modal = reactive({
   isOpen: false,

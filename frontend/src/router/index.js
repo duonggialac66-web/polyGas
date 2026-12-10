@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { isLoggedIn } from '../services/api.js'
+import { setAuthRedirectResolver } from '../services/api.js'
+import { authState, getRole as getAuthRole, initAuth, isLoggedIn } from '../stores/auth.js'
 
 // Tách bundle theo route (lazy-load) để bundle đầu vào nhẹ, trang nội bộ tải khi cần
 const LoginView = () => import('../views/LoginView.vue')
@@ -34,7 +35,7 @@ const ShopProfileView = () => import('../views/shop/ShopProfileView.vue')
 const ShopRegisterView = () => import('../views/shop/ShopRegisterView.vue')
 
 function getRole() {
-  return localStorage.getItem('role') || ''
+  return getAuthRole()
 }
 
 function isAdminRole() {
@@ -290,8 +291,15 @@ const router = createRouter({
   linkActiveClass: 'active'
 })
 
+setAuthRedirectResolver(() => Boolean(router.currentRoute.value?.meta?.requiresAuth))
+
 // ===== Navigation Guard =====
-router.beforeEach((to, from, next) => {
+router.beforeEach(async (to, from, next) => {
+  // Đảm bảo đã khôi phục auth state từ GET /auth/me trước khi chạy guard lần đầu
+  if (!authState.initialized) {
+    await initAuth()
+  }
+
   // Cập nhật title tab
   if (to.meta && to.meta.title) {
     document.title = to.meta.title

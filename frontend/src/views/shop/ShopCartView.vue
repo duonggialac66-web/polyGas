@@ -237,7 +237,7 @@ import {
 const router = useRouter()
 
 const items = ref(readCart())
-const isLoggedIn = ref(checkLoggedIn())
+const isLoggedIn = computed(() => checkLoggedIn())
 const submitting = ref(false)
 const errorMessage = ref('')
 const fieldErrors = ref({})

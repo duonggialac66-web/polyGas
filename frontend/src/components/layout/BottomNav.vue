@@ -144,6 +144,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
+import { getRole } from '../../stores/auth.js'
 
 defineProps({
   debtCount: {
@@ -153,7 +154,7 @@ defineProps({
 })
 
 const route = useRoute()
-const userRole = computed(() => localStorage.getItem('role') || 'EMPLOYEE')
+const userRole = computed(() => getRole() || 'EMPLOYEE')
 const isAdmin = computed(() => userRole.value === 'ADMIN' || userRole.value === 'ROLE_ADMIN')
 
 function isActive(path) {

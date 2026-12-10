@@ -73,9 +73,10 @@
 import { computed } from 'vue'
 import ShopIcon from '../components/shop/ShopIcon.vue'
 import { isLoggedIn as hasSession } from '../services/api.js'
+import { getRole } from '../stores/auth.js'
 
 const isLoggedIn = computed(() => hasSession())
-const role = computed(() => localStorage.getItem('role') || '')
+const role = computed(() => getRole())
 const isCustomer = computed(() => role.value === 'CUSTOMER' || role.value === 'ROLE_CUSTOMER')
 
 const homePath = computed(() => {

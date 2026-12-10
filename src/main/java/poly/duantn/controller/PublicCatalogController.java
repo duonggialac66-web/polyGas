@@ -3,6 +3,7 @@ package poly.duantn.controller;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -12,6 +13,7 @@ import poly.duantn.dto.ApiResponse;
 import poly.duantn.dto.CustomerRegisterRequest;
 import poly.duantn.dto.CustomerRegisterResponse;
 import poly.duantn.dto.PublicCatalogItemResponse;
+import poly.duantn.security.AuthCookieService;
 import poly.duantn.service.CustomerRegistrationService;
 import poly.duantn.service.PublicCatalogService;
 
@@ -31,6 +33,7 @@ public class PublicCatalogController {
 
     private final PublicCatalogService publicCatalogService;
     private final CustomerRegistrationService customerRegistrationService;
+    private final AuthCookieService authCookieService;
 
     /**
      * Lấy danh sách sản phẩm bình gas công khai (Public Catalog)
@@ -68,6 +71,7 @@ public class PublicCatalogController {
         log.info("API POST /api/v1/public/customers/register - username={}", request.getUsername());
         CustomerRegisterResponse response = customerRegistrationService.registerCustomer(request);
         return ResponseEntity.status(HttpStatus.CREATED)
+                .header(HttpHeaders.SET_COOKIE, authCookieService.buildLoginCookie(response.getToken()).toString())
                 .body(ApiResponse.ok(response, "Đăng ký tài khoản khách hàng thành công"));
     }
 

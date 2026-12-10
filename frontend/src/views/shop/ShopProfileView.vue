@@ -214,6 +214,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import ShopIcon from '../../components/shop/ShopIcon.vue'
 import ShopShell from '../../components/shop/ShopShell.vue'
 import { isLoggedIn as checkLoggedIn } from '../../services/api.js'
+import { getUsername, updateUserName } from '../../stores/auth.js'
 import shopService from '../../services/shopService.js'
 
 const TIER_LABELS = {
@@ -221,8 +222,8 @@ const TIER_LABELS = {
   SI: 'Khách sỉ / Đại lý'
 }
 
-const isLoggedIn = ref(checkLoggedIn())
-const username = ref(localStorage.getItem('username') || '')
+const isLoggedIn = computed(() => checkLoggedIn())
+const username = computed(() => getUsername())
 const profile = ref(null)
 const loading = ref(true)
 const loadError = ref('')
@@ -338,7 +339,7 @@ async function submitProfile() {
     profile.value = updated
     fillForm(updated)
     savedMessage.value = 'Đã lưu hồ sơ và địa chỉ giao gas'
-    localStorage.setItem('name', updated.name || '')
+    updateUserName(updated.name || '')
   } catch (error) {
     fieldErrors.value = error.fieldErrors || {}
     saveError.value = error.message || 'Không lưu được hồ sơ. Vui lòng thử lại.'

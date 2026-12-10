@@ -1,5 +1,6 @@
 import { reactive } from 'vue'
 import apiClient from './api'
+import { isLoggedIn } from '../stores/auth.js'
 
 function unwrap(res) {
   return res?.data !== undefined ? res.data : res
@@ -67,7 +68,7 @@ export const notificationService = {
  * Bỏ qua lỗi mạng để không ảnh hưởng màn hình đang dùng.
  */
 export async function refreshUnreadCount() {
-  if (!localStorage.getItem('token')) {
+  if (!isLoggedIn()) {
     notificationState.unreadCount = 0
     return 0
   }

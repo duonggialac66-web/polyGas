@@ -237,9 +237,10 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import EmployeeLayout from '../components/layout/EmployeeLayout.vue'
 import customerService from '../services/customerService.js'
+import { getRole } from '../stores/auth.js'
 
 const isAdmin = computed(() => {
-  const role = localStorage.getItem('role') || ''
+  const role = getRole()
   return role === 'ADMIN' || role === 'ROLE_ADMIN'
 })
 

@@ -230,7 +230,7 @@ const STATUS_TONE = {
   CANCELLED: 'border-shop-danger/40 text-shop-danger'
 }
 
-const isLoggedIn = ref(checkLoggedIn())
+const isLoggedIn = computed(() => checkLoggedIn())
 const orders = ref([])
 const imageMap = ref({})
 const loading = ref(true)

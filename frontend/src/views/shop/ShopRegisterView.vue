@@ -291,13 +291,11 @@ async function submitRegister() {
       customerTier: form.customerTier
     })
 
-    if (result?.token) {
+    if (result?.user) {
       saveAuthData({
-        token: result.token,
         username: result.user?.username || form.username,
         name: result.user?.name || form.name,
-        role: result.user?.role || 'CUSTOMER',
-        expiresIn: result.expiresIn
+        role: result.user?.role || 'CUSTOMER'
       })
       await router.push('/shop')
       return

@@ -3,6 +3,7 @@ package poly.duantn.controller;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -22,6 +23,7 @@ import poly.duantn.entity.User;
 import poly.duantn.entity.enums.Role;
 import poly.duantn.entity.enums.UserStatus;
 import poly.duantn.repository.UserRepository;
+import poly.duantn.security.AuthCookieService;
 import poly.duantn.security.JwtUtil;
 import poly.duantn.service.CustomerRegistrationService;
 
@@ -44,6 +46,7 @@ public class AuthController {
         private final PasswordEncoder passwordEncoder;
         private final JwtUtil jwtUtil;
         private final CustomerRegistrationService customerRegistrationService;
+        private final AuthCookieService authCookieService;
 
         /**
          * Đăng nhập
@@ -102,7 +105,9 @@ public class AuthController {
                                 .build();
 
                 log.info("Đăng nhập thành công: {} ({})", user.getUsername(), user.getRole());
-                return ResponseEntity.ok(ApiResponse.ok(response, "Đăng nhập thành công"));
+                return ResponseEntity.ok()
+                                .header(HttpHeaders.SET_COOKIE, authCookieService.buildLoginCookie(token).toString())
+                                .body(ApiResponse.ok(response, "Đăng nhập thành công"));
         }
 
         /**
@@ -166,7 +171,20 @@ public class AuthController {
                 log.info("API POST /api/v1/auth/register-customer - username={}", request.getUsername());
                 CustomerRegisterResponse response = customerRegistrationService.registerCustomer(request);
                 return ResponseEntity.status(HttpStatus.CREATED)
+                                .header(HttpHeaders.SET_COOKIE,
+                                                authCookieService.buildLoginCookie(response.getToken()).toString())
                                 .body(ApiResponse.ok(response, "Đăng ký tài khoản khách hàng thành công"));
+        }
+
+        /**
+         * Đăng xuất — xóa cookie HttpOnly chứa JWT trên trình duyệt
+         * POST /api/v1/auth/logout
+         */
+        @PostMapping("/logout")
+        public ResponseEntity<ApiResponse<Void>> logout() {
+                return ResponseEntity.ok()
+                                .header(HttpHeaders.SET_COOKIE, authCookieService.buildLogoutCookie().toString())
+                                .body(ApiResponse.<Void>ok(null, "Đăng xuất thành công"));
         }
 
         /**
@@ -272,8 +290,10 @@ public class AuthController {
                 userRepository.save(user);
 
                 log.info("Người dùng {} đã đổi mật khẩu — các token cũ bị vô hiệu hoá", user.getUsername());
-                return ResponseEntity.ok(ApiResponse.<Void>ok(null,
-                                "Đổi mật khẩu thành công. Vui lòng đăng nhập lại bằng mật khẩu mới."));
+                return ResponseEntity.ok()
+                                .header(HttpHeaders.SET_COOKIE, authCookieService.buildLogoutCookie().toString())
+                                .body(ApiResponse.<Void>ok(null,
+                                                "Đổi mật khẩu thành công. Vui lòng đăng nhập lại bằng mật khẩu mới."));
         }
 
         /**

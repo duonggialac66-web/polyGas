@@ -320,6 +320,7 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { getUsername } from '../stores/auth.js'
 import EmployeeLayout from '../components/layout/EmployeeLayout.vue'
 import ShopIcon from '../components/shop/ShopIcon.vue'
 import OsmMap from '../components/map/OsmMap.vue'
@@ -355,7 +356,7 @@ const toast = reactive({ message: '', type: 'success' })
 const geo = reactive({ locating: false, error: '' })
 const pinForm = reactive({ status: 'ONLINE', lat: null, lng: null })
 
-const myUsername = computed(() => localStorage.getItem('username') || '')
+const myUsername = computed(() => getUsername())
 const secondsAgo = ref(0)
 
 let pollTimer = null

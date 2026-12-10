@@ -1,9 +1,11 @@
 import axios from 'axios'
+import { clearUser, isLoggedIn as checkUserLoggedIn, setUser } from '../stores/auth.js'
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api/v1'
 
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
+  withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
     'Accept': 'application/json'
@@ -11,26 +13,28 @@ const apiClient = axios.create({
   timeout: 10000
 })
 
-// ===== REQUEST INTERCEPTOR =====
-// Tự động đính kèm Bearer Token JWT nếu có và còn hạn
-apiClient.interceptors.request.use(
-  (config) => {
-    const token = localStorage.getItem('token')
-    if (token) {
-      // Kiểm tra token hết hạn phía client trước khi gửi request
-      const expiresAt = localStorage.getItem('tokenExpiresAt')
-      if (expiresAt && Date.now() > parseInt(expiresAt)) {
-        // Token đã hết hạn — xóa và redirect login
-        clearAuthStorage()
-        window.location.href = '/login'
-        return Promise.reject(new Error('Phiên đăng nhập đã hết hạn'))
-      }
-      config.headers.Authorization = `Bearer ${token}`
-    }
-    return config
-  },
-  (error) => Promise.reject(error)
-)
+let authRedirectResolver = null
+export function setAuthRedirectResolver(resolver) {
+  authRedirectResolver = resolver
+}
+
+function isProtectedCurrentLocation() {
+  if (typeof authRedirectResolver === 'function') {
+    return Boolean(authRedirectResolver())
+  }
+  const path = window.location.pathname || ''
+  if (
+    path.startsWith('/login') ||
+    path.startsWith('/register') ||
+    path.startsWith('/shop/register') ||
+    path === '/shop' ||
+    path.startsWith('/shop/product') ||
+    path === '/shop/cart'
+  ) {
+    return false
+  }
+  return true
+}
 
 // ===== RESPONSE INTERCEPTOR =====
 // Trích xuất ApiResponse chuẩn, giữ fieldErrors để hiển thị dưới ô input
@@ -51,14 +55,12 @@ apiClient.interceptors.response.use(
         ? resData.data
         : {}
 
-    // JWT hết hạn hoặc không hợp lệ → 401 → tự logout
+    // Cookie JWT hết hạn hoặc không hợp lệ → 401 → xóa auth state trong bộ nhớ
     if (error.response?.status === 401) {
-      clearAuthStorage()
-      console.warn('[JWT] Token hết hạn hoặc không hợp lệ → đã xóa, chuyển về /login')
-      // Chỉ redirect nếu không đang ở các trang công khai (login / đăng ký khách hàng)
-      if (!window.location.pathname.startsWith('/login') &&
-          !window.location.pathname.startsWith('/register') &&
-          !window.location.pathname.startsWith('/shop/register')) {
+      clearUser()
+      const skipRedirect = Boolean(error.config?.skipAuthRedirect)
+      if (!skipRedirect && isProtectedCurrentLocation()) {
+        console.warn('[JWT] Phiên đăng nhập hết hạn hoặc không hợp lệ → chuyển về /login')
         window.location.href = '/login'
       }
     }
@@ -70,34 +72,31 @@ apiClient.interceptors.response.use(
 
 // ===== HELPER =====
 export function saveAuthData(loginResponse) {
-  // loginResponse = { token, username, name, role, expiresIn (ms) }
-  localStorage.setItem('token', loginResponse.token)
-  localStorage.setItem('username', loginResponse.username)
-  localStorage.setItem('name', loginResponse.name)
-  localStorage.setItem('role', loginResponse.role)
-  if (loginResponse.expiresIn) {
-    const expiresAt = Date.now() + loginResponse.expiresIn
-    localStorage.setItem('tokenExpiresAt', expiresAt.toString())
-  }
+  // loginResponse = { username, name, role, ... } (JWT nằm trong Cookie HttpOnly)
+  if (!loginResponse) return
+  setUser({
+    username: loginResponse.username,
+    name: loginResponse.name,
+    role: loginResponse.role
+  })
 }
 
 export function clearAuthStorage() {
-  localStorage.removeItem('token')
-  localStorage.removeItem('username')
-  localStorage.removeItem('name')
-  localStorage.removeItem('role')
-  localStorage.removeItem('tokenExpiresAt')
+  clearUser()
+}
+
+export async function logout() {
+  try {
+    await apiClient.post('/auth/logout', null, { skipAuthRedirect: true })
+  } catch (err) {
+    console.warn('[Auth] Lỗi khi gọi /auth/logout:', err?.message || err)
+  } finally {
+    clearUser()
+  }
 }
 
 export function isLoggedIn() {
-  const token = localStorage.getItem('token')
-  if (!token) return false
-  const expiresAt = localStorage.getItem('tokenExpiresAt')
-  if (expiresAt && Date.now() > parseInt(expiresAt)) {
-    clearAuthStorage()
-    return false
-  }
-  return true
+  return checkUserLoggedIn()
 }
 
 export default apiClient

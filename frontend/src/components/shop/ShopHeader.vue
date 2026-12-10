@@ -183,7 +183,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ShopIcon from './ShopIcon.vue'
-import { clearAuthStorage, isLoggedIn as checkLoggedIn } from '../../services/api.js'
+import { isLoggedIn as checkLoggedIn, logout as apiLogout } from '../../services/api.js'
+import { getName, getRole, getUsername } from '../../stores/auth.js'
 import { loadStorefrontContent, storefrontState } from '../../services/storefrontService.js'
 import { cartSummary, readCart } from '../../utils/shop.js'
 
@@ -195,7 +196,7 @@ const router = useRouter()
 const keyword = ref('')
 const menuOpen = ref(false)
 const searchOpen = ref(false)
-const isLoggedIn = ref(checkLoggedIn())
+const isLoggedIn = computed(() => checkLoggedIn())
 const scrolled = ref(false)
 const hidden = ref(false)
 const animateIn = ref(!entrancePlayed)
@@ -212,7 +213,7 @@ const stripItems = [
   { icon: 'phone', text: 'Tổng đài điều phối 1900 6868' }
 ]
 
-const userRole = ref((localStorage.getItem('role') || '').replace(/^ROLE_/, ''))
+const userRole = computed(() => getRole().replace(/^ROLE_/, ''))
 const isCustomer = computed(() => userRole.value === 'CUSTOMER')
 const staffHomePath = computed(() => userRole.value === 'ADMIN' ? '/dashboard' : '/employment')
 
@@ -226,7 +227,7 @@ const navLinks = computed(() => {
   return links
 })
 
-const displayName = ref(localStorage.getItem('name') || localStorage.getItem('username') || 'Khách hàng')
+const displayName = computed(() => getName() || getUsername() || 'Khách hàng')
 const cartCount = ref(cartSummary(readCart()).totalQuantity)
 
 const brandName = computed(() => storefrontState.data['brand.name'] || 'PolyGas')
@@ -244,10 +245,9 @@ function submitSearch() {
   router.push({ path: '/shop', query: { q: keyword.value.trim() || undefined } })
 }
 
-function logout() {
-  clearAuthStorage()
+async function logout() {
+  await apiLogout()
   menuOpen.value = false
-  isLoggedIn.value = false
   router.push('/login')
 }
 
