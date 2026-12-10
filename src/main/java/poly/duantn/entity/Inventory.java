@@ -38,6 +38,10 @@ public class Inventory {
     @Builder.Default
     private Double defaultMinPrice = 0.0;
 
+    @Column(name = "gia_von")
+    @Builder.Default
+    private Double costPrice = 0.0;
+
     @Column(name = "mo_ta", length = 500, columnDefinition = "NVARCHAR(500)")
     private String description;
 
@@ -61,6 +65,9 @@ public class Inventory {
         }
         if (this.defaultMinPrice == null) {
             this.defaultMinPrice = 0.0;
+        }
+        if (this.costPrice == null) {
+            this.costPrice = 0.0;
         }
     }
 

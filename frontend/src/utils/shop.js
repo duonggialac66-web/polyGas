@@ -74,11 +74,13 @@ export function formatDateTime(value) {
  * Nhãn + tông màu cho từng trạng thái đơn đặt gas
  */
 export const ORDER_STATUS_META = {
-  PENDING: { label: 'Chờ xác nhận', classes: 'bg-amber-50 text-amber-700 ring-amber-200' },
-  CONFIRMED: { label: 'Đã xác nhận', classes: 'bg-sky-50 text-sky-700 ring-sky-200' },
+  QUOTE_REQUESTED: { label: 'Chờ báo giá', classes: 'bg-amber-50 text-amber-700 ring-amber-200' },
+  QUOTED: { label: 'Đã báo giá', classes: 'bg-violet-50 text-violet-700 ring-violet-200' },
+  PENDING: { label: 'Chờ xác nhận', classes: 'bg-sky-50 text-sky-700 ring-sky-200' },
   ASSIGNED: { label: 'Đã phân công', classes: 'bg-indigo-50 text-indigo-700 ring-indigo-200' },
   DELIVERING: { label: 'Đang giao', classes: 'bg-blue-50 text-blue-700 ring-blue-200' },
   COMPLETED: { label: 'Hoàn thành', classes: 'bg-emerald-50 text-emerald-700 ring-emerald-200' },
+  REJECTED: { label: 'Đã từ chối', classes: 'bg-rose-50 text-rose-700 ring-rose-200' },
   CANCELLED: { label: 'Đã hủy', classes: 'bg-rose-50 text-rose-700 ring-rose-200' }
 }
 
@@ -111,7 +113,6 @@ export function addToCart(product, quantity = 1) {
     items.push({
       inventoryId: product.inventoryId,
       containerType: product.containerType,
-      unitPrice: Number(product.effectivePrice || product.defaultMinPrice || 0),
       imageUrl: product.imageUrl || null,
       quantity,
       maxQuantity: product.availableFullQuantity || 500
@@ -144,9 +145,5 @@ export function clearCart() {
 export function cartSummary(items) {
   const list = items || readCart()
   const totalQuantity = list.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0)
-  const totalAmount = list.reduce(
-    (sum, item) => sum + (Number(item.quantity) || 0) * (Number(item.unitPrice) || 0),
-    0
-  )
-  return { totalQuantity, totalAmount }
+  return { totalQuantity }
 }

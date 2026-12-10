@@ -6,6 +6,8 @@ import poly.duantn.entity.enums.PaymentStatus;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 @Entity
@@ -91,7 +93,7 @@ public class DeliveryReport {
     private Double actualReceived = 0.0;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "trang_thai_thanh_toan", nullable = false, length = 20)
+    @Column(name = "trang_thai_thanh_toan", nullable = false, length = 20, columnDefinition = "NVARCHAR(20)")
     @Builder.Default
     private PaymentStatus paymentStatus = PaymentStatus.PAID;
 
@@ -100,6 +102,14 @@ public class DeliveryReport {
 
     @Column(name = "duong_dan_bien_lai", length = 500)
     private String receiptUrl;
+
+    /**
+     * Danh sách chi tiết vỏ thu về theo từng loại tồn kho.
+     * Một phiếu giao gas có thể thu nhiều loại vỏ khác nhau.
+     */
+    @OneToMany(mappedBy = "deliveryReport", cascade = CascadeType.ALL, orphanRemoval = true)
+    @Builder.Default
+    private List<DeliveryReportShellReturn> shellReturns = new ArrayList<>();
 
     @Column(name = "ngay_tao", nullable = false, updatable = false)
     private LocalDateTime createdAt;

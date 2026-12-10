@@ -126,12 +126,12 @@
             <p class="shop-eyebrow text-[#c2410c]">{{ text('products.eyebrow') }} • 3D SHOWROOM</p>
             <h2 class="shop-mega mt-3 text-[#0b0f17]">{{ text('products.title') }}</h2>
             <p class="mt-3 text-sm leading-relaxed text-slate-700 sm:text-base">
-              {{ text('products.note') }} Quan sát trực quan từng loại vỏ bình thép, cụm van đồng và bảng giá trực tiếp từ hệ thống kho PolyGas.
+              {{ text('products.note') }} Quan sát trực quan từng loại vỏ bình thép, cụm van đồng từ hệ thống kho PolyGas.
             </p>
           </div>
           <div class="flex flex-wrap items-center gap-3">
             <a href="#danh-muc" class="shop-pill text-xs">
-              <span>Bảng giá tất cả ({{ filteredProducts.length }})</span>
+              <span>Sản phẩm tất cả ({{ filteredProducts.length }})</span>
               <span class="shop-pill-chip"><ShopIcon name="arrowRight" size="sm" /></span>
             </a>
           </div>
@@ -537,9 +537,7 @@ const showcaseProducts = computed(() => {
 })
 
 const ribbonBadges = computed(() => {
-  const productTags = showcaseProducts.value.map(
-    (p) => `${p.containerType} · ${Number(p.effectivePrice || 0).toLocaleString('vi-VN')} ₫`
-  )
+  const productTags = showcaseProducts.value.map((p) => p.containerType)
   return [
     ...productTags,
     'CÂN ĐỐI CHỨNG ĐỦ KÝ TẠI BẾP',

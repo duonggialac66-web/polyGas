@@ -198,6 +198,20 @@
         >
           Nợ Vỏ
         </button>
+        <button 
+          @click="statusFilter = 'TRANSFER'"
+          class="px-2.5 py-1 rounded-md font-medium transition-colors"
+          :class="statusFilter === 'TRANSFER' ? 'bg-blue-600 text-white' : 'text-slate-600 hover:bg-slate-100'"
+        >
+          Chuyển khoản
+        </button>
+        <button 
+          @click="statusFilter = 'ONLINE'"
+          class="px-2.5 py-1 rounded-md font-medium transition-colors"
+          :class="statusFilter === 'ONLINE' ? 'bg-violet-600 text-white' : 'text-slate-600 hover:bg-slate-100'"
+        >
+          Từ đơn online
+        </button>
       </div>
     </div>
 
@@ -869,7 +883,9 @@ const filteredReports = computed(() => {
     // Lọc theo trạng thái
     if (statusFilter.value === 'PAID') return r.paymentStatus === 'PAID'
     if (statusFilter.value === 'DEBT') return r.paymentStatus === 'DEBT'
+    if (statusFilter.value === 'TRANSFER') return r.paymentStatus === 'TRANSFER'
     if (statusFilter.value === 'DEBT_SHELLS') return r.debtShells && r.debtShells > 0
+    if (statusFilter.value === 'ONLINE') return r.customerOrderId != null
 
     return true
   })

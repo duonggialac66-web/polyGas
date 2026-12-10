@@ -86,8 +86,9 @@
       <article
         v-for="item in notifications"
         :key="item.id"
-        class="bg-white border rounded-xl p-4 shadow-2xs transition-colors"
+        class="bg-white border rounded-xl p-4 shadow-2xs transition-colors cursor-pointer hover:bg-slate-50"
         :class="item.isRead ? 'border-slate-200' : 'border-slate-200 border-l-4 border-l-sky-500'"
+        @click="handleNotificationClick(item)"
       >
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0">
@@ -130,6 +131,7 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import EmployeeLayout from '../components/layout/EmployeeLayout.vue'
 import ShopIcon from '../components/shop/ShopIcon.vue'
 import notificationService, {
@@ -139,6 +141,8 @@ import notificationService, {
   decreaseUnreadCount,
   resetUnreadCount
 } from '../services/notificationService.js'
+
+const router = useRouter()
 
 const notifications = ref([])
 const loading = ref(false)
@@ -257,4 +261,26 @@ onBeforeUnmount(() => {
   clearTimeout(toastTimer)
   if (clockTimer) clearInterval(clockTimer)
 })
+
+/**
+ * Xử lý click vào thông báo: đánh dấu đã đọc + điều hướng theo loại
+ */
+async function handleNotificationClick(item) {
+  // Đánh dấu đã đọc nếu chưa đọc
+  if (!item.isRead) {
+    await markRead(item)
+  }
+
+  // Điều hướng theo loại thông báo
+  const role = localStorage.getItem('role') || ''
+  const isEmployee = role === 'EMPLOYEE' || role === 'ROLE_EMPLOYEE'
+
+  if (item.type === 'ORDER_ASSIGNED' && isEmployee) {
+    // Shipper được phân công đơn → điều hướng đến trang đơn shipper
+    router.push({ name: 'ShipperOrders' })
+  } else if (item.type === 'ORDER' || item.type === 'ORDER_ASSIGNED') {
+    // Admin/Thông báo đơn hàng chung → điều hướng đến trang điều phối
+    router.push({ name: 'Orders' })
+  }
+}
 </script>

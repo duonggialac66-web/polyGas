@@ -58,7 +58,7 @@ public class CustomerOrderEntity {
     private Double totalAmount = 0.0;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "trang_thai", nullable = false, length = 20)
+    @Column(name = "trang_thai", nullable = false, length = 20, columnDefinition = "NVARCHAR(20)")
     @Builder.Default
     private CustomerOrderStatus status = CustomerOrderStatus.PENDING;
 

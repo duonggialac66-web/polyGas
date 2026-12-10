@@ -389,7 +389,7 @@ const stats = computed(() => ({
 
 const activeOrders = computed(() =>
   orders.value.filter(order =>
-    ['PENDING', 'CONFIRMED', 'ASSIGNED', 'DELIVERING'].includes(order.status) &&
+    ['QUOTE_REQUESTED', 'QUOTED', 'PENDING', 'ASSIGNED', 'DELIVERING'].includes(order.status) &&
     Number.isFinite(Number(order.latitude)) && Number.isFinite(Number(order.longitude))
   )
 )

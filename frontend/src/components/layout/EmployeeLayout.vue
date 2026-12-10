@@ -26,7 +26,6 @@
             <SidebarLink to="/orders" icon="clipboard" label="Đơn đặt gas" />
             <SidebarLink to="/employment" icon="truck" label="Báo cáo giao gas" />
             <SidebarLink to="/customers" icon="users" label="Khách hàng" />
-            <SidebarLink to="/customer-prices" icon="tag" label="Bảng giá riêng" />
             <SidebarLink to="/debts" icon="wallet" label="Sổ nợ" :badge="debtCount || null" />
           </SidebarGroup>
 
@@ -54,8 +53,8 @@
         </template>
 
         <template v-else>
+          <SidebarLink to="/shipper/orders" icon="clipboard" label="Đơn của tôi" />
           <SidebarLink to="/employment" icon="truck" label="Giao gas" />
-          <SidebarLink to="/orders" icon="clipboard" label="Đơn khách" />
           <SidebarLink to="/customers" icon="users" label="Khách hàng" />
           <SidebarLink to="/debts" icon="wallet" label="Sổ nợ" :badge="debtCount || null" />
           <SidebarLink to="/expenses" icon="cash" label="Chi phí" />
@@ -202,7 +201,6 @@ const PAGE_TITLES = {
   '/purchase-orders': 'Đặt hàng NCC',
   '/stocktakes': 'Kiểm kê',
   '/customers': 'Khách hàng',
-  '/customer-prices': 'Bảng giá riêng',
   '/debts': 'Sổ nợ',
   '/expenses': 'Chi phí',
   '/admin/view_report': 'Đối soát ca',

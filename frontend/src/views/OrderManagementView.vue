@@ -47,7 +47,7 @@
       </div>
 
       <div class="bg-white border border-slate-200 p-4 rounded-xl shadow-2xs">
-        <div class="text-[11px] font-semibold tracking-wider text-amber-700 uppercase mb-1">Chờ Xác Nhận</div>
+        <div class="text-[11px] font-semibold tracking-wider text-amber-700 uppercase mb-1">Chờ Báo Giá</div>
         <div class="text-2xl font-bold font-mono text-amber-700">
           {{ stats.pending }} <span class="text-xs font-normal text-slate-500">đơn</span>
         </div>
@@ -191,7 +191,9 @@
 
             <td class="py-3 px-4 text-center font-mono font-semibold text-slate-700">{{ bottlesOf(order) }}</td>
 
-            <td class="py-3 px-4 text-right font-mono font-bold text-slate-900">{{ formatCurrency(order.totalAmount) }}</td>
+            <td class="py-3 px-4 text-right font-mono font-bold text-slate-900">
+              {{ order.totalAmount ? formatCurrency(order.totalAmount) : '—' }}
+            </td>
 
             <td class="py-3 px-4">
               <span v-if="order.assignedEmployeeName" class="text-slate-700 font-medium">{{ order.assignedEmployeeName }}</span>
@@ -212,15 +214,15 @@
             <td class="py-3 px-4">
               <div class="flex items-center justify-end gap-1 whitespace-nowrap">
                 <button
-                  v-if="order.status === 'PENDING'"
-                  @click="changeStatus(order, { status: 'CONFIRMED' })"
+                  v-if="order.status === 'QUOTE_REQUESTED'"
+                  @click="openQuoteModal(order)"
                   :disabled="savingId === order.id"
-                  class="px-2 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 border border-emerald-200 rounded transition-colors disabled:opacity-50"
+                  class="px-2 py-1 text-[11px] font-semibold text-violet-700 hover:bg-violet-50 border border-violet-200 rounded transition-colors disabled:opacity-50"
                 >
-                  Xác nhận
+                  Báo giá
                 </button>
                 <button
-                  v-if="order.status === 'PENDING' || order.status === 'CONFIRMED'"
+                  v-if="order.status === 'PENDING'"
                   @click="openAssign(order)"
                   :disabled="savingId === order.id"
                   class="px-2 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50 border border-indigo-200 rounded transition-colors disabled:opacity-50"
@@ -315,6 +317,10 @@
             <span v-if="detail.order.cancelReason"> Lý do: {{ detail.order.cancelReason }}</span>
           </div>
 
+          <div v-else-if="detail.order.status === 'REJECTED'" class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+            <span class="font-semibold">Khách hàng đã từ chối báo giá.</span>
+          </div>
+
           <!-- Tiến trình -->
           <div v-else class="rounded-lg border border-slate-200 p-3">
             <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-2">Tiến Trình Giao Gas</div>
@@ -354,8 +360,8 @@
                 <tr v-for="item in detail.order.items || []" :key="item.id">
                   <td class="py-2 px-3 font-semibold text-slate-800">{{ item.containerType || '—' }}</td>
                   <td class="py-2 px-3 text-center font-mono text-slate-700">{{ item.quantity }}</td>
-                  <td class="py-2 px-3 text-right font-mono text-slate-600">{{ formatCurrency(item.unitPrice) }}</td>
-                  <td class="py-2 px-3 text-right font-mono font-bold text-slate-900">{{ formatCurrency(item.subtotal) }}</td>
+                  <td class="py-2 px-3 text-right font-mono text-slate-600">{{ item.unitPrice ? formatCurrency(item.unitPrice) : 'Chờ báo giá' }}</td>
+                  <td class="py-2 px-3 text-right font-mono font-bold text-slate-900">{{ item.subtotal ? formatCurrency(item.subtotal) : '—' }}</td>
                 </tr>
                 <tr v-if="!(detail.order.items || []).length">
                   <td colspan="4" class="py-3 px-3 text-center text-[11px] text-slate-400 italic">Đơn chưa có mặt hàng</td>
@@ -374,15 +380,15 @@
         <div class="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-end gap-2">
           <template v-if="!isTerminal(detail.order.status)">
             <button
-              v-if="detail.order.status === 'PENDING'"
-              @click="changeStatus(detail.order, { status: 'CONFIRMED' })"
+              v-if="detail.order.status === 'QUOTE_REQUESTED'"
+              @click="openQuoteModal(detail.order)"
               :disabled="savingId === detail.order.id"
-              class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50"
+              class="px-3 py-1.5 bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50"
             >
-              Xác Nhận Đơn
+              Báo Giá
             </button>
             <button
-              v-if="detail.order.status === 'PENDING' || detail.order.status === 'CONFIRMED' || detail.order.status === 'ASSIGNED'"
+              v-if="detail.order.status === 'PENDING'"
               @click="openAssign(detail.order)"
               :disabled="savingId === detail.order.id"
               class="px-3 py-1.5 bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-semibold rounded-lg transition-colors disabled:opacity-50"
@@ -414,7 +420,7 @@
             </button>
           </template>
           <button
-            v-if="detail.order.status === 'PENDING' || detail.order.status === 'CANCELLED'"
+            v-if="detail.order.status === 'QUOTE_REQUESTED' || detail.order.status === 'PENDING' || detail.order.status === 'CANCELLED'"
             @click="removeOrder(detail.order)"
             :disabled="savingId === detail.order.id"
             class="px-3 py-1.5 bg-white hover:bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold rounded-lg transition-colors disabled:opacity-50"
@@ -549,6 +555,85 @@
         </form>
       </div>
     </div>
+
+    <!-- ===== Quote Modal ===== -->
+    <div
+      v-if="quoteModal.isOpen && quoteModal.order"
+      class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 bg-slate-900/40 backdrop-blur-xs"
+      @click.self="quoteModal.isOpen = false"
+    >
+      <div class="bg-white w-full max-w-lg rounded-xl shadow-lg border border-slate-200 my-6">
+        <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+          <div class="flex items-center gap-2">
+            <h3 class="text-sm font-bold text-slate-900 uppercase tracking-tight">Báo Giá Đơn {{ quoteModal.order.orderCode }}</h3>
+          </div>
+          <button @click="quoteModal.isOpen = false" class="text-slate-400 hover:text-slate-600" aria-label="Đóng">
+            <ShopIcon name="close" size="sm" />
+          </button>
+        </div>
+
+        <form @submit.prevent="submitQuote" class="p-5 space-y-4 text-xs">
+          <div class="rounded-lg border border-slate-200 bg-slate-50 p-3">
+            <div class="font-semibold text-slate-800">{{ quoteModal.order.customerName }}</div>
+            <div class="text-[11px] text-slate-500 mt-0.5">{{ quoteModal.order.deliveryAddress }}</div>
+          </div>
+
+          <div class="rounded-lg border border-slate-200 overflow-hidden">
+            <table class="w-full text-xs text-left">
+              <thead class="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500 border-b border-slate-200">
+                <tr>
+                  <th class="py-2 px-3">Loại Bình</th>
+                  <th class="py-2 px-3 text-center">SL</th>
+                  <th class="py-2 px-3 text-right">Đơn Giá (₫)</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                <tr v-for="(item, idx) in quoteModal.items" :key="item.inventoryId">
+                  <td class="py-2 px-3 font-semibold text-slate-800">{{ item.containerType }}</td>
+                  <td class="py-2 px-3 text-center font-mono text-slate-700">{{ item.quantity }}</td>
+                  <td class="py-2 px-3 text-right">
+                    <input
+                      v-model.number="item.unitPrice"
+                      type="number"
+                      min="0"
+                      class="w-28 px-2 py-1 border border-slate-300 rounded text-right font-mono text-slate-900 focus:outline-none focus:border-slate-800"
+                      placeholder="Nhập đơn giá"
+                    />
+                  </td>
+                </tr>
+              </tbody>
+              <tfoot class="bg-slate-50 border-t border-slate-200">
+                <tr>
+                  <td colspan="2" class="py-2 px-3 text-right text-[11px] font-semibold text-slate-600">Tổng cộng</td>
+                  <td class="py-2 px-3 text-right font-mono font-bold text-slate-900">
+                    {{ formatCurrency(quoteModal.items.reduce((sum, i) => sum + (Number(i.unitPrice) || 0) * (Number(i.quantity) || 0), 0)) }}
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+
+          <p v-if="quoteModal.error" class="text-rose-600 font-medium">{{ quoteModal.error }}</p>
+
+          <div class="flex items-center justify-end gap-2 pt-1">
+            <button
+              type="button"
+              @click="quoteModal.isOpen = false"
+              class="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-semibold rounded-lg transition-colors"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              :disabled="savingId === quoteModal.order.id"
+              class="px-3.5 py-1.5 bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white text-xs font-semibold rounded-lg transition-colors"
+            >
+              {{ savingId === quoteModal.order.id ? 'Đang gửi...' : 'Gửi Báo Giá' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
   </EmployeeLayout>
 </template>
 
@@ -562,15 +647,17 @@ import { formatCurrency, formatDateTime } from '../utils/shop.js'
 
 const tabs = [
   { value: 'ALL', label: 'Tất cả' },
+  { value: 'QUOTE_REQUESTED', label: 'Chờ báo giá' },
+  { value: 'QUOTED', label: 'Đã báo giá' },
   { value: 'PENDING', label: 'Chờ xác nhận' },
-  { value: 'CONFIRMED', label: 'Đã xác nhận' },
   { value: 'ASSIGNED', label: 'Đã phân công' },
   { value: 'DELIVERING', label: 'Đang giao' },
   { value: 'COMPLETED', label: 'Hoàn thành' },
+  { value: 'REJECTED', label: 'Đã từ chối' },
   { value: 'CANCELLED', label: 'Đã huỷ' }
 ]
 
-const TERMINAL = ['COMPLETED', 'CANCELLED']
+const TERMINAL = ['COMPLETED', 'CANCELLED', 'REJECTED']
 
 const orders = ref([])
 const staff = ref([])
@@ -583,6 +670,7 @@ const filters = reactive({ status: 'ALL', fromDate: '', toDate: '', keyword: '' 
 const detail = reactive({ isOpen: false, order: null })
 const assignModal = reactive({ isOpen: false, order: null, employeeId: '', error: '' })
 const cancelModal = reactive({ isOpen: false, order: null, reason: '', error: '' })
+const quoteModal = reactive({ isOpen: false, order: null, items: [], error: '' })
 
 let toastTimer = null
 
@@ -619,7 +707,7 @@ const stats = computed(() => {
     total: list.length,
     bottles: sum(list, o => bottlesOf(o)),
     filteredAmount: sum(list, o => o.totalAmount),
-    pending: countBy('PENDING'),
+    pending: countBy('QUOTE_REQUESTED'),
     assigned,
     delivering,
     onTheWay: assigned + delivering,
@@ -680,6 +768,47 @@ function openCancel(order) {
   cancelModal.reason = ''
   cancelModal.error = ''
   cancelModal.isOpen = true
+}
+
+function openQuoteModal(order) {
+  quoteModal.order = order
+  quoteModal.error = ''
+  quoteModal.items = (order.items || []).map(item => ({
+    inventoryId: item.inventoryId,
+    containerType: item.containerType || '—',
+    quantity: item.quantity || 0,
+    unitPrice: item.unitPrice || 0
+  }))
+  quoteModal.isOpen = true
+}
+
+async function submitQuote() {
+  if (!quoteModal.order) return
+  const invalidItem = quoteModal.items.find(i => !i.unitPrice || i.unitPrice <= 0)
+  if (invalidItem) {
+    quoteModal.error = `Vui lòng nhập đơn giá cho ${invalidItem.containerType}`
+    return
+  }
+  quoteModal.error = ''
+  savingId.value = quoteModal.order.id
+  try {
+    const payload = {
+      items: quoteModal.items.map(i => ({
+        inventoryId: i.inventoryId,
+        unitPrice: Number(i.unitPrice) || 0
+      }))
+    }
+    const updated = await customerOrderService.submitQuote(quoteModal.order.id, payload)
+    const index = orders.value.findIndex(item => item.id === updated.id)
+    if (index >= 0) orders.value[index] = updated
+    if (detail.order && detail.order.id === updated.id) detail.order = updated
+    quoteModal.isOpen = false
+    showToast(`Đã báo giá đơn ${quoteModal.order.orderCode}`)
+  } catch (err) {
+    quoteModal.error = err.message || 'Không gửi được báo giá'
+  } finally {
+    savingId.value = null
+  }
 }
 
 async function fetchOrders() {
