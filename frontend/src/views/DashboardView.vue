@@ -326,19 +326,8 @@ const loadError = ref('')
 const lastUpdatedAt = ref('')
 
 const salesMetrics = computed(() => {
-  const totalBills = reports.value.length
-  const totalQuantity = reports.value.reduce((sum, r) => sum + (Number(r.quantity) || 0), 0)
-  const totalAmount = reports.value.reduce((sum, r) => sum + (Number(r.total) || 0), 0)
-  const paidAmount = reports.value.reduce((sum, r) => {
-    if (r.actualReceived !== undefined && r.actualReceived !== null) {
-      return sum + (Number(r.actualReceived) || 0)
-    }
-    return sum + (r.paymentStatus === 'PAID' ? Number(r.total) || 0 : 0)
-  }, 0)
-  const todayDebtAmount = Math.max(0, totalAmount - paidAmount)
-  const debtShells = reports.value.reduce((sum, r) => sum + (Number(r.debtShells) || 0), 0)
-
-  return { totalBills, totalQuantity, totalAmount, paidAmount, todayDebtAmount, debtShells }
+  // Delivery reports endpoint đã bị xóa, tạm thời hiển thị 0
+  return { totalBills: 0, totalQuantity: 0, totalAmount: 0, paidAmount: 0, todayDebtAmount: 0, debtShells: 0 }
 })
 
 const systemDebtMetrics = computed(() => {
