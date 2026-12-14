@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { clearUser, isLoggedIn as checkUserLoggedIn, setUser } from '../stores/auth.js'
+import { clearUser, isLoggedIn as checkUserLoggedIn, saveSessionHint, setUser } from '../stores/auth.js'
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api/v1'
 
@@ -65,7 +65,14 @@ apiClient.interceptors.response.use(
       }
     }
 
-    console.error('[API Error]', error.response?.status, message, customError.fieldErrors)
+    // Kiểm tra phiên im lặng (/auth/me) trả 401 là trạng thái bình thường khi chưa đăng nhập → không log lỗi
+    const isSilentAuthProbe =
+      Boolean(error.config?.skipAuthRedirect) &&
+      typeof error.config?.url === 'string' &&
+      error.config.url.endsWith('/auth/me')
+    if (!(isSilentAuthProbe && error.response?.status === 401)) {
+      console.error('[API Error]', error.response?.status, message, customError.fieldErrors)
+    }
     return Promise.reject(customError)
   }
 )
@@ -74,6 +81,7 @@ apiClient.interceptors.response.use(
 export function saveAuthData(loginResponse) {
   // loginResponse = { username, name, role, ... } (JWT nằm trong Cookie HttpOnly)
   if (!loginResponse) return
+  saveSessionHint(loginResponse)
   setUser({
     username: loginResponse.username,
     name: loginResponse.name,

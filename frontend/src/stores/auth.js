@@ -9,7 +9,69 @@ export const authState = reactive({
   initialized: false
 })
 
+// Ghi chú phiên không nhạy cảm (KHÔNG chứa JWT) để biết có nên gọi /auth/me hay không.
+// JWT vẫn chỉ nằm trong Cookie HttpOnly; localStorage chỉ lưu mốc hết hạn + định danh hiển thị.
+const SESSION_HINT_KEY = 'polygas_session'
+const DEFAULT_SESSION_MS = 24 * 60 * 60 * 1000
 let initPromise = null
+
+function readSessionHint() {
+  try {
+    const raw = localStorage.getItem(SESSION_HINT_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+function resolveExpiresAt(loginResponse) {
+  if (loginResponse?.token) {
+    try {
+      const payloadPart = String(loginResponse.token).split('.')[1]
+      if (payloadPart) {
+        const base64 = payloadPart.replace(/-/g, '+').replace(/_/g, '/')
+        const payload = JSON.parse(atob(base64))
+        if (payload?.exp) return Number(payload.exp) * 1000
+      }
+    } catch {
+      // Token không đọc được exp → fallback expiresIn
+    }
+  }
+  const ttl = Number(loginResponse?.expiresIn)
+  return Date.now() + (Number.isFinite(ttl) && ttl > 0 ? ttl : DEFAULT_SESSION_MS)
+}
+
+export function saveSessionHint(loginResponse) {
+  if (!loginResponse) return
+  try {
+    localStorage.setItem(
+      SESSION_HINT_KEY,
+      JSON.stringify({
+        username: loginResponse.username || '',
+        role: loginResponse.role || '',
+        expiresAt: resolveExpiresAt(loginResponse)
+      })
+    )
+  } catch {
+    // localStorage bị chặn → coi như không có phiên cục bộ
+  }
+}
+
+export function hasValidSessionHint() {
+  const hint = readSessionHint()
+  const expiresAt = Number(hint?.expiresAt)
+  return Boolean(hint?.username && Number.isFinite(expiresAt) && expiresAt > Date.now())
+}
+
+export function clearSessionHint() {
+  try {
+    localStorage.removeItem(SESSION_HINT_KEY)
+  } catch {
+    // ignore
+  }
+}
 
 export function setUser(userData) {
   if (!userData || !userData.username) {
@@ -28,6 +90,7 @@ export function setUser(userData) {
 export function clearUser() {
   authState.user = null
   authState.initialized = true
+  clearSessionHint()
 }
 
 export function updateUserName(name) {
@@ -65,6 +128,12 @@ export async function initAuth() {
   }
   if (initPromise) {
     return initPromise
+  }
+
+  // Chưa có phiên hợp lệ trong localStorage → không gọi /auth/me (tránh 401 khi chưa đăng nhập)
+  if (!hasValidSessionHint()) {
+    clearUser()
+    return null
   }
 
   initPromise = apiClient

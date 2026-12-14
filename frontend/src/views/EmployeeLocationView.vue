@@ -33,7 +33,7 @@
     <!-- Toast -->
     <div
       v-if="toast.message"
-      class="mb-4 flex items-start justify-between gap-3 rounded-lg border px-4 py-2.5 text-xs"
+      class="app-toast flex items-start justify-between gap-3 rounded-lg border px-4 py-2.5 text-xs"
       :class="toast.type === 'error' ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'"
     >
       <span>{{ toast.message }}</span>

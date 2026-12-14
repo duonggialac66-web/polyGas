@@ -11,6 +11,27 @@
   }
 }
 
+/* Toast toàn cục: luôn nổi trên modal/backdrop (modal dùng z-50), không chặn thao tác bên dưới */
+.app-toast {
+  position: fixed;
+  top: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 70;
+  width: calc(100vw - 2rem);
+  max-width: 32rem;
+  box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.2), 0 8px 10px -6px rgba(15, 23, 42, 0.1);
+  pointer-events: none;
+}
+.app-toast > button {
+  pointer-events: auto;
+}
+@media (min-width: 640px) {
+  .app-toast {
+    top: 1.5rem;
+  }
+}
+
 /* Custom Scrollbar */
 ::-webkit-scrollbar {
   width: 6px;

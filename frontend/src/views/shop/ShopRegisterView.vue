@@ -295,7 +295,8 @@ async function submitRegister() {
       saveAuthData({
         username: result.user?.username || form.username,
         name: result.user?.name || form.name,
-        role: result.user?.role || 'CUSTOMER'
+        role: result.user?.role || 'CUSTOMER',
+        expiresIn: result.expiresIn
       })
       await router.push('/shop')
       return

@@ -96,11 +96,11 @@
     <div class="lg:pl-[248px] min-h-screen flex flex-col">
       <!-- Top bar (minimal) -->
       <header class="sticky top-0 z-20 flex items-center justify-between gap-3 bg-white/80 backdrop-blur-sm border-b border-stone-200/60 px-4 sm:px-6 h-14">
-        <div class="flex items-center gap-3">
+        <div class="flex min-w-0 flex-1 items-center gap-3">
           <!-- Mobile hamburger -->
           <button
             type="button"
-            class="lg:hidden inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md p-2 text-stone-600 hover:bg-stone-100"
+            class="lg:hidden shrink-0 inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md p-2 text-stone-600 hover:bg-stone-100"
             @click="sidebarOpen = !sidebarOpen"
             aria-label="Mở menu"
           >
@@ -109,14 +109,14 @@
             </svg>
           </button>
           <!-- Breadcrumb-style page title -->
-          <div class="flex items-center gap-2 text-sm">
-            <span class="text-stone-400">PolyGas</span>
-            <span class="text-stone-300">/</span>
-            <span class="font-semibold text-stone-800 truncate">{{ currentPageTitle }}</span>
+          <div class="flex min-w-0 items-center gap-2 text-sm">
+            <span class="shrink-0 text-stone-400">PolyGas</span>
+            <span class="shrink-0 text-stone-300">/</span>
+            <span class="min-w-0 font-semibold text-stone-800 truncate">{{ currentPageTitle }}</span>
           </div>
         </div>
 
-        <div class="flex items-center gap-1.5">
+        <div class="flex shrink-0 items-center gap-1.5">
           <!-- Server status -->
           <div
             class="hidden md:inline-flex items-center gap-1.5 px-2 py-1 rounded text-[11px] font-medium"
