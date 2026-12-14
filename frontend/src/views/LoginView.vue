@@ -154,7 +154,7 @@ async function handleLogin() {
     } else if (role === 'CUSTOMER' || role === 'ROLE_CUSTOMER') {
       await router.push('/shop')
     } else {
-      await router.push('/shipper/orders')
+      await router.push('/shipper/work')
     }
   } catch (err) {
     if (err.fieldErrors && Object.keys(err.fieldErrors).length > 0) {

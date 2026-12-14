@@ -58,6 +58,13 @@ export const CUSTOMER_ORDER_STATUS_META = {
     dot: 'bg-rose-500',
     step: -1
   },
+  FAILED: {
+    label: 'Giao thất bại',
+    short: 'Giao thất bại',
+    badge: 'bg-rose-50 text-rose-700 border-rose-200',
+    dot: 'bg-rose-500',
+    step: -1
+  },
   CANCELLED: {
     label: 'Đã hủy',
     short: 'Đã hủy',
@@ -159,6 +166,12 @@ export const customerOrderService = {
   /** PUT /api/v1/customer-orders/{id}/complete — Shipper hoàn thành đơn */
   async completeOrder(id, payload) {
     const res = await apiClient.put(`/customer-orders/${id}/complete`, payload)
+    return unwrap(res)
+  },
+
+  /** PUT /api/v1/customer-orders/{id}/fail — Shipper báo giao thất bại (bắt buộc lý do) */
+  async failOrder(id, reason) {
+    const res = await apiClient.put(`/customer-orders/${id}/fail`, { reason })
     return unwrap(res)
   },
 

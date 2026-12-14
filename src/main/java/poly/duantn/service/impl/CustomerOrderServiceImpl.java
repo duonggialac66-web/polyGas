@@ -7,6 +7,7 @@ import org.springframework.transaction.annotation.Transactional;
 import poly.duantn.dto.*;
 import poly.duantn.entity.*;
 import poly.duantn.entity.enums.CustomerOrderStatus;
+import poly.duantn.entity.enums.DeliveryShiftStatus;
 import poly.duantn.entity.enums.PaymentStatus;
 import poly.duantn.entity.enums.Role;
 import poly.duantn.entity.enums.UserStatus;
@@ -15,6 +16,7 @@ import poly.duantn.exception.ResourceNotFoundException;
 import poly.duantn.repository.*;
 import poly.duantn.service.CustomerOrderService;
 import poly.duantn.service.NotificationService;
+import poly.duantn.service.OrderDeliveryReportBuilder;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -34,6 +36,7 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
     private final UserRepository userRepository;
     private final DeliveryReportRepository deliveryReportRepository;
     private final NotificationService notificationService;
+    private final OrderDeliveryReportBuilder deliveryReportBuilder;
 
     @Override
     public List<CustomerOrderResponse> getOrders(
@@ -188,6 +191,26 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
             );
         }
 
+        // Kết quả giao hàng (thành công / thất bại) chỉ được ghi nhận bởi shipper thông qua
+        // các API giao hàng chuyên dụng để đảm bảo tạo phiếu báo cáo và cập nhật tồn kho đúng
+        if (nextStatus == CustomerOrderStatus.COMPLETED || nextStatus == CustomerOrderStatus.FAILED) {
+            throw new BadRequestException("Vui lòng sử dụng chức năng giao hàng của shipper để cập nhật kết quả giao hàng");
+        }
+
+        // Đơn đã nằm trong ca giao hàng: không cho đổi shipper hoặc tự chuyển sang Đang giao
+        DeliveryShift shift = order.getDeliveryShift();
+        if (shift != null) {
+            if (nextStatus == CustomerOrderStatus.DELIVERING) {
+                throw new BadRequestException("Đơn hàng thuộc ca giao " + shift.getCode()
+                        + ". Shipper cần xác nhận nhận ca và nhận đơn trên trang công việc");
+            }
+            if (request.getAssignedEmployeeId() != null && shift.getShipper() != null
+                    && !shift.getShipper().getId().equals(request.getAssignedEmployeeId())) {
+                throw new BadRequestException("Không thể đổi shipper cho đơn hàng đã thuộc ca giao "
+                        + shift.getCode() + ". Vui lòng hủy đơn khỏi ca nếu cần phân công lại");
+            }
+        }
+
         if (nextStatus == CustomerOrderStatus.CANCELLED) {
             if (request.getCancelReason() == null || request.getCancelReason().isBlank()) {
                 throw new BadRequestException("Vui lòng nhập lý do hủy đơn hàng");
@@ -317,6 +340,9 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
             throw new BadRequestException("Bạn không phải là shipper được phân công cho đơn hàng này");
         }
 
+        // Đơn thuộc ca giao hàng: shipper phải xác nhận nhận ca trước khi bắt đầu giao
+        requireShiftInProgressForOrder(order, "nhận đơn");
+
         order.setStatus(CustomerOrderStatus.DELIVERING);
         CustomerOrderEntity saved = customerOrderRepository.save(order);
         log.info("Shipper {} đã nhận đơn {}", shipper.getName(), saved.getOrderCode());
@@ -342,145 +368,16 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
             throw new BadRequestException("Bạn không phải là shipper được phân công cho đơn hàng này");
         }
 
-        // Validate: TRANSFER phải có bill
-        PaymentStatus paymentStatus = request.getPaymentStatus();
-        if (paymentStatus == PaymentStatus.TRANSFER
-                && (request.getReceiptUrl() == null || request.getReceiptUrl().isBlank())) {
-            throw new BadRequestException("Chuyển khoản bắt buộc phải upload biên lai chuyển khoản");
-        }
+        // Đơn thuộc ca giao hàng: chỉ được hoàn thành khi ca đang giao
+        requireShiftInProgressForOrder(order, "hoàn thành đơn");
 
-        // Lấy thông tin sản phẩm đầu tiên từ đơn (đơn online có thể có nhiều loại bình)
         if (order.getItems() == null || order.getItems().isEmpty()) {
             throw new BadRequestException("Đơn hàng không có sản phẩm, không thể tạo báo cáo giao gas");
         }
 
-        // Tạo báo cáo giao gas cho từng dòng sản phẩm trong đơn
-        DeliveryReport lastReport = null;
-        for (CustomerOrderItemEntity orderItem : order.getItems()) {
-            Inventory inventory = orderItem.getInventory();
-            int quantity = orderItem.getQuantity() != null ? orderItem.getQuantity() : 0;
-            double unitPrice = orderItem.getUnitPrice() != null ? orderItem.getUnitPrice() : 0.0;
-            double total = quantity * unitPrice;
-
-            if (quantity <= 0) continue;
-
-            // Tính thực nhận: chỉ có giá trị khi PAID
-            double actualReceived;
-            if (paymentStatus == PaymentStatus.PAID) {
-                actualReceived = request.getActualReceived() != null ? request.getActualReceived() : total;
-            } else {
-                // DEBT hoặc TRANSFER → thực nhận = 0
-                actualReceived = 0.0;
-            }
-
-            // Cập nhật tồn kho: trừ bình đầy của loại bình giao
-            int fullBefore = inventory.getFullQuantity() != null ? inventory.getFullQuantity() : 0;
-            if (fullBefore < quantity) {
-                throw new BadRequestException("Số lượng bình '" + inventory.getContainerType()
-                        + "' trong kho (" + fullBefore + ") không đủ để giao (" + quantity + ")");
-            }
-            inventory.setFullQuantity(fullBefore - quantity);
-            inventory.setUpdatedAt(LocalDateTime.now());
-            inventoryRepository.save(inventory);
-
-            log.info("Hoàn thành đơn {}: kho {} -{} bình đầy",
-                    order.getOrderCode(), inventory.getContainerType(), quantity);
-
-            // Xử lý vỏ thu về theo từng loại tồn kho
-            int totalGoodShells = 0;
-            int totalDamagedShells = 0;
-            double totalForeignExtraAmount = 0.0;
-            List<DeliveryReportShellReturn> shellReturnEntities = new ArrayList<>();
-
-            if (request.getShellReturns() != null) {
-                for (ShellReturnItem shellItem : request.getShellReturns()) {
-                    int goodQty = shellItem.getQuantity() != null ? shellItem.getQuantity() : 0;
-                    int dmgQty = shellItem.getDamagedQty() != null ? shellItem.getDamagedQty() : 0;
-                    if (goodQty <= 0 && dmgQty <= 0) continue;
-
-                    boolean isForeign = Boolean.TRUE.equals(shellItem.getIsForeign());
-
-                    if (isForeign) {
-                        // Vỏ lạ: không có trong hệ thống, chỉ ghi nhận
-                        double extraAmt = shellItem.getExtraAmount() != null ? shellItem.getExtraAmount() : 0.0;
-
-                        DeliveryReportShellReturn shellReturn = DeliveryReportShellReturn.builder()
-                                .inventory(null) // Vỏ lạ không có tồn kho
-                                .isForeign(true)
-                                .extraAmount(extraAmt)
-                                .goodQuantity(goodQty)
-                                .damagedQuantity(dmgQty)
-                                .build();
-                        shellReturnEntities.add(shellReturn);
-
-                        totalForeignExtraAmount += extraAmt;
-                        log.info("Thu vỏ lạ: +{} vỏ đạt chuẩn, +{} vỏ hỏng, tiền bù: {}",
-                                goodQty, dmgQty, extraAmt);
-                    } else {
-                        // Vỏ quen: có trong hệ thống, cập nhật tồn kho
-                        if (shellItem.getInventoryId() == null) {
-                            throw new BadRequestException("Vui lòng chọn loại vỏ thu về");
-                        }
-                        Inventory shellInventory = inventoryRepository.findById(shellItem.getInventoryId())
-                                .orElseThrow(() -> new ResourceNotFoundException("Loại bình", "id", shellItem.getInventoryId()));
-
-                        // Cộng vỏ thu về vào tồn kho của loại vỏ đó
-                        int emptyBefore = shellInventory.getEmptyQuantity() != null ? shellInventory.getEmptyQuantity() : 0;
-                        shellInventory.setEmptyQuantity(emptyBefore + goodQty);
-                        shellInventory.setUpdatedAt(LocalDateTime.now());
-                        inventoryRepository.save(shellInventory);
-
-                        DeliveryReportShellReturn shellReturn = DeliveryReportShellReturn.builder()
-                                .inventory(shellInventory)
-                                .isForeign(false)
-                                .extraAmount(0.0)
-                                .goodQuantity(goodQty)
-                                .damagedQuantity(dmgQty)
-                                .build();
-                        shellReturnEntities.add(shellReturn);
-
-                        log.info("Thu vỏ {}: +{} vỏ đạt chuẩn, +{} vỏ hỏng",
-                                shellInventory.getContainerType(), goodQty, dmgQty);
-                    }
-
-                    totalGoodShells += goodQty;
-                    totalDamagedShells += dmgQty;
-                }
-            }
-
-            // Cộng tiền bù vỏ lạ vào thực nhận (nếu có)
-            actualReceived += totalForeignExtraAmount;
-
-            // Tạo phiếu báo cáo giao gas
-            String customerName = order.getCustomer() != null ? order.getCustomer().getName() : "Khách hàng";
-            DeliveryReport report = DeliveryReport.builder()
-                    .customer(order.getCustomer())
-                    .customerName(customerName)
-                    .inventory(inventory)
-                    .customerOrderId(order.getId())
-                    .quantity(quantity)
-                    .emptyReturnedQty(totalGoodShells)
-                    .damagedEmptyQty(totalDamagedShells)
-                    .unitPrice(unitPrice)
-                    .total(total)
-                    .actualReceived(actualReceived)
-                    .paymentStatus(paymentStatus)
-                    .receiptUrl(request.getReceiptUrl())
-                    .notes(request.getNotes())
-                    .reportDate(LocalDate.now())
-                    .employee(shipper)
-                    .build();
-
-            // Gắn chi tiết vỏ thu về vào báo cáo
-            for (DeliveryReportShellReturn sr : shellReturnEntities) {
-                sr.setDeliveryReport(report);
-            }
-            report.getShellReturns().addAll(shellReturnEntities);
-
-            lastReport = deliveryReportRepository.save(report);
-            log.info("Đã tạo phiếu giao gas cho đơn {}: khách '{}', SL: {}, vỏ thu: {} loại",
-                    order.getOrderCode(), customerName, quantity, shellReturnEntities.size());
-        }
+        // Đơn trong ca đã trừ bình đầy lúc lập phiếu bàn giao → không trừ lần nữa
+        boolean deductFullStock = order.getDeliveryShift() == null;
+        DeliveryReport primaryReport = deliveryReportBuilder.buildAndSaveReports(order, shipper, request, deductFullStock);
 
         // Chuyển đơn sang COMPLETED
         order.setStatus(CustomerOrderStatus.COMPLETED);
@@ -488,7 +385,49 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
         log.info("Đơn {} đã chuyển sang COMPLETED", order.getOrderCode());
         notifyStatusChange(order, CustomerOrderStatus.COMPLETED);
 
-        return lastReport != null ? DeliveryReportResponse.fromEntity(lastReport) : null;
+        return primaryReport != null ? DeliveryReportResponse.fromEntity(primaryReport) : null;
+    }
+
+    @Override
+    @Transactional
+    public CustomerOrderResponse failOrder(UUID orderId, FailOrderRequest request, String currentUsername) {
+        CustomerOrderEntity order = customerOrderRepository.findById(orderId)
+                .orElseThrow(() -> new ResourceNotFoundException("Đơn đặt hàng", "id", orderId));
+
+        if (order.getStatus() != CustomerOrderStatus.DELIVERING) {
+            throw new BadRequestException("Chỉ có thể đánh dấu giao thất bại khi đơn đang ở trạng thái Đang giao hàng");
+        }
+
+        if (request == null || request.getReason() == null || request.getReason().isBlank()) {
+            throw new BadRequestException("Vui lòng nhập lý do giao hàng thất bại");
+        }
+
+        // Kiểm tra shipper đúng người được phân công
+        User shipper = resolveEmployeeByUsername(currentUsername);
+        if (order.getAssignedEmployee() == null || !order.getAssignedEmployee().getId().equals(shipper.getId())) {
+            throw new BadRequestException("Bạn không phải là shipper được phân công cho đơn hàng này");
+        }
+
+        requireShiftInProgressForOrder(order, "cập nhật kết quả giao hàng");
+
+        // Giữ nguyên tồn kho khi giao thất bại; phần bình chưa giao sẽ được hoàn lại khi admin duyệt báo cáo ca
+        order.setFailureReason(request.getReason().trim());
+        order.setStatus(CustomerOrderStatus.FAILED);
+        CustomerOrderEntity saved = customerOrderRepository.save(order);
+        log.info("Shipper {} đánh dấu đơn {} giao thất bại: {}", shipper.getName(), saved.getOrderCode(), saved.getFailureReason());
+        notifyStatusChange(saved, CustomerOrderStatus.FAILED);
+        return CustomerOrderResponse.fromEntity(saved);
+    }
+
+    @Override
+    public CustomerOrderResponse getShipperOrderById(UUID id, String currentUsername) {
+        User shipper = resolveEmployeeByUsername(currentUsername);
+        CustomerOrderEntity order = customerOrderRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Đơn đặt hàng", "id", id));
+        if (order.getAssignedEmployee() == null || !order.getAssignedEmployee().getId().equals(shipper.getId())) {
+            throw new org.springframework.security.access.AccessDeniedException("Bạn chỉ được xem đơn hàng được phân công cho mình");
+        }
+        return CustomerOrderResponse.fromEntity(order);
     }
 
     @Override
@@ -718,6 +657,28 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
         if (status == CustomerOrderStatus.REJECTED) {
             notifyAdminOrderRejected(order);
         }
+        // Khi shipper giao thất bại → thông báo cho admin
+        if (status == CustomerOrderStatus.FAILED) {
+            notifyAdminOrderFailed(order);
+        }
+    }
+
+    /**
+     * Đơn hàng thuộc ca giao hàng chỉ được thao tác khi ca đang ở trạng thái IN_PROGRESS.
+     */
+    private void requireShiftInProgressForOrder(CustomerOrderEntity order, String action) {
+        DeliveryShift shift = order.getDeliveryShift();
+        if (shift == null) {
+            return;
+        }
+        if (shift.getStatus() == DeliveryShiftStatus.WAITING_CONFIRM) {
+            throw new BadRequestException("Vui lòng xác nhận nhận ca giao hàng " + shift.getCode()
+                    + " trước khi " + action);
+        }
+        if (shift.getStatus() != DeliveryShiftStatus.IN_PROGRESS) {
+            throw new BadRequestException("Ca giao hàng " + shift.getCode() + " đang ở trạng thái '"
+                    + shift.getStatus().getLabel() + "', không thể " + action);
+        }
     }
 
     private void notifyCustomer(CustomerOrderEntity order, CustomerOrderStatus status) {
@@ -736,6 +697,10 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
                 case ASSIGNED -> "Đơn " + code + " đã được phân công cho nhân viên giao hàng. Vui lòng chú ý điện thoại.";
                 case DELIVERING -> "Nhân viên đang trên đường giao gas cho đơn " + code + ". Vui lòng giữ liên lạc.";
                 case COMPLETED -> "Đơn " + code + " đã giao thành công. Cảm ơn bạn đã sử dụng PolyGas!";
+                case FAILED -> "Đơn " + code + " giao không thành công"
+                        + (order.getFailureReason() != null && !order.getFailureReason().isBlank()
+                            ? ". Lý do: " + order.getFailureReason()
+                            : ".") + " PolyGas sẽ liên hệ hỗ trợ bạn.";
                 case CANCELLED -> "Đơn " + code + " đã bị hủy"
                         + (order.getCancelReason() != null && !order.getCancelReason().isBlank()
                             ? ". Lý do: " + order.getCancelReason()
@@ -847,6 +812,26 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
             }
         } catch (Exception ex) {
             log.warn("Không gửi được thông báo shipper nhận đơn cho admin: {}", ex.getMessage());
+        }
+    }
+
+    private void notifyAdminOrderFailed(CustomerOrderEntity order) {
+        try {
+            String code = order.getOrderCode();
+            String shipperName = order.getAssignedEmployee() != null ? order.getAssignedEmployee().getName() : "Shipper";
+            List<User> admins = userRepository.findByRole(Role.ADMIN);
+            for (User admin : admins) {
+                notificationService.notifyUser(
+                        admin.getId(),
+                        "Đơn " + code + ": Giao thất bại",
+                        shipperName + " báo giao thất bại đơn " + code + ". Lý do: "
+                                + (order.getFailureReason() != null ? order.getFailureReason() : "Không rõ"),
+                        "ORDER_FAILED",
+                        order.getId() != null ? order.getId().toString() : null
+                );
+            }
+        } catch (Exception ex) {
+            log.warn("Không gửi được thông báo giao thất bại cho admin: {}", ex.getMessage());
         }
     }
 

@@ -5,7 +5,7 @@
       <div>
         <div class="flex items-center gap-2">
           <span class="inline-block w-2.5 h-2.5 rounded-full bg-blue-600"></span>
-          <h2 class="text-xl font-bold tracking-tight text-slate-900">Đơn Hàng Của Tôi</h2>
+          <h2 class="text-xl font-bold tracking-tight text-slate-900">Đơn Được Phân Công</h2>
           <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-blue-100 text-blue-700 border border-blue-200">
             Shipper
           </span>
@@ -14,7 +14,7 @@
       </div>
       <button
         @click="loadOrders"
-        class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition-colors"
+        class="inline-flex min-h-[44px] items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition-colors"
       >
         <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
@@ -30,7 +30,7 @@
       :class="toast.type === 'error' ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'"
     >
       <span>{{ toast.message }}</span>
-      <button class="font-bold" @click="toast.message = ''">Đóng</button>
+      <button class="-my-2 inline-flex min-h-[44px] shrink-0 items-center px-2 font-bold" @click="toast.message = ''">Đóng</button>
     </div>
 
     <!-- KPI -->
@@ -60,7 +60,7 @@
           v-for="tab in tabs"
           :key="tab.value"
           @click="activeTab = tab.value"
-          class="px-3 py-1 rounded-md text-[11px] font-semibold border transition-colors"
+          class="inline-flex min-h-[44px] items-center justify-center px-3 py-1 rounded-md text-[11px] font-semibold border transition-colors"
           :class="activeTab === tab.value
             ? 'bg-slate-900 text-white border-slate-900'
             : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'"
@@ -104,6 +104,12 @@
               >
                 {{ statusMeta(order.status).label }}
               </span>
+              <span
+                v-if="order.deliveryShiftCode"
+                class="px-1.5 py-0.5 rounded text-[10px] font-bold border bg-indigo-50 text-indigo-700 border-indigo-200 font-mono"
+              >
+                Ca {{ order.deliveryShiftCode }}
+              </span>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-xs">
               <div>
@@ -124,6 +130,11 @@
               </div>
             </div>
 
+            <div v-if="order.status === 'FAILED'" class="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+              <span class="font-semibold">Giao thất bại.</span>
+              <span v-if="order.failureReason"> Lý do: {{ order.failureReason }}</span>
+            </div>
+
             <!-- Items -->
             <div class="mt-2 flex flex-wrap gap-1.5">
               <span
@@ -140,32 +151,71 @@
 
           <!-- Right: Actions -->
           <div class="flex flex-col gap-1.5 shrink-0">
-            <!-- ASSIGNED: Nhận đơn -->
-            <button
-              v-if="order.status === 'ASSIGNED'"
-              @click="acceptOrder(order)"
-              :disabled="processingId === order.id"
-              class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50"
-            >
-              {{ processingId === order.id ? 'Đang xử lý...' : 'Nhận đơn' }}
-            </button>
+            <!-- Đơn thuộc ca giao hàng: xử lý tại trang Công việc của tôi -->
+            <template v-if="order.deliveryShiftId">
+              <router-link
+                v-if="order.status === 'ASSIGNED' || order.status === 'DELIVERING'"
+                to="/shipper/work"
+                class="inline-flex min-h-[44px] items-center justify-center px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg transition-colors text-center"
+              >
+                Mở ca giao hàng
+              </router-link>
+              <span
+                v-if="order.status === 'COMPLETED'"
+                class="px-3 py-1.5 bg-emerald-50 text-emerald-700 text-xs font-semibold rounded-lg border border-emerald-200 text-center"
+              >
+                Đã giao xong
+              </span>
+              <span
+                v-if="order.status === 'FAILED'"
+                class="px-3 py-1.5 bg-rose-50 text-rose-700 text-xs font-semibold rounded-lg border border-rose-200 text-center"
+              >
+                Giao thất bại
+              </span>
+            </template>
 
-            <!-- DELIVERING: Hoàn thành -->
-            <button
-              v-if="order.status === 'DELIVERING'"
-              @click="openCompleteModal(order)"
-              class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg transition-colors"
-            >
-              Hoàn thành đơn
-            </button>
+            <template v-else>
+              <!-- ASSIGNED: Nhận đơn -->
+              <button
+                v-if="order.status === 'ASSIGNED'"
+                @click="acceptOrder(order)"
+                :disabled="processingId === order.id"
+                class="inline-flex min-h-[44px] items-center justify-center px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50"
+              >
+                {{ processingId === order.id ? 'Đang xử lý...' : 'Nhận đơn' }}
+              </button>
 
-            <!-- COMPLETED badge -->
-            <span
-              v-if="order.status === 'COMPLETED'"
-              class="px-3 py-1.5 bg-emerald-50 text-emerald-700 text-xs font-semibold rounded-lg border border-emerald-200 text-center"
-            >
-              Đã giao xong
-            </span>
+              <!-- DELIVERING: Hoàn thành / Thất bại -->
+              <template v-if="order.status === 'DELIVERING'">
+                <button
+                  @click="openCompleteModal(order)"
+                  class="inline-flex min-h-[44px] items-center justify-center px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg transition-colors"
+                >
+                  Hoàn thành đơn
+                </button>
+                <button
+                  @click="openFailModal(order)"
+                  class="inline-flex min-h-[44px] items-center justify-center px-3 py-1.5 bg-white hover:bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold rounded-lg transition-colors"
+                >
+                  Giao thất bại
+                </button>
+              </template>
+
+              <!-- COMPLETED badge -->
+              <span
+                v-if="order.status === 'COMPLETED'"
+                class="px-3 py-1.5 bg-emerald-50 text-emerald-700 text-xs font-semibold rounded-lg border border-emerald-200 text-center"
+              >
+                Đã giao xong
+              </span>
+              <!-- FAILED badge -->
+              <span
+                v-if="order.status === 'FAILED'"
+                class="px-3 py-1.5 bg-rose-50 text-rose-700 text-xs font-semibold rounded-lg border border-rose-200 text-center"
+              >
+                Giao thất bại
+              </span>
+            </template>
           </div>
         </div>
       </div>
@@ -180,7 +230,7 @@
       <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
         <div class="flex items-center justify-between p-4 border-b border-slate-200">
           <h3 class="text-sm font-bold text-slate-900">Hoàn Thành Đơn Hàng</h3>
-          <button @click="completeModal.isOpen = false" class="text-slate-400 hover:text-slate-600">
+          <button @click="completeModal.isOpen = false" class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-2 text-slate-400 hover:text-slate-600">
             <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
               <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
             </svg>
@@ -214,7 +264,7 @@
                 v-for="ps in paymentOptions"
                 :key="ps.value"
                 @click="selectPaymentStatus(ps.value)"
-                class="px-2 py-2 rounded-lg border text-xs font-semibold transition-colors text-center"
+                class="flex min-h-[44px] items-center justify-center rounded-lg border px-2 py-2 text-center text-xs font-semibold transition-colors"
                 :class="completeModal.form.paymentStatus === ps.value
                   ? ps.activeClass
                   : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'"
@@ -266,7 +316,7 @@
               <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500">Thu vỏ (theo loại)</label>
               <button
                 @click="addShellReturn"
-                class="text-[10px] font-semibold text-blue-600 hover:text-blue-800"
+                class="inline-flex min-h-[44px] items-center px-1 text-[10px] font-semibold text-blue-600 hover:text-blue-800"
               >
                 + Thêm loại vỏ
               </button>
@@ -283,7 +333,7 @@
                 <select
                   v-model="shell.inventoryId"
                   @change="onShellTypeChange(shell)"
-                  class="flex-1 px-2 py-1.5 border border-slate-300 rounded-lg text-xs focus:outline-none focus:border-slate-800"
+                  class="min-h-[44px] flex-1 px-2 py-1.5 border border-slate-300 rounded-lg text-xs focus:outline-none focus:border-slate-800"
                 >
                   <option value="" disabled>Chọn loại vỏ</option>
                   <option
@@ -299,7 +349,7 @@
                 </select>
                 <button
                   @click="removeShellReturn(idx)"
-                  class="p-1 text-slate-400 hover:text-rose-500 transition-colors"
+                  class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-2 text-slate-400 hover:text-rose-500 transition-colors"
                   title="Xóa"
                 >
                   <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -362,16 +412,67 @@
         <div class="flex items-center justify-end gap-2 p-4 border-t border-slate-200">
           <button
             @click="completeModal.isOpen = false"
-            class="px-4 py-2 bg-white border border-slate-300 text-slate-700 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors"
+            class="inline-flex min-h-[44px] items-center justify-center px-4 py-2 bg-white border border-slate-300 text-slate-700 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors"
           >
             Hủy
           </button>
           <button
             @click="submitComplete"
             :disabled="completing"
-            class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50"
+            class="inline-flex min-h-[44px] items-center justify-center px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50"
           >
             {{ completing ? 'Đang xử lý...' : 'Xác nhận hoàn thành' }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Fail Order Modal -->
+    <div
+      v-if="failModal.isOpen && failModal.order"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      @click.self="failModal.isOpen = false"
+    >
+      <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md">
+        <div class="flex items-center justify-between p-4 border-b border-slate-200">
+          <h3 class="text-sm font-bold text-slate-900">Báo Giao Hàng Thất Bại</h3>
+          <button @click="failModal.isOpen = false" class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-2 text-slate-400 hover:text-slate-600">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+        <div class="p-4 space-y-3">
+          <div class="bg-slate-50 rounded-lg p-3 border border-slate-200 text-xs">
+            <div class="font-mono font-bold text-slate-900">{{ failModal.order.orderCode }}</div>
+            <div class="text-slate-600 mt-0.5">{{ failModal.order.customerName }} - {{ failModal.order.deliveryAddress }}</div>
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+              Lý do giao thất bại <span class="text-rose-600">*</span>
+            </label>
+            <textarea
+              v-model="failModal.reason"
+              rows="3"
+              class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-slate-800 resize-none"
+              placeholder="Ví dụ: Khách không nghe máy, khách vắng nhà, khách hủy đơn..."
+            ></textarea>
+            <p v-if="failModal.error" class="text-xs text-rose-600 mt-1">{{ failModal.error }}</p>
+          </div>
+        </div>
+        <div class="flex items-center justify-end gap-2 p-4 border-t border-slate-200">
+          <button
+            @click="failModal.isOpen = false"
+            class="inline-flex min-h-[44px] items-center justify-center px-4 py-2 bg-white border border-slate-300 text-slate-700 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors"
+          >
+            Hủy
+          </button>
+          <button
+            @click="submitFail"
+            :disabled="failing"
+            class="inline-flex min-h-[44px] items-center justify-center px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50"
+          >
+            {{ failing ? 'Đang xử lý...' : 'Xác nhận giao thất bại' }}
           </button>
         </div>
       </div>
@@ -387,6 +488,7 @@ import inventoryService from '../../services/inventoryService'
 
 const loading = ref(false)
 const completing = ref(false)
+const failing = ref(false)
 const processingId = ref(null)
 const orders = ref([])
 const activeTab = ref('ALL')
@@ -398,7 +500,8 @@ const tabs = [
   { value: 'ALL', label: 'Tất cả' },
   { value: 'ASSIGNED', label: 'Chờ nhận' },
   { value: 'DELIVERING', label: 'Đang giao' },
-  { value: 'COMPLETED', label: 'Hoàn thành' }
+  { value: 'COMPLETED', label: 'Hoàn thành' },
+  { value: 'FAILED', label: 'Giao thất bại' }
 ]
 
 const paymentOptions = [
@@ -417,6 +520,13 @@ const completeModal = reactive({
     shellReturns: [],
     notes: ''
   }
+})
+
+const failModal = reactive({
+  isOpen: false,
+  order: null,
+  reason: '',
+  error: ''
 })
 
 const filteredOrders = computed(() => {
@@ -567,6 +677,35 @@ async function submitComplete() {
     toast.type = 'error'
   } finally {
     completing.value = false
+  }
+}
+
+function openFailModal(order) {
+  failModal.order = order
+  failModal.reason = ''
+  failModal.error = ''
+  failModal.isOpen = true
+}
+
+async function submitFail() {
+  if (!failModal.order || failing.value) return
+  const reason = (failModal.reason || '').trim()
+  if (!reason) {
+    failModal.error = 'Vui lòng nhập lý do giao hàng thất bại'
+    return
+  }
+  failing.value = true
+  failModal.error = ''
+  try {
+    await customerOrderService.failOrder(failModal.order.id, reason)
+    toast.message = `Đã ghi nhận giao thất bại đơn ${failModal.order.orderCode}`
+    toast.type = 'success'
+    failModal.isOpen = false
+    await loadOrders()
+  } catch (err) {
+    failModal.error = err?.response?.data?.message || err.message || 'Không cập nhật được kết quả giao hàng'
+  } finally {
+    failing.value = false
   }
 }
 

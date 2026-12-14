@@ -25,6 +25,8 @@ public class DeliveryReportResponse {
     private UUID inventoryId;
     private String containerType;
     private UUID customerOrderId;
+    private UUID deliveryShiftId;
+    private String deliveryShiftCode;
     private Integer quantity;
     private Integer emptyReturnedQty;
     private Integer damagedEmptyQty;
@@ -92,6 +94,16 @@ public class DeliveryReportResponse {
         } catch (Exception ignored) {
         }
 
+        UUID shiftId = null;
+        String shiftCode = null;
+        try {
+            if (report.getDeliveryShift() != null) {
+                shiftId = report.getDeliveryShift().getId();
+                shiftCode = report.getDeliveryShift().getCode();
+            }
+        } catch (Exception ignored) {
+        }
+
         return DeliveryReportResponse.builder()
                 .id(report.getId())
                 .employeeId(employeeId)
@@ -101,6 +113,8 @@ public class DeliveryReportResponse {
                 .inventoryId(inventoryId)
                 .containerType(containerType)
                 .customerOrderId(report.getCustomerOrderId())
+                .deliveryShiftId(shiftId)
+                .deliveryShiftCode(shiftCode)
                 .quantity(qty)
                 .emptyReturnedQty(emptyReturned)
                 .damagedEmptyQty(damagedEmpty)

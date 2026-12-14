@@ -198,6 +198,7 @@
             <td class="py-3 px-4">
               <span v-if="order.assignedEmployeeName" class="text-slate-700 font-medium">{{ order.assignedEmployeeName }}</span>
               <span v-else class="text-[11px] text-slate-400 italic">Chưa phân công</span>
+              <div v-if="order.deliveryShiftCode" class="text-[10px] font-mono text-indigo-600 mt-0.5">{{ order.deliveryShiftCode }}</div>
             </td>
 
             <td class="py-3 px-4">
@@ -230,7 +231,7 @@
                   Phân công
                 </button>
                 <button
-                  v-if="order.status === 'ASSIGNED'"
+                  v-if="order.status === 'ASSIGNED' && !order.deliveryShiftId"
                   @click="changeStatus(order, { status: 'DELIVERING' })"
                   :disabled="savingId === order.id"
                   class="px-2 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-50 border border-blue-200 rounded transition-colors disabled:opacity-50"
@@ -288,6 +289,10 @@
                 <span v-if="detail.order.assignedEmployeeName" class="font-semibold text-slate-800">{{ detail.order.assignedEmployeeName }}</span>
                 <span v-else class="text-slate-400 italic">Chưa phân công</span>
               </div>
+              <div v-if="detail.order.deliveryShiftCode" class="text-[11px] mt-1">
+                <span class="text-slate-500">Ca giao hàng:</span>
+                <span class="font-mono font-semibold text-indigo-700">{{ detail.order.deliveryShiftCode }}</span>
+              </div>
               <div v-if="detail.order.latitude && detail.order.longitude" class="text-[10px] text-slate-400 font-mono mt-1">
                 GPS: {{ detail.order.latitude }}, {{ detail.order.longitude }}
               </div>
@@ -311,6 +316,11 @@
 
           <div v-else-if="detail.order.status === 'REJECTED'" class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
             <span class="font-semibold">Khách hàng đã từ chối báo giá.</span>
+          </div>
+
+          <div v-else-if="detail.order.status === 'FAILED'" class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+            <span class="font-semibold">Giao hàng thất bại.</span>
+            <span v-if="detail.order.failureReason"> Lý do: {{ detail.order.failureReason }}</span>
           </div>
 
           <!-- Tiến trình -->
@@ -388,13 +398,19 @@
               {{ detail.order.assignedEmployeeId ? 'Đổi Shipper' : 'Phân Công Shipper' }}
             </button>
             <button
-              v-if="detail.order.status === 'ASSIGNED'"
+              v-if="detail.order.status === 'ASSIGNED' && !detail.order.deliveryShiftId"
               @click="changeStatus(detail.order, { status: 'DELIVERING' })"
               :disabled="savingId === detail.order.id"
               class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50"
             >
               Bắt Đầu Giao
             </button>
+            <span
+              v-if="detail.order.status === 'ASSIGNED' && detail.order.deliveryShiftId"
+              class="text-[11px] text-indigo-600 italic"
+            >
+              Shipper cập nhật giao hàng trong ca {{ detail.order.deliveryShiftCode }}
+            </span>
             <button
               @click="openCancel(detail.order)"
               :disabled="savingId === detail.order.id"
@@ -637,11 +653,12 @@ const tabs = [
   { value: 'ASSIGNED', label: 'Đã phân công' },
   { value: 'DELIVERING', label: 'Đang giao' },
   { value: 'COMPLETED', label: 'Hoàn thành' },
+  { value: 'FAILED', label: 'Giao thất bại' },
   { value: 'REJECTED', label: 'Đã từ chối' },
   { value: 'CANCELLED', label: 'Đã huỷ' }
 ]
 
-const TERMINAL = ['COMPLETED', 'CANCELLED', 'REJECTED']
+const TERMINAL = ['COMPLETED', 'FAILED', 'CANCELLED', 'REJECTED']
 
 const orders = ref([])
 const staff = ref([])
@@ -838,15 +855,6 @@ async function changeStatus(order, payload, successMessage) {
   } finally {
     savingId.value = null
   }
-}
-
-function completeOrder(order) {
-  if (!order) return
-  const confirmed = window.confirm(
-    `Chốt giao đơn ${order.orderCode}?\n${bottlesOf(order)} bình · ${formatCurrency(order.totalAmount)}\nThao tác này không thể hoàn tác.`
-  )
-  if (!confirmed) return
-  changeStatus(order, { status: 'COMPLETED' }, 'Đơn hàng đã hoàn thành')
 }
 
 async function submitAssign() {

@@ -29,6 +29,8 @@ const ShopProfileView = () => import('../views/shop/ShopProfileView.vue')
 const ShopRegisterView = () => import('../views/shop/ShopRegisterView.vue')
 const ShipperOrdersView = () => import('../views/shop/ShipperOrdersView.vue')
 const DeliveryReportsView = () => import('../views/DeliveryReportsView.vue')
+const ShipperManagementView = () => import('../views/ShipperManagementView.vue')
+const ShipperWorkView = () => import('../views/ShipperWorkView.vue')
 
 function getRole() {
   return getAuthRole()
@@ -48,7 +50,7 @@ function isCustomerRole() {
 function homeForRole() {
   if (isAdminRole()) return { name: 'Dashboard' }
   if (isCustomerRole()) return { name: 'ShopHome' }
-  return { name: 'ShipperOrders' }
+  return { name: 'ShipperWork' }
 }
 
 // Vai trò được phép vào các màn hình nội bộ (không dành cho khách hàng)
@@ -111,7 +113,7 @@ const routes = [
     path: '/',
     redirect: () => {
       if (!isLoggedIn()) return '/login'
-      return isAdminRole() ? '/dashboard' : isCustomerRole() ? '/shop' : '/shipper/orders'
+      return isAdminRole() ? '/dashboard' : isCustomerRole() ? '/shop' : '/shipper/work'
     }
   },
   {
@@ -162,7 +164,13 @@ const routes = [
     path: '/orders',
     name: 'Orders',
     component: OrderManagementView,
-    meta: { title: 'Điều Phối Đơn Đặt Gas - PolyGas Enterprise', requiresAuth: true, roles: STAFF_ROLES }
+    meta: { title: 'Điều Phối Đơn Đặt Gas - PolyGas Enterprise', requiresAuth: true, roles: ['ADMIN', 'ROLE_ADMIN'] }
+  },
+  {
+    path: '/shippers',
+    name: 'ShipperManagement',
+    component: ShipperManagementView,
+    meta: { title: 'Quản Lý Shipper - PolyGas Enterprise', requiresAuth: true, roles: ['ADMIN', 'ROLE_ADMIN'] }
   },
   {
     path: '/users',
@@ -231,10 +239,16 @@ const routes = [
     meta: { title: 'Chi Phí Vận Hành - PolyGas', requiresAuth: true, roles: STAFF_ROLES }
   },
   {
+    path: '/shipper/work',
+    name: 'ShipperWork',
+    component: ShipperWorkView,
+    meta: { title: 'Công Việc Của Tôi - PolyGas', requiresAuth: true, roles: ['EMPLOYEE', 'ROLE_EMPLOYEE', 'ADMIN', 'ROLE_ADMIN'] }
+  },
+  {
     path: '/shipper/orders',
     name: 'ShipperOrders',
     component: ShipperOrdersView,
-    meta: { title: 'Đơn Hàng Shipper - PolyGas', requiresAuth: true, roles: ['EMPLOYEE', 'ROLE_EMPLOYEE', 'ADMIN', 'ROLE_ADMIN'] }
+    meta: { title: 'Đơn Được Phân Công - PolyGas', requiresAuth: true, roles: ['EMPLOYEE', 'ROLE_EMPLOYEE', 'ADMIN', 'ROLE_ADMIN'] }
   },
   {
     path: '/shipper/delivery-reports',

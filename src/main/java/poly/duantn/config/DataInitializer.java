@@ -62,6 +62,9 @@ public class DataInitializer implements CommandLineRunner {
             // Bước 0: Migration mat_hang_ncc - thay ton_kho_id bằng ten_loai_gas
             migrateMatHangNcc();
 
+            // Bước 0.5: Chuẩn hóa các trạng thái đơn hàng cũ không còn trong enum CustomerOrderStatus
+            migrateLegacyOrderStatuses();
+
             // Bước 1: Ép SQL Server chuyển đổi các cột còn là VARCHAR sang NVARCHAR
             alterColumnsToNvarchar();
 
@@ -93,6 +96,22 @@ public class DataInitializer implements CommandLineRunner {
             log.info(">>> [PolyGas Enterprise] Hoàn tất nạp 100% dữ liệu mới tiếng Việt có dấu chuẩn NVARCHAR vào SQL Server!");
         } catch (Exception e) {
             log.error(">>> [PolyGas Enterprise] Lỗi trong quá trình khởi tạo dữ liệu: {}", e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Migration: chuẩn hóa trạng thái đơn hàng cũ (CONFIRMED) sang PENDING
+     * để tránh lỗi "No enum constant CustomerOrderStatus.CONFIRMED" khi đọc dữ liệu.
+     */
+    private void migrateLegacyOrderStatuses() {
+        try {
+            int updated = jdbcTemplate.update(
+                "UPDATE don_dat_khach SET trang_thai = 'PENDING' WHERE trang_thai = 'CONFIRMED'");
+            if (updated > 0) {
+                log.info("-> Đã chuẩn hóa {} đơn hàng trạng thái cũ CONFIRMED sang PENDING", updated);
+            }
+        } catch (Exception e) {
+            log.warn("-> Lỗi migration trạng thái đơn hàng cũ: {}", e.getMessage());
         }
     }
 
@@ -225,6 +244,10 @@ public class DataInitializer implements CommandLineRunner {
                     "nhat_ky_thay_doi",
                     "chi_tiet_don_khach",
                     "don_dat_khach",
+                    "chi_tiet_ban_giao_shipper",
+                    "chi_tiet_vo_thu_bao_cao",
+                    "bao_cao_giao_hang",
+                    "chuyen_giao",
                     "chi_tiet_don_nhap",
                     "don_nhap_hang",
                     "chi_tiet_kiem_ke",
@@ -298,7 +321,7 @@ public class DataInitializer implements CommandLineRunner {
 
     /**
      * Tạo vài đơn đặt gas mẫu ở nhiều trạng thái để màn "Đơn Khách" có dữ liệu ngay sau khi reset:
-     * PENDING → CONFIRMED → ASSIGNED → DELIVERING → COMPLETED và một đơn CANCELLED kèm lý do.
+     * QUOTED → PENDING → ASSIGNED → DELIVERING → COMPLETED và một đơn CANCELLED kèm lý do.
      * Có 1 đơn thuộc tài khoản customer01 để kiểm chứng luồng "Đơn của tôi" bên cổng khách.
      */
     private void seedCustomerOrders() {

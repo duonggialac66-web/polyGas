@@ -5,6 +5,7 @@ import poly.duantn.dto.CustomerOrderRequest;
 import poly.duantn.dto.CustomerOrderResponse;
 import poly.duantn.dto.CustomerOrderStatusRequest;
 import poly.duantn.dto.DeliveryReportResponse;
+import poly.duantn.dto.FailOrderRequest;
 import poly.duantn.dto.QuoteRequest;
 import poly.duantn.entity.enums.CustomerOrderStatus;
 
@@ -49,8 +50,19 @@ public interface CustomerOrderService {
     DeliveryReportResponse completeOrder(UUID orderId, CompleteOrderRequest request, String currentUsername);
 
     /**
+     * Shipper đánh dấu giao hàng thất bại (DELIVERING → FAILED).
+     * Bắt buộc nhập lý do; tồn kho được giữ nguyên và hoàn lại khi admin duyệt báo cáo ca.
+     */
+    CustomerOrderResponse failOrder(UUID orderId, FailOrderRequest request, String currentUsername);
+
+    /**
      * Lấy danh sách đơn hàng được phân công cho shipper hiện tại.
      * Chỉ hiển thị đơn có assignedEmployee = shipper đăng nhập.
      */
     List<CustomerOrderResponse> getShipperOrders(CustomerOrderStatus status, String currentUsername);
+
+    /**
+     * Shipper xem chi tiết một đơn hàng — chỉ được xem đơn được phân công cho chính mình.
+     */
+    CustomerOrderResponse getShipperOrderById(UUID id, String currentUsername);
 }

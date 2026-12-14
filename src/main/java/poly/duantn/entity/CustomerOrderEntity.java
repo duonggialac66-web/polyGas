@@ -24,8 +24,8 @@ import java.util.UUID;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-@ToString(exclude = {"items"})
-@EqualsAndHashCode(exclude = {"items"})
+@ToString(exclude = {"items", "deliveryShift"})
+@EqualsAndHashCode(exclude = {"items", "deliveryShift"})
 public class CustomerOrderEntity {
 
     @Id
@@ -43,6 +43,13 @@ public class CustomerOrderEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "nhan_vien_phan_cong_id")
     private User assignedEmployee;
+
+    /**
+     * Ca giao hàng (chuyến giao) mà đơn hàng được phân công trong phiếu bàn giao
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "chuyen_giao_id")
+    private DeliveryShift deliveryShift;
 
     @Column(name = "dia_chi_giao", nullable = false, length = 500, columnDefinition = "NVARCHAR(500)")
     private String deliveryAddress;
@@ -64,6 +71,12 @@ public class CustomerOrderEntity {
 
     @Column(name = "ly_do_huy", length = 500, columnDefinition = "NVARCHAR(500)")
     private String cancelReason;
+
+    /**
+     * Lý do giao hàng thất bại (bắt buộc khi shipper đánh dấu giao thất bại)
+     */
+    @Column(name = "ly_do_that_bai", length = 500, columnDefinition = "NVARCHAR(500)")
+    private String failureReason;
 
     @Column(name = "ghi_chu", length = 1000, columnDefinition = "NVARCHAR(1000)")
     private String notes;

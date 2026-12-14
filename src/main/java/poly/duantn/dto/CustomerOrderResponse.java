@@ -27,6 +27,8 @@ public class CustomerOrderResponse {
     private String customerTier;
     private UUID assignedEmployeeId;
     private String assignedEmployeeName;
+    private UUID deliveryShiftId;
+    private String deliveryShiftCode;
     private String deliveryAddress;
     private Double latitude;
     private Double longitude;
@@ -36,6 +38,7 @@ public class CustomerOrderResponse {
     private CustomerOrderStatus status;
     private String statusLabel;
     private String cancelReason;
+    private String failureReason;
     private String notes;
     private List<CustomerOrderItemResponse> items;
     private LocalDateTime createdAt;
@@ -66,6 +69,16 @@ public class CustomerOrderResponse {
             if (order.getAssignedEmployee() != null) {
                 employeeId = order.getAssignedEmployee().getId();
                 employeeName = order.getAssignedEmployee().getName();
+            }
+        } catch (Exception ignored) {
+        }
+
+        UUID shiftId = null;
+        String shiftCode = null;
+        try {
+            if (order.getDeliveryShift() != null) {
+                shiftId = order.getDeliveryShift().getId();
+                shiftCode = order.getDeliveryShift().getCode();
             }
         } catch (Exception ignored) {
         }
@@ -109,6 +122,8 @@ public class CustomerOrderResponse {
                 .customerTier(customerTier)
                 .assignedEmployeeId(employeeId)
                 .assignedEmployeeName(employeeName)
+                .deliveryShiftId(shiftId)
+                .deliveryShiftCode(shiftCode)
                 .deliveryAddress(order.getDeliveryAddress())
                 .latitude(order.getLatitude())
                 .longitude(order.getLongitude())
@@ -118,6 +133,7 @@ public class CustomerOrderResponse {
                 .status(order.getStatus())
                 .statusLabel(order.getStatus() != null ? order.getStatus().getLabel() : null)
                 .cancelReason(order.getCancelReason())
+                .failureReason(order.getFailureReason())
                 .notes(order.getNotes())
                 .items(itemResponses)
                 .createdAt(order.getCreatedAt())

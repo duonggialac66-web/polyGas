@@ -39,6 +39,11 @@ public enum CustomerOrderStatus {
     COMPLETED("Hoàn thành"),
 
     /**
+     * Shipper giao hàng thất bại (có lý do cụ thể)
+     */
+    FAILED("Giao thất bại"),
+
+    /**
      * Khách hàng từ chối báo giá
      */
     REJECTED("Đã từ chối"),
@@ -62,7 +67,7 @@ public enum CustomerOrderStatus {
      * Kiểm tra trạng thái cuối (không thể chuyển tiếp sang trạng thái khác)
      */
     public boolean isTerminal() {
-        return this == COMPLETED || this == CANCELLED || this == REJECTED;
+        return this == COMPLETED || this == FAILED || this == CANCELLED || this == REJECTED;
     }
 
     /**
@@ -74,8 +79,8 @@ public enum CustomerOrderStatus {
             case QUOTED -> EnumSet.of(PENDING, REJECTED, CANCELLED);
             case PENDING -> EnumSet.of(ASSIGNED, CANCELLED);
             case ASSIGNED -> EnumSet.of(ASSIGNED, DELIVERING, CANCELLED);
-            case DELIVERING -> EnumSet.of(COMPLETED, CANCELLED);
-            case COMPLETED, CANCELLED, REJECTED -> EnumSet.noneOf(CustomerOrderStatus.class);
+            case DELIVERING -> EnumSet.of(COMPLETED, FAILED, CANCELLED);
+            case COMPLETED, FAILED, CANCELLED, REJECTED -> EnumSet.noneOf(CustomerOrderStatus.class);
         };
     }
 

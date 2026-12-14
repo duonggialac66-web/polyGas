@@ -5,6 +5,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import poly.duantn.dto.*;
@@ -38,6 +40,11 @@ public class CustomerOrderController {
             Authentication authentication
     ) {
         String username = authentication != null ? authentication.getName() : null;
+        if (isEmployeeOnly(authentication)) {
+            // Nhân viên giao hàng chỉ được xem danh sách đơn được phân công cho chính mình
+            List<CustomerOrderResponse> orders = customerOrderService.getShipperOrders(status, username);
+            return ResponseEntity.ok(ApiResponse.ok(orders, "Lấy danh sách đơn đặt gas thành công"));
+        }
         boolean isStaff = isStaff(authentication);
         List<CustomerOrderResponse> orders = customerOrderService.getOrders(status, customerId, employeeId, username, isStaff);
         return ResponseEntity.ok(ApiResponse.ok(orders, "Lấy danh sách đơn đặt gas thành công"));
@@ -67,6 +74,12 @@ public class CustomerOrderController {
             Authentication authentication
     ) {
         String username = authentication != null ? authentication.getName() : null;
+        if (isEmployeeOnly(authentication)) {
+            return ResponseEntity.ok(ApiResponse.ok(
+                    customerOrderService.getShipperOrderById(id, username),
+                    "Lấy chi tiết đơn đặt gas thành công"
+            ));
+        }
         boolean isStaff = isStaff(authentication);
         return ResponseEntity.ok(ApiResponse.ok(
                 customerOrderService.getOrderById(id, username, isStaff),
@@ -85,6 +98,7 @@ public class CustomerOrderController {
             @Valid @RequestBody CustomerOrderRequest request,
             Authentication authentication
     ) {
+        denyEmployeeOnly(authentication, "tạo đơn hàng");
         String username = authentication != null ? authentication.getName() : null;
         boolean isStaff = isStaff(authentication);
         log.info("API POST /api/v1/customer-orders - user={}, isStaff={}", username, isStaff);
@@ -103,6 +117,7 @@ public class CustomerOrderController {
             @Valid @RequestBody CustomerOrderRequest request,
             Authentication authentication
     ) {
+        denyEmployeeOnly(authentication, "chỉnh sửa đơn hàng");
         String username = authentication != null ? authentication.getName() : null;
         boolean isStaff = isStaff(authentication);
         CustomerOrderResponse updated = customerOrderService.updateOrder(id, request, username, isStaff);
@@ -119,6 +134,7 @@ public class CustomerOrderController {
             @Valid @RequestBody CustomerOrderStatusRequest request,
             Authentication authentication
     ) {
+        denyEmployeeOnly(authentication, "cập nhật trạng thái đơn hàng");
         boolean isStaff = isStaff(authentication);
         String username = authentication != null ? authentication.getName() : null;
 
@@ -147,6 +163,7 @@ public class CustomerOrderController {
      * POST /api/v1/customer-orders/{id}/quote
      */
     @PostMapping("/{id}/quote")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<CustomerOrderResponse>> submitQuote(
             @PathVariable UUID id,
             @Valid @RequestBody QuoteRequest request,
@@ -193,6 +210,7 @@ public class CustomerOrderController {
             @PathVariable UUID id,
             Authentication authentication
     ) {
+        denyEmployeeOnly(authentication, "xóa đơn hàng");
         String username = authentication != null ? authentication.getName() : null;
         boolean isStaff = isStaff(authentication);
         customerOrderService.deleteOrder(id, username, isStaff);
@@ -204,6 +222,7 @@ public class CustomerOrderController {
      * PUT /api/v1/customer-orders/{id}/accept
      */
     @PutMapping("/{id}/accept")
+    @PreAuthorize("hasRole('EMPLOYEE')")
     public ResponseEntity<ApiResponse<CustomerOrderResponse>> acceptOrder(
             @PathVariable UUID id,
             Authentication authentication
@@ -219,6 +238,7 @@ public class CustomerOrderController {
      * PUT /api/v1/customer-orders/{id}/complete
      */
     @PutMapping("/{id}/complete")
+    @PreAuthorize("hasRole('EMPLOYEE')")
     public ResponseEntity<ApiResponse<DeliveryReportResponse>> completeOrder(
             @PathVariable UUID id,
             @Valid @RequestBody CompleteOrderRequest request,
@@ -230,10 +250,27 @@ public class CustomerOrderController {
     }
 
     /**
+     * Shipper đánh dấu giao thất bại (DELIVERING → FAILED), bắt buộc nhập lý do.
+     * PUT /api/v1/customer-orders/{id}/fail
+     */
+    @PutMapping("/{id}/fail")
+    @PreAuthorize("hasRole('EMPLOYEE')")
+    public ResponseEntity<ApiResponse<CustomerOrderResponse>> failOrder(
+            @PathVariable UUID id,
+            @Valid @RequestBody FailOrderRequest request,
+            Authentication authentication
+    ) {
+        String username = authentication != null ? authentication.getName() : null;
+        CustomerOrderResponse updated = customerOrderService.failOrder(id, request, username);
+        return ResponseEntity.ok(ApiResponse.ok(updated, "Đã đánh dấu giao hàng thất bại"));
+    }
+
+    /**
      * Lấy danh sách đơn hàng được phân công cho shipper hiện tại
      * GET /api/v1/customer-orders/shipper/orders
      */
     @GetMapping("/shipper/orders")
+    @PreAuthorize("hasRole('EMPLOYEE')")
     public ResponseEntity<ApiResponse<List<CustomerOrderResponse>>> getShipperOrders(
             @RequestParam(required = false) CustomerOrderStatus status,
             Authentication authentication
@@ -248,5 +285,26 @@ public class CustomerOrderController {
         if (authentication == null) return false;
         return authentication.getAuthorities().stream()
                 .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()) || "ROLE_EMPLOYEE".equals(a.getAuthority()));
+    }
+
+    private boolean isAdmin(Authentication authentication) {
+        if (authentication == null) return false;
+        return authentication.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+    }
+
+    /**
+     * Nhân viên (không phải ADMIN) chỉ được thao tác trên đơn hàng thông qua các API giao hàng được phân công.
+     */
+    private boolean isEmployeeOnly(Authentication authentication) {
+        if (authentication == null || isAdmin(authentication)) return false;
+        return authentication.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_EMPLOYEE".equals(a.getAuthority()));
+    }
+
+    private void denyEmployeeOnly(Authentication authentication, String action) {
+        if (isEmployeeOnly(authentication)) {
+            throw new AccessDeniedException("Nhân viên giao hàng không có quyền " + action);
+        }
     }
 }

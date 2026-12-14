@@ -14,7 +14,7 @@
       </div>
       <button
         @click="loadReports"
-        class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition-colors"
+        class="inline-flex min-h-[44px] items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition-colors"
       >
         <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
@@ -30,7 +30,7 @@
       :class="toast.type === 'error' ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'"
     >
       <span>{{ toast.message }}</span>
-      <button class="font-bold" @click="toast.message = ''">Đóng</button>
+      <button class="-my-2 inline-flex min-h-[44px] shrink-0 items-center px-2 font-bold" @click="toast.message = ''">Đóng</button>
     </div>
 
     <!-- KPI Cards -->
@@ -60,7 +60,7 @@
           v-for="tab in filterTabs"
           :key="tab.value"
           @click="activeFilter = tab.value"
-          class="px-3 py-1 rounded-md text-[11px] font-semibold border transition-colors"
+          class="inline-flex min-h-[44px] items-center justify-center px-3 py-1 rounded-md text-[11px] font-semibold border transition-colors"
           :class="activeFilter === tab.value
             ? 'bg-slate-900 text-white border-slate-900'
             : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'"
@@ -100,6 +100,12 @@
               <span class="font-mono font-bold text-slate-900 text-sm">{{ report.containerType }}</span>
               <span class="px-1.5 py-0.5 rounded text-[10px] font-bold border bg-slate-100 text-slate-700 border-slate-200">
                 {{ report.quantity }} bình
+              </span>
+              <span
+                v-if="report.deliveryShiftCode"
+                class="px-1.5 py-0.5 rounded text-[10px] font-bold border bg-indigo-50 text-indigo-700 border-indigo-200 font-mono"
+              >
+                Ca {{ report.deliveryShiftCode }}
               </span>
               <span
                 class="px-1.5 py-0.5 rounded text-[10px] font-bold border"

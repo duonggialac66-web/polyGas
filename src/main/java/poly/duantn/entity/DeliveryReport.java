@@ -63,6 +63,13 @@ public class DeliveryReport {
     @Column(name = "don_khach_id")
     private UUID customerOrderId;
 
+    /**
+     * Ca giao hàng (chuyến giao) mà phiếu giao gas này thuộc về (null nếu giao lẻ ngoài ca)
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "chuyen_giao_id")
+    private DeliveryShift deliveryShift;
+
     @Column(name = "so_luong", nullable = false)
     private Integer quantity;
 

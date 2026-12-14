@@ -35,6 +35,13 @@ public interface InventoryRepository extends JpaRepository<Inventory, UUID> {
     Optional<Inventory> findByContainerTypeWithLock(@Param("containerType") String containerType);
 
     /**
+     * KHÓA BI QUAN THEO ID: tránh âm kho / race condition khi bàn giao, hoàn thành đơn hoặc điều chỉnh kho.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT i FROM Inventory i WHERE i.id = :id")
+    Optional<Inventory> findByIdWithLock(@Param("id") UUID id);
+
+    /**
      * Lấy danh sách các loại bình có số lượng đầy dưới ngưỡng an toàn (cảnh báo nhập kho)
      */
     @Query("SELECT i FROM Inventory i WHERE i.fullQuantity <= i.warningThreshold")

@@ -2,7 +2,7 @@
   <div class="mt-4 first:mt-2">
     <button
       type="button"
-      class="flex w-full items-center justify-between px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-stone-500 hover:text-stone-400 transition-colors"
+      class="flex min-h-[44px] w-full items-center justify-between px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-stone-500 hover:text-stone-400 transition-colors lg:min-h-0"
       @click="open = !open"
     >
       <span>{{ title }}</span>

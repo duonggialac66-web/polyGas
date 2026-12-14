@@ -1,7 +1,7 @@
 <template>
   <router-link
     :to="to"
-    class="flex items-center gap-2.5 rounded-md px-2.5 py-[7px] text-[13px] font-medium transition-colors duration-100 group"
+    class="flex min-h-[44px] lg:min-h-0 items-center gap-2.5 rounded-md px-2.5 py-[7px] text-[13px] font-medium transition-colors duration-100 group"
     :class="isActive
       ? 'bg-white/10 text-white'
       : 'text-stone-400 hover:text-stone-200 hover:bg-white/[0.06]'"

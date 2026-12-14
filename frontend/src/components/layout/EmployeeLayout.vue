@@ -12,7 +12,7 @@
         </div>
         <div class="min-w-0">
           <p class="text-[15px] font-bold tracking-tight text-white leading-tight truncate">PolyGas</p>
-          <p class="text-[11px] text-stone-500 leading-tight truncate">Quản trị vận hành</p>
+          <p class="text-[11px] text-stone-500 leading-tight truncate">{{ isAdmin ? 'Quản trị vận hành' : 'Giao hàng & vận hành' }}</p>
         </div>
       </div>
 
@@ -24,6 +24,7 @@
 
           <SidebarGroup title="Bán hàng">
             <SidebarLink to="/orders" icon="clipboard" label="Đơn đặt gas" />
+            <SidebarLink to="/shippers" icon="truck" label="Quản lý shipper" />
             <SidebarLink to="/customers" icon="users" label="Khách hàng" />
             <SidebarLink to="/debts" icon="wallet" label="Sổ nợ" :badge="debtCount || null" />
           </SidebarGroup>
@@ -50,7 +51,8 @@
         </template>
 
         <template v-else>
-          <SidebarLink to="/shipper/orders" icon="clipboard" label="Đơn của tôi" />
+          <SidebarLink to="/shipper/work" icon="truck" label="Công việc của tôi" />
+          <SidebarLink to="/shipper/orders" icon="clipboard" label="Đơn được phân công" />
           <SidebarLink to="/shipper/delivery-reports" icon="checklist" label="Báo cáo giao gas" />
           <SidebarLink to="/customers" icon="users" label="Khách hàng" />
           <SidebarLink to="/debts" icon="wallet" label="Sổ nợ" :badge="debtCount || null" />
@@ -72,7 +74,7 @@
           </div>
           <button
             @click="handleLogout"
-            class="p-1.5 text-stone-500 hover:text-rose-400 hover:bg-stone-800 rounded-md transition-colors"
+            class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md p-2 text-stone-500 hover:text-rose-400 hover:bg-stone-800 transition-colors"
             title="Đăng xuất"
           >
             <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -98,7 +100,7 @@
           <!-- Mobile hamburger -->
           <button
             type="button"
-            class="lg:hidden p-1.5 text-stone-600 hover:bg-stone-100 rounded-md"
+            class="lg:hidden inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md p-2 text-stone-600 hover:bg-stone-100"
             @click="sidebarOpen = !sidebarOpen"
             aria-label="Mở menu"
           >
@@ -126,7 +128,7 @@
 
           <button
             @click="$emit('refresh'); refreshUnreadCount()"
-            class="p-2 text-stone-500 hover:text-stone-700 hover:bg-stone-100 rounded-md transition-colors"
+            class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md p-2 text-stone-500 hover:text-stone-700 hover:bg-stone-100 transition-colors"
             title="Tải lại"
           >
             <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -136,7 +138,7 @@
 
           <router-link
             to="/profile"
-            class="p-2 text-stone-500 hover:text-stone-700 hover:bg-stone-100 rounded-md transition-colors"
+            class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md p-2 text-stone-500 hover:text-stone-700 hover:bg-stone-100 transition-colors"
             title="Hồ sơ"
           >
             <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -164,7 +166,7 @@ import BottomNav from './BottomNav.vue'
 import SidebarLink from './SidebarLink.vue'
 import SidebarGroup from './SidebarGroup.vue'
 import { logout } from '../../services/api.js'
-import { getName, getRole } from '../../stores/auth.js'
+import { authState, getName, getRole } from '../../stores/auth.js'
 import { notificationState, refreshUnreadCount } from '../../services/notificationService.js'
 
 const props = defineProps({
@@ -178,9 +180,25 @@ defineEmits(['refresh'])
 const route = useRoute()
 const router = useRouter()
 const sidebarOpen = ref(false)
+const loggingOut = ref(false)
 
-const userName = computed(() => getName() || 'Nhân viên')
-const userRole = computed(() => getRole() || 'EMPLOYEE')
+// Giữ lại tên/vai trò gần nhất để giao diện không nháy sang menu nhân viên trong lúc
+// authState.user bị xóa trước khi điều hướng sang /login sau khi đăng xuất.
+const lastKnownUser = ref({ name: getName(), role: getRole() })
+watch(
+  () => authState.user,
+  (user) => {
+    if (user && (user.role || user.name || user.username)) {
+      lastKnownUser.value = {
+        name: user.name || user.username || '',
+        role: user.role || ''
+      }
+    }
+  }
+)
+
+const userName = computed(() => getName() || lastKnownUser.value.name || 'Nhân viên')
+const userRole = computed(() => getRole() || lastKnownUser.value.role || 'EMPLOYEE')
 const isAdmin = computed(() => userRole.value === 'ADMIN' || userRole.value === 'ROLE_ADMIN')
 const userRoleLabel = computed(() => {
   const r = userRole.value
@@ -206,7 +224,9 @@ const PAGE_TITLES = {
   '/storefront-settings': 'Cửa hàng 3D',
   '/notifications': 'Thông báo',
   '/profile': 'Hồ sơ',
-  '/shipper/orders': 'Đơn của tôi',
+  '/shippers': 'Quản lý shipper',
+  '/shipper/work': 'Công việc của tôi',
+  '/shipper/orders': 'Đơn được phân công',
   '/shipper/delivery-reports': 'Báo cáo giao gas'
 }
 
@@ -225,8 +245,14 @@ const userInitial = computed(() => {
 })
 
 async function handleLogout() {
-  await logout()
-  router.push('/login')
+  if (loggingOut.value) return
+  loggingOut.value = true
+  try {
+    await logout()
+    await router.replace('/login')
+  } finally {
+    loggingOut.value = false
+  }
 }
 
 watch(() => route.path, () => { sidebarOpen.value = false })

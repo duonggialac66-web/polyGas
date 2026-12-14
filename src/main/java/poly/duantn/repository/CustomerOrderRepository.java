@@ -47,4 +47,18 @@ public interface CustomerOrderRepository extends JpaRepository<CustomerOrderEnti
      * Đếm số đơn đang trong tay shipper (ASSIGNED / DELIVERING) — dùng cho màn bản đồ GPS
      */
     long countByAssignedEmployeeIdAndStatusIn(UUID employeeId, Collection<CustomerOrderStatus> statuses);
+
+    /**
+     * Lấy danh sách đơn hàng thuộc một ca giao hàng (phiếu bàn giao)
+     */
+    List<CustomerOrderEntity> findByDeliveryShiftIdOrderByCreatedAtDesc(UUID deliveryShiftId);
+
+    List<CustomerOrderEntity> findByDeliveryShiftId(UUID deliveryShiftId);
+
+    /**
+     * Kiểm tra ca giao còn đơn chưa hoàn tất (dùng khi shipper gửi báo cáo cuối ca)
+     */
+    boolean existsByDeliveryShiftIdAndStatusIn(UUID deliveryShiftId, Collection<CustomerOrderStatus> statuses);
+
+    long countByDeliveryShiftIdAndStatus(UUID deliveryShiftId, CustomerOrderStatus status);
 }

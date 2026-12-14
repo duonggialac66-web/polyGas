@@ -69,6 +69,16 @@ public interface DeliveryReportRepository extends JpaRepository<DeliveryReport, 
     boolean existsByCustomerOrderId(UUID customerOrderId);
 
     /**
+     * Lấy danh sách phiếu giao gas theo ca giao hàng (chuyến giao)
+     */
+    List<DeliveryReport> findByDeliveryShiftId(UUID deliveryShiftId);
+
+    /**
+     * Lấy toàn bộ phiếu giao gas của một đơn đặt hàng
+     */
+    List<DeliveryReport> findByCustomerOrderId(UUID customerOrderId);
+
+    /**
      * Lọc báo cáo giao hàng trong khoảng thời gian
      */
     List<DeliveryReport> findByReportDateBetween(LocalDate startDate, LocalDate endDate);

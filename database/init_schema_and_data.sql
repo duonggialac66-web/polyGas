@@ -599,3 +599,60 @@ BEGIN
     VALUES (NEWID(), N'TotalEnergies LPG Việt Nam', '02838123456', N'Lô A2 Khu Công Nghiệp Cát Lái, TP. Thủ Đức, TP.HCM', '0302445577', N'Ông Lê Hoàng Nam', 0, 1);
 END
 GO
+
+-- =====================================================================
+-- QUẢN LÝ SHIPPER: CA GIAO HÀNG (CHUYẾN GIAO) + PHIẾU BÀN GIAO
+-- =====================================================================
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = N'chuyen_giao')
+BEGIN
+    CREATE TABLE chuyen_giao (
+        id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
+        ma_chuyen NVARCHAR(50) NOT NULL UNIQUE,
+        shipper_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES nguoi_dung(id),
+        nguoi_tao_id UNIQUEIDENTIFIER NULL FOREIGN KEY REFERENCES nguoi_dung(id),
+        ngay_giao DATE NOT NULL,
+        trang_thai NVARCHAR(30) NOT NULL DEFAULT N'WAITING_CONFIRM',
+        ghi_chu NVARCHAR(1000) NULL,
+        ghi_chu_bao_cao NVARCHAR(1000) NULL,
+        ly_do_dieu_chinh NVARCHAR(500) NULL,
+        xac_nhan_luc DATETIME2 NULL,
+        gui_bao_cao_luc DATETIME2 NULL,
+        duyet_luc DATETIME2 NULL,
+        nguoi_duyet_id UNIQUEIDENTIFIER NULL FOREIGN KEY REFERENCES nguoi_dung(id),
+        ngay_tao DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
+        ngay_cap_nhat DATETIME2 NOT NULL DEFAULT SYSDATETIME()
+    );
+    CREATE NONCLUSTERED INDEX IX_ChuyenGiao_Shipper ON chuyen_giao(shipper_id);
+    CREATE NONCLUSTERED INDEX IX_ChuyenGiao_TrangThai ON chuyen_giao(trang_thai);
+    CREATE NONCLUSTERED INDEX IX_ChuyenGiao_NgayGiao ON chuyen_giao(ngay_giao);
+END
+GO
+
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = N'chi_tiet_ban_giao_shipper')
+BEGIN
+    CREATE TABLE chi_tiet_ban_giao_shipper (
+        id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
+        chuyen_giao_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES chuyen_giao(id),
+        ton_kho_id UNIQUEIDENTIFIER NOT NULL FOREIGN KEY REFERENCES ton_kho(id),
+        so_luong_ban_giao INT NOT NULL CHECK (so_luong_ban_giao > 0)
+    );
+    CREATE NONCLUSTERED INDEX IX_BanGiaoShipper_ChuyenGiao ON chi_tiet_ban_giao_shipper(chuyen_giao_id);
+    CREATE NONCLUSTERED INDEX IX_BanGiaoShipper_TonKho ON chi_tiet_ban_giao_shipper(ton_kho_id);
+END
+GO
+
+IF OBJECT_ID('don_dat_khach', 'U') IS NOT NULL
+BEGIN
+    IF COL_LENGTH('don_dat_khach', 'chuyen_giao_id') IS NULL
+        ALTER TABLE don_dat_khach ADD chuyen_giao_id UNIQUEIDENTIFIER NULL FOREIGN KEY REFERENCES chuyen_giao(id);
+    IF COL_LENGTH('don_dat_khach', 'ly_do_that_bai') IS NULL
+        ALTER TABLE don_dat_khach ADD ly_do_that_bai NVARCHAR(500) NULL;
+END
+GO
+
+IF OBJECT_ID('bao_cao_giao_hang', 'U') IS NOT NULL
+BEGIN
+    IF COL_LENGTH('bao_cao_giao_hang', 'chuyen_giao_id') IS NULL
+        ALTER TABLE bao_cao_giao_hang ADD chuyen_giao_id UNIQUEIDENTIFIER NULL FOREIGN KEY REFERENCES chuyen_giao(id);
+END
+GO

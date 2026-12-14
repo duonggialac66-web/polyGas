@@ -22,6 +22,8 @@ export const NOTIFICATION_TYPE_META = {
   PRICE: { label: 'Giá riêng', classes: 'bg-amber-50 text-amber-700 border-amber-200' },
   STOCK: { label: 'Kho', classes: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   DEBT: { label: 'Công nợ', classes: 'bg-rose-50 text-rose-700 border-rose-200' },
+  SHIFT: { label: 'Ca giao hàng', classes: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+  ORDER_FAILED: { label: 'Giao thất bại', classes: 'bg-rose-50 text-rose-700 border-rose-200' },
   SYSTEM: { label: 'Hệ thống', classes: 'bg-slate-100 text-slate-700 border-slate-200' }
 }
 
