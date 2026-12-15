@@ -6,6 +6,13 @@ package poly.duantn.entity.enums;
 public enum Role {
 
     /**
+     * Chủ cửa hàng (Owner):
+     * - Toàn quyền trên hệ thống, kể cả cấp/thu vai trò OWNER.
+     * - Là vai trò được bảo vệ, không thể xóa hoặc hạ cấp bởi ADMIN.
+     */
+    OWNER,
+
+    /**
      * Quản trị viên (Admin):
      * - Toàn quyền quản trị hệ thống.
      * - Xem Dashboard tổng hợp tài chính, sản lượng, quản lý kho hàng,

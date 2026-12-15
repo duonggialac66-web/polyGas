@@ -12,15 +12,26 @@
         </div>
         <p class="text-xs text-slate-500 mt-0.5">Lịch sử phiếu giao hàng và đối soát thanh toán</p>
       </div>
-      <button
-        @click="loadReports"
-        class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition-colors"
-      >
-        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-        </svg>
-        <span>Làm mới</span>
-      </button>
+      <div class="flex items-center gap-2">
+        <button
+          @click="openCreateModal"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg transition-colors"
+        >
+          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+          </svg>
+          <span>Tạo báo cáo</span>
+        </button>
+        <button
+          @click="loadReports"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition-colors"
+        >
+          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <span>Làm mới</span>
+        </button>
+      </div>
     </div>
 
     <!-- Toast -->
@@ -83,7 +94,7 @@
     <div v-else-if="filteredReports.length === 0" class="text-center py-16 bg-white rounded-xl border border-slate-200">
       <div class="text-3xl mb-2">📋</div>
       <p class="text-sm text-slate-500">Chưa có báo cáo giao gas nào</p>
-      <p class="text-xs text-slate-400 mt-1">Hoàn thành đơn hàng để tạo báo cáo tự động</p>
+      <p class="text-xs text-slate-400 mt-1">Bấm "Tạo báo cáo" để lập phiếu giao hàng trực tiếp</p>
     </div>
 
     <!-- Reports List -->
@@ -171,6 +182,260 @@
         </div>
       </div>
     </div>
+
+    <!-- ===== CREATE REPORT MODAL ===== -->
+    <div
+      v-if="createModal.isOpen"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      @click.self="createModal.isOpen = false"
+    >
+      <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
+        <!-- Modal Header -->
+        <div class="flex items-center justify-between p-4 border-b border-slate-200 sticky top-0 bg-white z-10">
+          <h3 class="text-sm font-bold text-slate-900">Tạo Báo Cáo Giao Gas</h3>
+          <button @click="createModal.isOpen = false" class="text-slate-400 hover:text-slate-600">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- Modal Body -->
+        <div class="p-4 space-y-4">
+          <!-- Customer -->
+          <div>
+            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Khách hàng</label>
+            <select
+              v-model="createModal.form.customerId"
+              @change="onCustomerSelect"
+              class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-slate-800"
+            >
+              <option value="">-- Chọn khách hàng (hoặc nhập tay) --</option>
+              <option
+                v-for="c in customers"
+                :key="c.id"
+                :value="c.id"
+              >
+                {{ c.name }} - {{ c.phone || 'Chưa có SĐT' }}
+              </option>
+            </select>
+            <input
+              v-model="createModal.form.customerName"
+              type="text"
+              class="w-full mt-2 px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-slate-800"
+              placeholder="Hoặc nhập tên khách hàng vãng lai..."
+            />
+          </div>
+
+          <!-- Gas Type + Quantity -->
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Loại bình *</label>
+              <select
+                v-model="createModal.form.inventoryId"
+                @change="onInventorySelect"
+                class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-slate-800"
+              >
+                <option value="" disabled>Chọn loại bình</option>
+                <option
+                  v-for="inv in inventories"
+                  :key="inv.id"
+                  :value="inv.id"
+                >
+                  {{ inv.containerType }}
+                </option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Số lượng *</label>
+              <input
+                v-model.number="createModal.form.quantity"
+                type="number"
+                min="1"
+                class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-slate-800"
+                placeholder="1"
+              />
+            </div>
+          </div>
+
+          <!-- Unit Price + Total -->
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Đơn giá *</label>
+              <input
+                v-model.number="createModal.form.unitPrice"
+                type="number"
+                min="0"
+                class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono focus:outline-none focus:border-slate-800"
+                placeholder="0"
+              />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Thành tiền</label>
+              <div class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm font-mono font-bold text-slate-900">
+                {{ formatCurrency(computedTotal) }}
+              </div>
+            </div>
+          </div>
+
+          <!-- Payment Status -->
+          <div>
+            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Trạng thái thanh toán *</label>
+            <div class="grid grid-cols-3 gap-2">
+              <button
+                v-for="ps in paymentOptions"
+                :key="ps.value"
+                @click="selectPaymentStatus(ps.value)"
+                class="px-2 py-2 rounded-lg border text-xs font-semibold transition-colors text-center"
+                :class="createModal.form.paymentStatus === ps.value
+                  ? ps.activeClass
+                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'"
+              >
+                {{ ps.label }}
+              </button>
+            </div>
+          </div>
+
+          <!-- Actual Received (only for PAID) -->
+          <div v-if="createModal.form.paymentStatus === 'PAID'">
+            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Số tiền thực nhận</label>
+            <input
+              v-model.number="createModal.form.actualReceived"
+              type="number"
+              min="0"
+              class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono focus:outline-none focus:border-slate-800"
+              placeholder="Nhập số tiền thu được"
+            />
+            <p class="text-[10px] text-slate-500 mt-1">
+              Tổng đơn: {{ formatCurrency(computedTotal) }}
+            </p>
+          </div>
+
+          <!-- Info for DEBT/TRANSFER -->
+          <div v-if="createModal.form.paymentStatus === 'DEBT'" class="bg-rose-50 border border-rose-200 rounded-lg p-3">
+            <p class="text-xs text-rose-700 font-semibold">Ghi nợ: Khách chưa thanh toán. Thực nhận = 0.</p>
+            <p class="text-[10px] text-rose-600 mt-1">Khoản nợ sẽ được ghi vào sổ công nợ để thu hồi sau.</p>
+          </div>
+          <div v-if="createModal.form.paymentStatus === 'TRANSFER'" class="bg-blue-50 border border-blue-200 rounded-lg p-3">
+            <p class="text-xs text-blue-700 font-semibold">Chuyển khoản: Yêu cầu upload biên lai để admin đối soát.</p>
+            <p class="text-[10px] text-blue-600 mt-1">Thực nhận = 0 cho đến khi admin xác nhận chuyển khoản.</p>
+          </div>
+
+          <!-- Receipt URL (for TRANSFER) -->
+          <div v-if="createModal.form.paymentStatus === 'TRANSFER'">
+            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Biên lai chuyển khoản *</label>
+            <input
+              v-model="createModal.form.receiptUrl"
+              type="text"
+              class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-slate-800"
+              placeholder="Dán link ảnh biên lai hoặc URL..."
+            />
+          </div>
+
+          <!-- Shell Collection -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500">Thu vỏ (theo loại)</label>
+              <button
+                @click="addShellReturn"
+                class="text-[10px] font-semibold text-blue-600 hover:text-blue-800"
+              >
+                + Thêm loại vỏ
+              </button>
+            </div>
+            <div v-if="createModal.form.shellReturns.length === 0" class="text-[10px] text-slate-400 italic py-2">
+              Không thu vỏ nào
+            </div>
+            <div
+              v-for="(shell, idx) in createModal.form.shellReturns"
+              :key="idx"
+              class="bg-slate-50 p-2 rounded-lg border border-slate-200 mb-2"
+            >
+              <div class="flex items-center gap-2">
+                <select
+                  v-model="shell.inventoryId"
+                  class="flex-1 px-2 py-1.5 border border-slate-300 rounded-lg text-xs focus:outline-none focus:border-slate-800"
+                >
+                  <option value="" disabled>Chọn loại vỏ</option>
+                  <option
+                    v-for="inv in inventories"
+                    :key="inv.id"
+                    :value="inv.id"
+                  >
+                    {{ inv.containerType }}
+                  </option>
+                </select>
+                <button
+                  @click="removeShellReturn(idx)"
+                  class="p-1 text-slate-400 hover:text-rose-500 transition-colors"
+                  title="Xóa"
+                >
+                  <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+              <div class="flex items-center gap-2 mt-2">
+                <input
+                  v-model.number="shell.quantity"
+                  type="number"
+                  min="0"
+                  class="w-16 px-2 py-1.5 border border-slate-300 rounded-lg text-xs text-center focus:outline-none focus:border-slate-800"
+                  placeholder="Đạt"
+                  title="Vỏ đạt chuẩn"
+                />
+                <input
+                  v-model.number="shell.damagedQty"
+                  type="number"
+                  min="0"
+                  class="w-16 px-2 py-1.5 border border-slate-300 rounded-lg text-xs text-center focus:outline-none focus:border-slate-800"
+                  placeholder="Hỏng"
+                  title="Vỏ hỏng"
+                />
+              </div>
+            </div>
+          </div>
+
+          <!-- Report Date -->
+          <div>
+            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Ngày giao</label>
+            <input
+              v-model="createModal.form.reportDate"
+              type="date"
+              class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-slate-800"
+            />
+          </div>
+
+          <!-- Notes -->
+          <div>
+            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Ghi chú</label>
+            <textarea
+              v-model="createModal.form.notes"
+              rows="2"
+              class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-slate-800 resize-none"
+              placeholder="Ghi chú giao hàng (tình trạng vỏ, khách vắng...)"
+            ></textarea>
+          </div>
+        </div>
+
+        <!-- Modal Footer -->
+        <div class="flex items-center justify-end gap-2 p-4 border-t border-slate-200 sticky bottom-0 bg-white">
+          <button
+            @click="createModal.isOpen = false"
+            class="px-4 py-2 bg-white border border-slate-300 text-slate-700 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors"
+          >
+            Hủy
+          </button>
+          <button
+            @click="submitCreate"
+            :disabled="creating"
+            class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50"
+          >
+            {{ creating ? 'Đang tạo...' : 'Tạo báo cáo' }}
+          </button>
+        </div>
+      </div>
+    </div>
   </EmployeeLayout>
 </template>
 
@@ -179,9 +444,14 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import EmployeeLayout from '../components/layout/EmployeeLayout.vue'
 import deliveryReportService from '../services/deliveryReportService'
 import { PAYMENT_STATUS_META } from '../services/customerOrderService'
+import customerService from '../services/customerService'
+import inventoryService from '../services/inventoryService'
 
 const loading = ref(false)
+const creating = ref(false)
 const reports = ref([])
+const customers = ref([])
+const inventories = ref([])
 const activeFilter = ref('ALL')
 
 const toast = reactive({ message: '', type: 'success' })
@@ -192,6 +462,33 @@ const filterTabs = [
   { value: 'DEBT', label: 'Ghi nợ' },
   { value: 'TRANSFER', label: 'Chuyển khoản' }
 ]
+
+const paymentOptions = [
+  { value: 'PAID', label: 'Đã thu tiền', activeClass: 'bg-emerald-600 border-emerald-600 text-white' },
+  { value: 'DEBT', label: 'Ghi nợ', activeClass: 'bg-rose-600 border-rose-600 text-white' },
+  { value: 'TRANSFER', label: 'Chuyển khoản', activeClass: 'bg-blue-600 border-blue-600 text-white' }
+]
+
+const createModal = reactive({
+  isOpen: false,
+  form: {
+    customerId: '',
+    customerName: '',
+    inventoryId: '',
+    quantity: 1,
+    unitPrice: 0,
+    paymentStatus: 'PAID',
+    actualReceived: 0,
+    receiptUrl: '',
+    shellReturns: [],
+    reportDate: '',
+    notes: ''
+  }
+})
+
+const computedTotal = computed(() => {
+  return (createModal.form.quantity || 0) * (createModal.form.unitPrice || 0)
+})
 
 const filteredReports = computed(() => {
   if (activeFilter.value === 'ALL') return reports.value
@@ -226,6 +523,128 @@ function formatDateTime(dateStr) {
   return d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 }
 
+function selectPaymentStatus(status) {
+  createModal.form.paymentStatus = status
+  if (status === 'DEBT' || status === 'TRANSFER') {
+    createModal.form.actualReceived = 0
+  } else if (status === 'PAID') {
+    createModal.form.actualReceived = computedTotal.value
+  }
+}
+
+function onCustomerSelect() {
+  const selected = customers.value.find(c => c.id === createModal.form.customerId)
+  if (selected) {
+    createModal.form.customerName = selected.name
+  }
+}
+
+function onInventorySelect() {
+  const selected = inventories.value.find(i => i.id === createModal.form.inventoryId)
+  if (selected && selected.minPrice > 0) {
+    createModal.form.unitPrice = selected.minPrice
+  }
+}
+
+function addShellReturn() {
+  createModal.form.shellReturns.push({
+    inventoryId: '',
+    quantity: 0,
+    damagedQty: 0
+  })
+}
+
+function removeShellReturn(idx) {
+  createModal.form.shellReturns.splice(idx, 1)
+}
+
+function openCreateModal() {
+  const today = new Date().toISOString().split('T')[0]
+  createModal.form = {
+    customerId: '',
+    customerName: '',
+    inventoryId: '',
+    quantity: 1,
+    unitPrice: 0,
+    paymentStatus: 'PAID',
+    actualReceived: 0,
+    receiptUrl: '',
+    shellReturns: [],
+    reportDate: today,
+    notes: ''
+  }
+  createModal.isOpen = true
+}
+
+async function submitCreate() {
+  const form = createModal.form
+
+  // Validate
+  if (!form.inventoryId) {
+    toast.message = 'Vui lòng chọn loại bình gas'
+    toast.type = 'error'
+    return
+  }
+  if (!form.quantity || form.quantity < 1) {
+    toast.message = 'Số lượng phải >= 1'
+    toast.type = 'error'
+    return
+  }
+  if (!form.unitPrice || form.unitPrice <= 0) {
+    toast.message = 'Đơn giá phải > 0'
+    toast.type = 'error'
+    return
+  }
+  if (!form.customerId && !form.customerName?.trim()) {
+    toast.message = 'Vui lòng chọn hoặc nhập tên khách hàng'
+    toast.type = 'error'
+    return
+  }
+  if (form.paymentStatus === 'TRANSFER' && (!form.receiptUrl || !form.receiptUrl.trim())) {
+    toast.message = 'Chuyển khoản bắt buộc phải có biên lai'
+    toast.type = 'error'
+    return
+  }
+
+  // Build payload
+  const validShellReturns = form.shellReturns
+    .filter(s => s.inventoryId && (s.quantity > 0 || s.damagedQty > 0))
+    .map(s => ({
+      inventoryId: s.inventoryId,
+      quantity: s.quantity || 0,
+      damagedQty: s.damagedQty || 0
+    }))
+
+  const payload = {
+    customerId: form.customerId || null,
+    customerName: form.customerName?.trim() || null,
+    inventoryId: form.inventoryId,
+    quantity: form.quantity,
+    unitPrice: form.unitPrice,
+    total: computedTotal.value,
+    paymentStatus: form.paymentStatus,
+    actualReceived: form.paymentStatus === 'PAID' ? form.actualReceived : 0,
+    receiptUrl: form.receiptUrl || null,
+    emptyReturnedQty: validShellReturns.reduce((sum, s) => sum + s.quantity, 0),
+    reportDate: form.reportDate || null,
+    notes: form.notes || null
+  }
+
+  creating.value = true
+  try {
+    await deliveryReportService.createReport(payload)
+    toast.message = 'Đã tạo báo cáo giao gas thành công'
+    toast.type = 'success'
+    createModal.isOpen = false
+    await loadReports()
+  } catch (err) {
+    toast.message = 'Lỗi tạo báo cáo: ' + (err?.response?.data?.message || err.message)
+    toast.type = 'error'
+  } finally {
+    creating.value = false
+  }
+}
+
 async function loadReports() {
   loading.value = true
   try {
@@ -239,7 +658,27 @@ async function loadReports() {
   }
 }
 
+async function loadCustomers() {
+  try {
+    const result = await customerService.getAll()
+    customers.value = result?.data || result || []
+  } catch (err) {
+    console.error('Lỗi tải khách hàng:', err)
+  }
+}
+
+async function loadInventories() {
+  try {
+    const result = await inventoryService.getInventories()
+    inventories.value = result?.data || result || []
+  } catch (err) {
+    console.error('Lỗi tải tồn kho:', err)
+  }
+}
+
 onMounted(() => {
   loadReports()
+  loadCustomers()
+  loadInventories()
 })
 </script>

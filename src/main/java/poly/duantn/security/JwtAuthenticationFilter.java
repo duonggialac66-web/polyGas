@@ -16,12 +16,17 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 import poly.duantn.entity.User;
 import poly.duantn.repository.UserRepository;
+import poly.duantn.service.AuthorizationService;
 
 import java.io.IOException;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -36,6 +41,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtUtil jwtUtil;
     private final UserRepository userRepository;
     private final AuthCookieService authCookieService;
+    private final AuthorizationService authorizationService;
 
     @Override
     protected void doFilterInternal(
@@ -74,17 +80,39 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             // Chỉ set SecurityContext nếu chưa được xác thực trong request này
             if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
 
-                // Nạp authorities từ claim "roles" trong token (khai báo final/effectively final để dùng trong lambda)
-                final List<SimpleGrantedAuthority> authorities = (rolesStr != null && !rolesStr.isBlank())
-                        ? Arrays.stream(rolesStr.split(","))
-                                .map(String::trim)
-                                .filter(r -> !r.isEmpty())
-                                .map(role -> new SimpleGrantedAuthority(role.startsWith("ROLE_") ? role : "ROLE_" + role))
-                                .collect(Collectors.toList())
-                        : List.of();
+                // Phase 6A: role legacy từ token (tương thích ngược) + quyền PERM_* từ DB
+                final Set<String> authorityStrings = new LinkedHashSet<>();
+                if (rolesStr != null && !rolesStr.isBlank()) {
+                    Arrays.stream(rolesStr.split(","))
+                            .map(String::trim)
+                            .filter(role -> !role.isEmpty())
+                            .map(role -> role.startsWith("ROLE_") ? role : "ROLE_" + role)
+                            .forEach(authorityStrings::add);
+                }
 
                 // Nạp User để kiểm tra trạng thái tài khoản (INACTIVE / LOCKED) và mốc đổi mật khẩu
                 User user = userRepository.findByUsername(username).orElse(null);
+
+                // Phase 6A - P6A-4: token cũ hơn tokenVersion hiện tại → đã bị thu hồi phiên
+                if (user != null && isStaleTokenVersion(token, user)) {
+                    log.warn("JWT có tokenVersion cũ hơn hiện tại → từ chối: {}", username);
+                    filterChain.doFilter(request, response);
+                    return;
+                }
+
+                if (user != null) {
+                    Set<String> permissionAuthorities = authorizationService.getAuthorityStrings(user.getId());
+                    if (permissionAuthorities != null) {
+                        permissionAuthorities.stream()
+                                .filter(authority -> authority != null && authority.startsWith("PERM_"))
+                                .forEach(authorityStrings::add);
+                    }
+                }
+
+                final List<SimpleGrantedAuthority> authorities = authorityStrings.stream()
+                        .filter(Objects::nonNull)
+                        .map(SimpleGrantedAuthority::new)
+                        .collect(Collectors.toList());
 
                 // Token phát hành trước lần đổi mật khẩu gần nhất → coi như hết hiệu lực
                 if (user != null && isIssuedBeforePasswordChange(token, user)) {
@@ -123,6 +151,19 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    /**
+     * Phase 6A - P6A-4: kiểm tra tokenVersion claim với giá trị hiện tại của user.
+     * Token không có claim (phát hành trước Phase 6A) được chấp nhận.
+     */
+    private boolean isStaleTokenVersion(String token, User user) {
+        Integer claimVersion = jwtUtil.extractTokenVersion(token);
+        if (claimVersion == null) {
+            return false;
+        }
+        int currentVersion = user.getTokenVersion() == null ? 0 : user.getTokenVersion();
+        return claimVersion < currentVersion;
     }
 
     /**

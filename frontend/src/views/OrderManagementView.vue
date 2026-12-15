@@ -840,15 +840,6 @@ async function changeStatus(order, payload, successMessage) {
   }
 }
 
-function completeOrder(order) {
-  if (!order) return
-  const confirmed = window.confirm(
-    `Chốt giao đơn ${order.orderCode}?\n${bottlesOf(order)} bình · ${formatCurrency(order.totalAmount)}\nThao tác này không thể hoàn tác.`
-  )
-  if (!confirmed) return
-  changeStatus(order, { status: 'COMPLETED' }, 'Đơn hàng đã hoàn thành')
-}
-
 async function submitAssign() {
   if (!assignModal.order) return
   if (!assignModal.employeeId) {

@@ -3,6 +3,7 @@ package poly.duantn.dto;
 import lombok.*;
 import poly.duantn.entity.CustomerOrderEntity;
 import poly.duantn.entity.enums.CustomerOrderStatus;
+import poly.duantn.security.SensitiveDataMasker;
 
 import java.time.LocalDateTime;
 import java.util.Collections;
@@ -113,8 +114,8 @@ public class CustomerOrderResponse {
                 .latitude(order.getLatitude())
                 .longitude(order.getLongitude())
                 .totalAmount(order.getTotalAmount())
-                .totalCost(totalCost)
-                .totalProfit(totalProfit)
+                .totalCost(SensitiveDataMasker.maskCost(totalCost))
+                .totalProfit(SensitiveDataMasker.maskProfit(totalProfit))
                 .status(order.getStatus())
                 .statusLabel(order.getStatus() != null ? order.getStatus().getLabel() : null)
                 .cancelReason(order.getCancelReason())

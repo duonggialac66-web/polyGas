@@ -42,12 +42,15 @@ public class JwtUtil {
     // ===== GENERATE =====
 
     /**
-     * Tạo JWT từ UserDetails — claims bao gồm username và roles
+     * Tạo JWT từ UserDetails — claims bao gồm username và roles.
+     * Phase 6A - P6A-4: chỉ đưa các authority dạng {@code ROLE_*} vào claim
+     * {@code roles}; quyền {@code PERM_*} được nạp lại từ DB mỗi request.
      */
     public String generateToken(UserDetails userDetails) {
         Map<String, Object> extraClaims = new HashMap<>();
         String roles = userDetails.getAuthorities().stream()
                 .map(GrantedAuthority::getAuthority)
+                .filter(authority -> authority != null && authority.startsWith("ROLE_"))
                 .collect(Collectors.joining(","));
         extraClaims.put("roles", roles);
         return buildToken(extraClaims, userDetails.getUsername(), jwtExpiration);
@@ -78,6 +81,27 @@ public class JwtUtil {
 
     public String extractRoles(String token) {
         return extractClaim(token, claims -> claims.get("roles", String.class));
+    }
+
+    /**
+     * Phase 6A - P6A-4: Phiên bản token tại thời điểm phát hành. Token cũ không có
+     * claim này trả về {@code null} (được chấp nhận để tương thích ngược).
+     */
+    public Integer extractTokenVersion(String token) {
+        return extractClaim(token, claims -> {
+            Object value = claims.get("tokenVersion");
+            if (value instanceof Number number) {
+                return number.intValue();
+            }
+            if (value instanceof String text && !text.isBlank()) {
+                try {
+                    return Integer.parseInt(text.trim());
+                } catch (NumberFormatException ignored) {
+                    return null;
+                }
+            }
+            return null;
+        });
     }
 
     public Date extractExpiration(String token) {

@@ -22,6 +22,7 @@ import poly.duantn.exception.BadRequestException;
 import poly.duantn.repository.InventoryRepository;
 import poly.duantn.repository.StocktakeRepository;
 import poly.duantn.repository.UserRepository;
+import poly.duantn.service.InventoryService;
 import poly.duantn.service.impl.StocktakeServiceImpl;
 
 import java.time.LocalDate;
@@ -40,6 +41,7 @@ public class StocktakeAuditLogTest {
     @Mock private StocktakeRepository stocktakeRepository;
     @Mock private InventoryRepository inventoryRepository;
     @Mock private UserRepository userRepository;
+    @Mock private InventoryService inventoryService;
 
     @InjectMocks private StocktakeServiceImpl stocktakeService;
 
@@ -182,12 +184,23 @@ public class StocktakeAuditLogTest {
         when(stocktakeRepository.findByIdWithDetails(stkId)).thenReturn(Optional.of(stocktake));
         when(userRepository.findByUsername("admin")).thenReturn(Optional.of(creator));
         when(stocktakeRepository.save(any(Stocktake.class))).thenAnswer(i -> i.getArgument(0));
+        // P0-6: applyInventoryAdjustment khóa bi quan theo containerType trước khi ghi tồn
+        when(inventoryRepository.findByContainerTypeWithLock("Bình 12kg Đỏ")).thenReturn(Optional.of(inv));
+        // P1-3: tồn bình đầy đi qua InventoryService.adjust
+        doAnswer(i -> {
+            inv.setFullQuantity(i.getArgument(1));
+            return null;
+        }).when(inventoryService).adjust(
+                eq("Bình 12kg Đỏ"), eq(75), anyString(),
+                eq("STOCKTAKE:" + stkId + ":" + invId), eq(creator.getId()));
 
         StocktakeResponse completed = stocktakeService.completeStocktake(stkId, "Chốt số liệu kiểm kê", "admin");
 
         assertEquals(StocktakeStatus.COMPLETED, completed.getStatus());
         assertEquals(75, inv.getFullQuantity());
         assertEquals(27, inv.getEmptyQuantity());
+        verify(inventoryService).adjust(eq("Bình 12kg Đỏ"), eq(75), anyString(),
+                eq("STOCKTAKE:" + stkId + ":" + invId), eq(creator.getId()));
         verify(inventoryRepository, times(1)).save(inv);
 
         assertThrows(BadRequestException.class, () ->

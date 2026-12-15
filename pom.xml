@@ -49,6 +49,12 @@
 			<artifactId>spring-boot-starter-security</artifactId>
 		</dependency>
 
+		<!-- Spring AOP (Phase 6A - P6A-5: PermissionAspect, Phase 6B: AuditAspect) -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-aop</artifactId>
+		</dependency>
+
 		<!-- JSON Web Token (JJWT) for Stateless Authentication -->
 		<dependency>
 			<groupId>io.jsonwebtoken</groupId>

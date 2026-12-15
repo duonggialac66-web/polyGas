@@ -3,11 +3,12 @@ package poly.duantn.controller;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import poly.duantn.dto.ApiResponse;
+import poly.duantn.entity.enums.PermissionCode;
 import poly.duantn.exception.BadRequestException;
+import poly.duantn.security.RequirePermission;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -24,7 +25,6 @@ import java.util.UUID;
  */
 @RestController
 @RequestMapping("/api/v1/files")
-@PreAuthorize("hasAnyRole('ADMIN', 'EMPLOYEE')")
 @Slf4j
 public class FileUploadController {
 
@@ -36,6 +36,7 @@ public class FileUploadController {
     private String uploadDir;
 
     @PostMapping("/upload")
+    @RequirePermission(PermissionCode.FILE_UPLOAD)
     public ResponseEntity<ApiResponse<Map<String, String>>> uploadImage(
             @RequestParam("file") MultipartFile file,
             @RequestParam(value = "folder", defaultValue = "receipts") String folder

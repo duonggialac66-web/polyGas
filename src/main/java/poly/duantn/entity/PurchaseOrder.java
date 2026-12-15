@@ -61,6 +61,14 @@ public class PurchaseOrder {
     @Column(name = "ghi_chu", length = 1000, columnDefinition = "NVARCHAR(1000)")
     private String notes;
 
+    /**
+     * ✅ P0-5: Flag đánh dấu PO đã cộng tồn kho (idempotency)
+     * Tránh cộng tồn lặp lại khi gọi updateStatus(RECEIVED) nhiều lần
+     */
+    @Column(name = "da_nhap_kho", nullable = false, columnDefinition = "bit default 0")
+    @Builder.Default
+    private Boolean stockPosted = false;
+
     @OneToMany(mappedBy = "purchaseOrder", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<PurchaseOrderItem> items = new ArrayList<>();

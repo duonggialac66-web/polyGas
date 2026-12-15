@@ -6,14 +6,16 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import poly.duantn.dto.ApiResponse;
 import poly.duantn.dto.PurchaseOrderRequest;
 import poly.duantn.dto.PurchaseOrderResponse;
+import poly.duantn.aspect.Audit;
+import poly.duantn.entity.enums.PermissionCode;
 import poly.duantn.entity.enums.PurchaseOrderStatus;
 import poly.duantn.exception.BadRequestException;
+import poly.duantn.security.RequirePermission;
 import poly.duantn.service.PurchaseOrderService;
 
 import java.time.LocalDate;
@@ -28,7 +30,6 @@ import java.util.UUID;
 @RequestMapping("/api/v1/purchase-orders")
 @RequiredArgsConstructor
 @Slf4j
-@PreAuthorize("hasAnyRole('ADMIN', 'EMPLOYEE')")
 public class PurchaseOrderController {
 
     private final PurchaseOrderService purchaseOrderService;
@@ -38,6 +39,7 @@ public class PurchaseOrderController {
      * GET /api/v1/purchase-orders
      */
     @GetMapping
+    @RequirePermission(PermissionCode.PURCHASE_ORDER_VIEW)
     public ResponseEntity<ApiResponse<List<PurchaseOrderResponse>>> getAllPurchaseOrders(
             @RequestParam(required = false) PurchaseOrderStatus status,
             @RequestParam(required = false) UUID supplierId,
@@ -56,6 +58,7 @@ public class PurchaseOrderController {
      * GET /api/v1/purchase-orders/{id}
      */
     @GetMapping("/{id}")
+    @RequirePermission(PermissionCode.PURCHASE_ORDER_VIEW)
     public ResponseEntity<ApiResponse<PurchaseOrderResponse>> getPurchaseOrderById(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.ok(
                 purchaseOrderService.getPurchaseOrderById(id),
@@ -68,6 +71,7 @@ public class PurchaseOrderController {
      * POST /api/v1/purchase-orders
      */
     @PostMapping
+    @RequirePermission(PermissionCode.PURCHASE_ORDER_CREATE)
     public ResponseEntity<ApiResponse<PurchaseOrderResponse>> createPurchaseOrder(
             @Valid @RequestBody PurchaseOrderRequest request,
             Authentication authentication
@@ -84,6 +88,7 @@ public class PurchaseOrderController {
      * PUT /api/v1/purchase-orders/{id}
      */
     @PutMapping("/{id}")
+    @RequirePermission(PermissionCode.PURCHASE_ORDER_UPDATE)
     public ResponseEntity<ApiResponse<PurchaseOrderResponse>> updatePurchaseOrder(
             @PathVariable UUID id,
             @Valid @RequestBody PurchaseOrderRequest request,
@@ -100,6 +105,7 @@ public class PurchaseOrderController {
      * PATCH /api/v1/purchase-orders/{id}/status
      */
     @PatchMapping("/{id}/status")
+    @RequirePermission(PermissionCode.PURCHASE_ORDER_UPDATE)
     public ResponseEntity<ApiResponse<PurchaseOrderResponse>> updateStatus(
             @PathVariable UUID id,
             @RequestBody Map<String, String> body
@@ -119,10 +125,64 @@ public class PurchaseOrderController {
     }
 
     /**
+     * Phase 2 - P2-5: Gửi đơn đặt hàng NCC (DRAFT -> SUBMITTED)
+     * POST /api/v1/purchase-orders/{id}/submit
+     */
+    @PostMapping("/{id}/submit")
+    @RequirePermission(PermissionCode.PURCHASE_ORDER_SUBMIT)
+    @Audit(action = "PO_SUBMIT", entity = "PurchaseOrder")
+    public ResponseEntity<ApiResponse<PurchaseOrderResponse>> submit(
+            @PathVariable UUID id,
+            Authentication authentication
+    ) {
+        String username = authentication != null ? authentication.getName() : null;
+        log.info("API POST /api/v1/purchase-orders/{}/submit - user={}", id, username);
+        PurchaseOrderResponse updated = purchaseOrderService.submit(id, username);
+        return ResponseEntity.ok(ApiResponse.ok(updated, "Gửi đơn đặt hàng NCC thành công"));
+    }
+
+    /**
+     * Phase 2 - P2-5: Duyệt đơn đặt hàng NCC (SUBMITTED -> CONFIRMED)
+     * POST /api/v1/purchase-orders/{id}/approve
+     */
+    @PostMapping("/{id}/approve")
+    @RequirePermission(PermissionCode.PURCHASE_ORDER_APPROVE)
+    @Audit(action = "PO_APPROVE", entity = "PurchaseOrder")
+    public ResponseEntity<ApiResponse<PurchaseOrderResponse>> approve(
+            @PathVariable UUID id,
+            Authentication authentication
+    ) {
+        String username = authentication != null ? authentication.getName() : null;
+        log.info("API POST /api/v1/purchase-orders/{}/approve - user={}", id, username);
+        PurchaseOrderResponse updated = purchaseOrderService.approve(id, username);
+        return ResponseEntity.ok(ApiResponse.ok(updated, "Duyệt đơn đặt hàng NCC thành công"));
+    }
+
+    /**
+     * Phase 2 - P2-5: Hủy đơn đặt hàng NCC kèm lý do
+     * POST /api/v1/purchase-orders/{id}/cancel
+     */
+    @PostMapping("/{id}/cancel")
+    @RequirePermission(PermissionCode.PURCHASE_ORDER_CANCEL)
+    @Audit(action = "PO_CANCEL", entity = "PurchaseOrder")
+    public ResponseEntity<ApiResponse<PurchaseOrderResponse>> cancel(
+            @PathVariable UUID id,
+            @RequestBody(required = false) Map<String, String> body,
+            Authentication authentication
+    ) {
+        String username = authentication != null ? authentication.getName() : null;
+        String reason = body != null ? body.getOrDefault("reason", "") : "";
+        log.info("API POST /api/v1/purchase-orders/{}/cancel - user={}", id, username);
+        PurchaseOrderResponse updated = purchaseOrderService.cancelWithReason(id, reason, username);
+        return ResponseEntity.ok(ApiResponse.ok(updated, "Hủy đơn đặt hàng NCC thành công"));
+    }
+
+    /**
      * Xóa đơn đặt hàng NCC (chỉ áp dụng khi DRAFT hoặc CANCELLED)
      * DELETE /api/v1/purchase-orders/{id}
      */
     @DeleteMapping("/{id}")
+    @RequirePermission(PermissionCode.PURCHASE_ORDER_UPDATE)
     public ResponseEntity<ApiResponse<Void>> deletePurchaseOrder(@PathVariable UUID id) {
         log.info("API DELETE /api/v1/purchase-orders/{}", id);
         purchaseOrderService.deletePurchaseOrder(id);

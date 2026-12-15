@@ -5,12 +5,13 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import poly.duantn.dto.ApiResponse;
 import poly.duantn.dto.SupplierItemResponse;
 import poly.duantn.dto.SupplierRequest;
 import poly.duantn.dto.SupplierResponse;
+import poly.duantn.entity.enums.PermissionCode;
+import poly.duantn.security.RequirePermission;
 import poly.duantn.service.SupplierItemService;
 import poly.duantn.service.SupplierService;
 
@@ -24,7 +25,6 @@ import java.util.UUID;
 @RequestMapping("/api/v1/suppliers")
 @RequiredArgsConstructor
 @Slf4j
-@PreAuthorize("hasAnyRole('ADMIN', 'EMPLOYEE')")
 public class SupplierController {
 
     private final SupplierService supplierService;
@@ -35,6 +35,7 @@ public class SupplierController {
      * GET /api/v1/suppliers?activeOnly=true&keyword=...
      */
     @GetMapping
+    @RequirePermission(PermissionCode.SUPPLIER_VIEW)
     public ResponseEntity<ApiResponse<List<SupplierResponse>>> getAllSuppliers(
             @RequestParam(required = false) Boolean activeOnly,
             @RequestParam(required = false) String keyword
@@ -49,6 +50,7 @@ public class SupplierController {
      * GET /api/v1/suppliers/{id}
      */
     @GetMapping("/{id}")
+    @RequirePermission(PermissionCode.SUPPLIER_VIEW)
     public ResponseEntity<ApiResponse<SupplierResponse>> getSupplierById(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.ok(
                 supplierService.getSupplierById(id),
@@ -61,6 +63,7 @@ public class SupplierController {
      * POST /api/v1/suppliers
      */
     @PostMapping
+    @RequirePermission(PermissionCode.SUPPLIER_CREATE)
     public ResponseEntity<ApiResponse<SupplierResponse>> createSupplier(
             @Valid @RequestBody SupplierRequest request
     ) {
@@ -75,6 +78,7 @@ public class SupplierController {
      * PUT /api/v1/suppliers/{id}
      */
     @PutMapping("/{id}")
+    @RequirePermission(PermissionCode.SUPPLIER_UPDATE)
     public ResponseEntity<ApiResponse<SupplierResponse>> updateSupplier(
             @PathVariable UUID id,
             @Valid @RequestBody SupplierRequest request
@@ -89,6 +93,7 @@ public class SupplierController {
      * GET /api/v1/suppliers/{id}/items
      */
     @GetMapping("/{id}/items")
+    @RequirePermission(PermissionCode.SUPPLIER_VIEW)
     public ResponseEntity<ApiResponse<List<SupplierItemResponse>>> getItemsBySupplier(@PathVariable UUID id) {
         log.info("API GET /api/v1/suppliers/{}/items", id);
         List<SupplierItemResponse> items = supplierItemService.getBySupplier(id);
@@ -100,6 +105,7 @@ public class SupplierController {
      * DELETE /api/v1/suppliers/{id}
      */
     @DeleteMapping("/{id}")
+    @RequirePermission(PermissionCode.SUPPLIER_UPDATE)
     public ResponseEntity<ApiResponse<Void>> deleteSupplier(@PathVariable UUID id) {
         log.info("API DELETE /api/v1/suppliers/{}", id);
         supplierService.deleteSupplier(id);

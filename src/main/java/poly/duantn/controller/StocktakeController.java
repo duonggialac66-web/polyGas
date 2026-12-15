@@ -6,14 +6,16 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import poly.duantn.dto.ApiResponse;
 import poly.duantn.dto.StocktakeActionRequest;
 import poly.duantn.dto.StocktakeRequest;
 import poly.duantn.dto.StocktakeResponse;
+import poly.duantn.aspect.Audit;
+import poly.duantn.entity.enums.PermissionCode;
 import poly.duantn.entity.enums.StocktakeStatus;
+import poly.duantn.security.RequirePermission;
 import poly.duantn.service.StocktakeService;
 
 import java.time.LocalDate;
@@ -27,7 +29,6 @@ import java.util.UUID;
 @RequestMapping("/api/v1/stocktakes")
 @RequiredArgsConstructor
 @Slf4j
-@PreAuthorize("hasAnyRole('ADMIN', 'EMPLOYEE')")
 public class StocktakeController {
 
     private final StocktakeService stocktakeService;
@@ -37,6 +38,7 @@ public class StocktakeController {
      * GET /api/v1/stocktakes
      */
     @GetMapping
+    @RequirePermission(PermissionCode.INVENTORY_VIEW)
     public ResponseEntity<ApiResponse<List<StocktakeResponse>>> getAllStocktakes(
             @RequestParam(required = false) StocktakeStatus status,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
@@ -53,6 +55,7 @@ public class StocktakeController {
      * GET /api/v1/stocktakes/{id}
      */
     @GetMapping("/{id}")
+    @RequirePermission(PermissionCode.INVENTORY_VIEW)
     public ResponseEntity<ApiResponse<StocktakeResponse>> getStocktakeById(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.ok(
                 stocktakeService.getStocktakeById(id),
@@ -65,6 +68,7 @@ public class StocktakeController {
      * POST /api/v1/stocktakes
      */
     @PostMapping
+    @RequirePermission(PermissionCode.STOCKTAKE_CREATE)
     public ResponseEntity<ApiResponse<StocktakeResponse>> createStocktake(
             @Valid @RequestBody StocktakeRequest request,
             Authentication authentication
@@ -81,6 +85,7 @@ public class StocktakeController {
      * PUT /api/v1/stocktakes/{id}
      */
     @PutMapping("/{id}")
+    @RequirePermission(PermissionCode.STOCKTAKE_COUNT)
     public ResponseEntity<ApiResponse<StocktakeResponse>> updateStocktake(
             @PathVariable UUID id,
             @Valid @RequestBody StocktakeRequest request,
@@ -97,6 +102,8 @@ public class StocktakeController {
      * PATCH /api/v1/stocktakes/{id}/complete
      */
     @PatchMapping("/{id}/complete")
+    @RequirePermission(PermissionCode.INVENTORY_ADJUST_APPROVE)
+    @Audit(action = "STOCKTAKE_COMPLETE", entity = "Stocktake")
     public ResponseEntity<ApiResponse<StocktakeResponse>> completeStocktake(
             @PathVariable UUID id,
             @Valid @RequestBody(required = false) StocktakeActionRequest request,
@@ -113,6 +120,8 @@ public class StocktakeController {
      * PATCH /api/v1/stocktakes/{id}/cancel
      */
     @PatchMapping("/{id}/cancel")
+    @RequirePermission(PermissionCode.STOCKTAKE_CREATE)
+    @Audit(action = "STOCKTAKE_CANCEL", entity = "Stocktake")
     public ResponseEntity<ApiResponse<StocktakeResponse>> cancelStocktake(
             @PathVariable UUID id,
             @Valid @RequestBody StocktakeActionRequest request,
@@ -128,6 +137,7 @@ public class StocktakeController {
      * DELETE /api/v1/stocktakes/{id}
      */
     @DeleteMapping("/{id}")
+    @RequirePermission(PermissionCode.STOCKTAKE_CREATE)
     public ResponseEntity<ApiResponse<Void>> deleteStocktake(
             @PathVariable UUID id,
             @RequestParam(required = false) String reason,

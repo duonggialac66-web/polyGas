@@ -10,6 +10,8 @@ import poly.duantn.entity.Customer;
 import poly.duantn.entity.DeliveryReport;
 import poly.duantn.entity.Inventory;
 import poly.duantn.entity.User;
+import poly.duantn.entity.enums.InventoryReferenceType;
+import poly.duantn.entity.enums.InventoryTransactionType;
 import poly.duantn.entity.enums.PaymentStatus;
 import poly.duantn.exception.ResourceNotFoundException;
 import poly.duantn.repository.CustomerRepository;
@@ -17,6 +19,7 @@ import poly.duantn.repository.DeliveryReportRepository;
 import poly.duantn.repository.InventoryRepository;
 import poly.duantn.repository.UserRepository;
 import poly.duantn.service.DeliveryReportService;
+import poly.duantn.service.InventoryService;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -31,6 +34,7 @@ public class DeliveryReportServiceImpl implements DeliveryReportService {
     private final UserRepository userRepository;
     private final CustomerRepository customerRepository;
     private final InventoryRepository inventoryRepository;
+    private final InventoryService inventoryService; // ✅ P0-2: Inject InventoryService
 
     @Override
     @Transactional
@@ -44,16 +48,47 @@ public class DeliveryReportServiceImpl implements DeliveryReportService {
         Inventory inventory = inventoryRepository.findById(request.getInventoryId())
                 .orElseThrow(() -> new ResourceNotFoundException("Loại bình không tồn tại"));
 
+        // ✅ P1-2: Trừ tồn bình đầy với logging
+        String containerType = inventory.getContainerType();
+        Integer quantity = request.getQuantity();
+        Integer emptyReturned = request.getEmptyReturnedQty() != null ? request.getEmptyReturnedQty() : 0;
+        
+        // ✅ P0-2/P1-3: Sinh trước ID phiếu để idempotency key gắn đúng từng phiếu.
+        // Trước đây key cố định theo inventoryId khiến phiếu thứ 2 trở đi bị coi là trùng -> không trừ tồn.
+        UUID reportId = UUID.randomUUID();
+        String idempotencyKey = String.format("DELIVERY_REPORT:%s:%s:OUT",
+            reportId, inventory.getId());
+        
+        // Trừ tồn bình đầy với logging. Thiếu tồn -> ném lỗi, không lưu phiếu.
+        inventoryService.decreaseStock(
+            containerType,
+            quantity,
+            InventoryTransactionType.EXPORT,
+            InventoryReferenceType.DELIVERY_REPORT,
+            reportId.toString(),
+            idempotencyKey,
+            "Giao hàng cho khách: " + customer.getName(),
+            employee.getId()
+        );
+        
+        // Cộng vỏ rỗng thu về (nếu có) - Phase 4: đi qua InventoryService (lock tập trung)
+        if (emptyReturned > 0) {
+            inventoryService.increaseEmptyQuantity(
+                    containerType, emptyReturned, "Thu vỏ từ khách: " + customer.getName());
+            log.info("[DeliveryReport] Cộng vỏ rỗng: {} +{}", containerType, emptyReturned);
+        }
+
         double total = request.getTotal() != null ? request.getTotal() : (request.getQuantity() * request.getUnitPrice());
         double actualReceived = request.getActualReceived() != null ? request.getActualReceived() : 0.0;
 
         DeliveryReport report = DeliveryReport.builder()
+                .id(reportId)
                 .employee(employee)
                 .customer(customer)
                 .customerName(request.getCustomerName() != null ? request.getCustomerName() : customer.getName())
                 .inventory(inventory)
                 .quantity(request.getQuantity())
-                .emptyReturnedQty(request.getEmptyReturnedQty() != null ? request.getEmptyReturnedQty() : 0)
+                .emptyReturnedQty(emptyReturned)
                 .unitPrice(request.getUnitPrice())
                 .total(total)
                 .actualReceived(actualReceived)
@@ -64,7 +99,8 @@ public class DeliveryReportServiceImpl implements DeliveryReportService {
                 .build();
 
         DeliveryReport saved = deliveryReportRepository.save(report);
-        log.info("Shipper {} tạo báo cáo giao gas cho khách {}: {} bình {}", employeeUsername, customer.getName(), request.getQuantity(), inventory.getContainerType());
+        log.info("Shipper {} tạo báo cáo giao gas cho khách {}: {} bình {} (tồn đã trừ)", 
+            employeeUsername, customer.getName(), request.getQuantity(), containerType);
 
         return DeliveryReportResponse.fromEntity(saved);
     }

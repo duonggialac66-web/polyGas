@@ -7,7 +7,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 import poly.duantn.dto.ApiResponse;
@@ -20,11 +19,13 @@ import poly.duantn.dto.ProfileUpdateRequest;
 import poly.duantn.dto.RegisterRequest;
 import poly.duantn.dto.UserResponse;
 import poly.duantn.entity.User;
+import poly.duantn.entity.enums.PermissionCode;
 import poly.duantn.entity.enums.Role;
 import poly.duantn.entity.enums.UserStatus;
 import poly.duantn.repository.UserRepository;
 import poly.duantn.security.AuthCookieService;
 import poly.duantn.security.JwtUtil;
+import poly.duantn.service.AuthorizationService;
 import poly.duantn.service.CustomerRegistrationService;
 
 import java.time.LocalDateTime;
@@ -47,6 +48,7 @@ public class AuthController {
         private final JwtUtil jwtUtil;
         private final CustomerRegistrationService customerRegistrationService;
         private final AuthCookieService authCookieService;
+        private final AuthorizationService authorizationService;
 
         /**
          * Đăng nhập
@@ -93,6 +95,7 @@ public class AuthController {
                 claims.put("roles", user.getRole().name());
                 claims.put("userId", user.getId().toString());
                 claims.put("name", user.getName());
+                claims.put("tokenVersion", user.getTokenVersion() == null ? 0 : user.getTokenVersion());
 
                 String token = jwtUtil.generateToken(claims, user.getUsername());
 
@@ -307,15 +310,15 @@ public class AuthController {
         }
 
         /**
-         * Kiểm tra người gọi có quyền ADMIN hay không (JWT filter gắn authority dạng ROLE_ADMIN)
+         * Kiểm tra người gọi có quyền tạo người dùng hay không.
+         * Phase 6A: dùng permission thay vì so sánh chuỗi "ADMIN".
          */
         private boolean isAdmin(Authentication authentication) {
                 if (authentication == null || !authentication.isAuthenticated()) {
                         return false;
                 }
-                return authentication.getAuthorities().stream()
-                                .map(GrantedAuthority::getAuthority)
-                                .anyMatch(authority -> "ROLE_ADMIN".equals(authority) || "ADMIN".equals(authority));
+                User user = userRepository.findByUsername(authentication.getName()).orElse(null);
+                return user != null && authorizationService.has(user.getId(), PermissionCode.USER_CREATE);
         }
 
 }

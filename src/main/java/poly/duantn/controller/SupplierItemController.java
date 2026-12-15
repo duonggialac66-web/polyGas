@@ -5,11 +5,12 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import poly.duantn.dto.ApiResponse;
 import poly.duantn.dto.SupplierItemRequest;
 import poly.duantn.dto.SupplierItemResponse;
+import poly.duantn.entity.enums.PermissionCode;
+import poly.duantn.security.RequirePermission;
 import poly.duantn.service.SupplierItemService;
 
 import java.util.List;
@@ -22,7 +23,6 @@ import java.util.UUID;
 @RequestMapping("/api/v1/supplier-items")
 @RequiredArgsConstructor
 @Slf4j
-@PreAuthorize("hasAnyRole('ADMIN', 'EMPLOYEE')")
 public class SupplierItemController {
 
     private final SupplierItemService supplierItemService;
@@ -32,6 +32,7 @@ public class SupplierItemController {
      * GET /api/v1/supplier-items?supplierId={id}
      */
     @GetMapping
+    @RequirePermission(PermissionCode.SUPPLIER_VIEW)
     public ResponseEntity<ApiResponse<List<SupplierItemResponse>>> listBySupplier(
             @RequestParam UUID supplierId) {
         log.info("API GET /api/v1/supplier-items?supplierId={}", supplierId);
@@ -44,6 +45,7 @@ public class SupplierItemController {
      * POST /api/v1/supplier-items
      */
     @PostMapping
+    @RequirePermission(PermissionCode.SUPPLIER_UPDATE)
     public ResponseEntity<ApiResponse<SupplierItemResponse>> create(
             @Valid @RequestBody SupplierItemRequest request
     ) {
@@ -59,6 +61,7 @@ public class SupplierItemController {
      * PUT /api/v1/supplier-items/{id}
      */
     @PutMapping("/{id}")
+    @RequirePermission(PermissionCode.SUPPLIER_UPDATE)
     public ResponseEntity<ApiResponse<SupplierItemResponse>> update(
             @PathVariable UUID id,
             @Valid @RequestBody SupplierItemRequest request
@@ -73,6 +76,7 @@ public class SupplierItemController {
      * DELETE /api/v1/supplier-items/{id}
      */
     @DeleteMapping("/{id}")
+    @RequirePermission(PermissionCode.SUPPLIER_UPDATE)
     public ResponseEntity<ApiResponse<Void>> delete(@PathVariable UUID id) {
         log.info("API DELETE /api/v1/supplier-items/{}", id);
         supplierItemService.delete(id);

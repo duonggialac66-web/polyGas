@@ -9,6 +9,7 @@ import poly.duantn.dto.CustomerRequest;
 import poly.duantn.dto.CustomerResponse;
 import poly.duantn.entity.Customer;
 import poly.duantn.entity.User;
+import poly.duantn.entity.enums.PermissionCode;
 import poly.duantn.entity.enums.Role;
 import poly.duantn.entity.enums.UserStatus;
 import poly.duantn.exception.BadRequestException;
@@ -16,6 +17,7 @@ import poly.duantn.exception.ResourceNotFoundException;
 import poly.duantn.repository.CustomerRepository;
 import poly.duantn.repository.UserRepository;
 import poly.duantn.service.CustomerService;
+import poly.duantn.service.DataScopeService;
 import poly.duantn.util.NameHashUtil;
 
 import java.util.ArrayList;
@@ -32,11 +34,12 @@ public class CustomerServiceImpl implements CustomerService {
 
     private final CustomerRepository customerRepository;
     private final UserRepository userRepository;
+    private final DataScopeService dataScopeService;
 
     @Override
     @Transactional(readOnly = true)
     public List<CustomerResponse> getAllCustomers() {
-        return customerRepository.findAll().stream()
+        return filterVisible(customerRepository.findAll(), PermissionCode.CUSTOMER_VIEW).stream()
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());
     }
@@ -57,14 +60,16 @@ public class CustomerServiceImpl implements CustomerService {
         if (!normalized.isEmpty()) {
             Optional<Customer> exactCustomer = customerRepository.findByNameHash(normalized);
             if (exactCustomer.isPresent()) {
-                return Collections.singletonList(mapToResponse(exactCustomer.get()));
+                return filterVisible(Collections.singletonList(exactCustomer.get()), PermissionCode.CUSTOMER_VIEW)
+                        .stream().map(this::mapToResponse).collect(Collectors.toList());
             }
         }
 
         // 2. Tìm kiếm theo tên có dấu hoặc SĐT
         List<Customer> byNameOrPhone = customerRepository.findByNameContainingIgnoreCase(trimmed);
         if (!byNameOrPhone.isEmpty()) {
-            return byNameOrPhone.stream().map(this::mapToResponse).collect(Collectors.toList());
+            return filterVisible(byNameOrPhone, PermissionCode.CUSTOMER_VIEW).stream()
+                    .map(this::mapToResponse).collect(Collectors.toList());
         }
 
         // 3. Quét kiểm tra nameHash chứa từ khóa đã chuẩn hóa hoặc SĐT/Địa chỉ
@@ -75,7 +80,8 @@ public class CustomerServiceImpl implements CustomerService {
             boolean matchesPhone = (c.getPhone() != null && c.getPhone().contains(trimmed));
             boolean matchesAddress = (c.getAddress() != null && c.getAddress().toLowerCase().contains(trimmed.toLowerCase()));
 
-            if (matchesHash || matchesPhone || matchesAddress) {
+            if ((matchesHash || matchesPhone || matchesAddress)
+                    && dataScopeService.canAccessCustomer(c.getId(), PermissionCode.CUSTOMER_VIEW)) {
                 result.add(mapToResponse(c));
             }
         }
@@ -112,6 +118,7 @@ public class CustomerServiceImpl implements CustomerService {
                 .build();
 
         Customer saved = customerRepository.save(customer);
+        dataScopeService.bindCurrentUserToPortfolio(saved.getId());
         log.info("Created new customer id={}, name='{}', nameHash='{}'", saved.getId(), saved.getName(), saved.getNameHash());
         return mapToResponse(saved);
     }
@@ -121,6 +128,7 @@ public class CustomerServiceImpl implements CustomerService {
     public CustomerResponse getCustomerById(UUID id) {
         Customer customer = customerRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Customer", "id", id));
+        requireCustomerAccess(id, PermissionCode.CUSTOMER_VIEW);
         return mapToResponse(customer);
     }
 
@@ -171,6 +179,7 @@ public class CustomerServiceImpl implements CustomerService {
     public CustomerResponse updateCustomer(UUID id, CustomerRequest request) {
         Customer customer = customerRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Customer", "id", id));
+        requireCustomerAccess(id, PermissionCode.CUSTOMER_UPDATE);
 
         // Nếu đổi tên → cập nhật nameHash
         if (request.getName() != null && !request.getName().trim().isEmpty()) {
@@ -240,6 +249,18 @@ public class CustomerServiceImpl implements CustomerService {
         }
         return customerRepository.findByUserUsername(username)
                 .orElseThrow(() -> new ResourceNotFoundException("Hồ sơ khách hàng", "username", username));
+    }
+
+    private List<Customer> filterVisible(List<Customer> customers, PermissionCode permission) {
+        return customers.stream()
+                .filter(c -> dataScopeService.canAccessCustomer(c.getId(), permission))
+                .collect(Collectors.toList());
+    }
+
+    private void requireCustomerAccess(UUID customerId, PermissionCode permission) {
+        if (!dataScopeService.canAccessCustomer(customerId, permission)) {
+            throw new BadRequestException("Khách hàng nằm ngoài phạm vi dữ liệu bạn được phép truy cập");
+        }
     }
 
     private CustomerResponse mapToResponse(Customer customer) {

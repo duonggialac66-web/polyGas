@@ -14,6 +14,7 @@ import poly.duantn.entity.Supplier;
 import poly.duantn.entity.SupplierCylinderTransaction;
 import poly.duantn.entity.User;
 import poly.duantn.entity.enums.PurchaseOrderStatus;
+import poly.duantn.entity.enums.ApprovalType;
 import poly.duantn.entity.enums.Role;
 import poly.duantn.entity.enums.SupplierCylinderTransactionType;
 import poly.duantn.exception.BadRequestException;
@@ -23,6 +24,7 @@ import poly.duantn.repository.PurchaseOrderRepository;
 import poly.duantn.repository.SupplierCylinderTransactionRepository;
 import poly.duantn.repository.SupplierRepository;
 import poly.duantn.repository.UserRepository;
+import poly.duantn.service.ApprovalService;
 import poly.duantn.service.PurchaseOrderService;
 import poly.duantn.service.SupplierCylinderService;
 import poly.duantn.service.SupplierItemService;
@@ -51,6 +53,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     private final SupplierCylinderService supplierCylinderService;
     private final SupplierItemService supplierItemService;
     private final SupplierCylinderTransactionRepository supplierCylinderTransactionRepository;
+    private final ApprovalService approvalService;
 
     @Override
     @Transactional(readOnly = true)
@@ -194,14 +197,102 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             throw new BadRequestException("Đơn đặt hàng đã ở trạng thái kết thúc (" + po.getStatus().getLabel() + ")");
         }
 
-        // Nhận hàng: cộng tồn kho bình đầy, trừ vỏ đổi trả và ghi nhận vỏ còn nợ NCC
-        if (status == PurchaseOrderStatus.RECEIVED) {
-            applyReceiptToInventory(po);
+        // ✅ Phase 2 - P2-3: Chặn chuyển trạng thái RECEIVED trực tiếp
+        // Nhập kho phải thông qua Phiếu nhận hàng (GRN)
+        if (status == PurchaseOrderStatus.RECEIVED || status == PurchaseOrderStatus.PARTIALLY_RECEIVED) {
+            throw new BadRequestException(
+                "Không thể chuyển trạng thái sang " + status.getLabel() + " trực tiếp. " +
+                "Vui lòng sử dụng chức năng Phiếu nhận hàng (GRN) để nhập kho."
+            );
+        }
+
+        // Validate transition
+        if (po.getStatus() != null && !po.getStatus().canTransitionTo(status)) {
+            throw new BadRequestException(
+                String.format("Không thể chuyển từ %s sang %s", 
+                    po.getStatus().getLabel(), status.getLabel())
+            );
         }
 
         po.setStatus(status);
         PurchaseOrder updated = purchaseOrderRepository.save(po);
         log.info("Đã chuyển trạng thái đơn đặt hàng NCC {} -> {}", updated.getOrderCode(), status);
+        return PurchaseOrderResponse.fromEntity(updated);
+    }
+
+    /**
+     * Phase 2 - P2-3: Thêm method submit
+     */
+    @Transactional
+    public PurchaseOrderResponse submit(UUID id, String username) {
+        PurchaseOrder po = purchaseOrderRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Đơn đặt hàng NCC", "id", id));
+
+        if (po.getStatus() != PurchaseOrderStatus.DRAFT) {
+            throw new BadRequestException("Chỉ có thể gửi đơn ở trạng thái Bản nháp");
+        }
+
+        po.setStatus(PurchaseOrderStatus.SUBMITTED);
+        PurchaseOrder updated = purchaseOrderRepository.save(po);
+        log.info("Gửi đơn đặt hàng NCC {} bởi {}", updated.getOrderCode(), username);
+        return PurchaseOrderResponse.fromEntity(updated);
+    }
+
+    /**
+     * Phase 2 - P2-3: Thêm method approve
+     */
+    @Transactional
+    public PurchaseOrderResponse approve(UUID id, String username) {
+        PurchaseOrder po = purchaseOrderRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Đơn đặt hàng NCC", "id", id));
+
+        if (po.getStatus() != PurchaseOrderStatus.SUBMITTED) {
+            throw new BadRequestException("Chỉ có thể duyệt đơn ở trạng thái Đã gửi");
+        }
+
+        // Phase 6B - P6B-4: kiểm tra ngưỡng phê duyệt (ngưỡng lấy từ chính sách DB)
+        boolean exceedsThreshold = approvalService.checkAndRequest(
+                ApprovalType.PURCHASE_ORDER,
+                "PurchaseOrder",
+                po.getId(),
+                po.getTotalAmount(),
+                "Duyệt đơn đặt hàng " + po.getOrderCode(),
+                username);
+        if (exceedsThreshold) {
+            throw new BadRequestException(
+                    "Đơn đặt hàng vượt hạn mức phê duyệt. Đã tạo yêu cầu chờ duyệt, "
+                            + "vui lòng duyệt tại màn Phê duyệt trước khi xác nhận đơn.");
+        }
+
+        po.setStatus(PurchaseOrderStatus.CONFIRMED);
+        PurchaseOrder updated = purchaseOrderRepository.save(po);
+        log.info("Duyệt đơn đặt hàng NCC {} bởi {}", updated.getOrderCode(), username);
+        return PurchaseOrderResponse.fromEntity(updated);
+    }
+
+    /**
+     * Phase 2 - P2-3: Thêm method cancel với lý do
+     */
+    @Transactional
+    public PurchaseOrderResponse cancelWithReason(UUID id, String reason, String username) {
+        PurchaseOrder po = purchaseOrderRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Đơn đặt hàng NCC", "id", id));
+
+        if (po.getStatus() != null && po.getStatus().isTerminal()) {
+            throw new BadRequestException("Không thể hủy đơn ở trạng thái kết thúc");
+        }
+
+        if (reason == null || reason.trim().isEmpty()) {
+            throw new BadRequestException("Phải có lý do khi hủy đơn đặt hàng");
+        }
+
+        po.setStatus(PurchaseOrderStatus.CANCELLED);
+        po.setNotes(po.getNotes() != null 
+            ? po.getNotes() + " | HỦY: " + reason 
+            : "HỦY: " + reason);
+        
+        PurchaseOrder updated = purchaseOrderRepository.save(po);
+        log.info("Hủy đơn đặt hàng NCC {} bởi {}: {}", updated.getOrderCode(), username, reason);
         return PurchaseOrderResponse.fromEntity(updated);
     }
 
@@ -220,133 +311,15 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     }
 
     /**
-     * Đồng bộ tồn kho khi đơn đặt hàng NCC được chuyển sang RECEIVED:
-     * - Cộng số bình đầy nhập về kho
-     * - Trừ số vỏ đã đổi trả NCC (không xuống dưới 0)
-     * - Cộng dồn số vỏ còn nợ vào hồ sơ nhà cung cấp
+     * Phase 2 - P2-3: ĐÃ BỎ - Logic cộng tồn chuyển sang GoodsReceiptService
+     * Method này giữ lại để không vỡ reference cũ, nhưng không làm gì
+     * @deprecated Sử dụng GoodsReceiptService.confirm() thay thế
      */
+    @Deprecated
     private void applyReceiptToInventory(PurchaseOrder po) {
-        if (po.getItems() == null || po.getItems().isEmpty()) {
-            return;
-        }
-
-        Supplier supplier = po.getSupplier();
-        int totalOwedToSupplier = 0;
-        int totalDebtReduction = 0;
-        // Số dư vỏ hiện tại của NCC, cộng dần để mỗi dòng sổ vỏ đều có balanceAfter chính xác
-        int runningOwedBalance = supplier != null && supplier.getOwedEmptyQty() != null
-                ? supplier.getOwedEmptyQty()
-                : 0;
-
-        for (PurchaseOrderItem item : po.getItems()) {
-            // Lookup Inventory theo gasTypeName (khớp containerType)
-            Inventory inventory = item.getInventory();
-            if (inventory == null && item.getGasTypeName() != null) {
-                inventory = inventoryRepository.findByContainerType(item.getGasTypeName().trim()).orElse(null);
-            }
-            // Tự động tạo mới loại bình trong kho nếu chưa có (flexible import)
-            if (inventory == null && item.getGasTypeName() != null && !item.getGasTypeName().isBlank()) {
-                String newType = item.getGasTypeName().trim();
-                inventory = inventoryRepository.save(Inventory.builder()
-                        .containerType(newType)
-                        .fullQuantity(0)
-                        .emptyQuantity(0)
-                        .warningThreshold(10)
-                        .defaultMinPrice(0.0)
-                        .description("Tự động tạo khi nhập hàng từ NCC")
-                        .build());
-                log.info("Tự động tạo mới tồn kho: {} (chưa có trong danh mục kho)", newType);
-            }
-            if (inventory == null) {
-                log.warn("Bỏ qua dòng nhập kho: không xác định được loại bình cho gasTypeName={}", item.getGasTypeName());
-                continue;
-            }
-            // Gán lại inventory vào item để các thao tác sau (sổ vỏ, nhật ký kho) hoạt động đúng
-            item.setInventory(inventory);
-
-            int quantity = item.getQuantity() != null ? item.getQuantity() : 0;
-            int exchanged = item.getEmptyExchangedQty() != null ? item.getEmptyExchangedQty() : 0;
-            int owed = item.getEmptyOwedQty() != null ? item.getEmptyOwedQty() : 0;
-
-            int fullBefore = inventory.getFullQuantity() != null ? inventory.getFullQuantity() : 0;
-            int emptyBefore = inventory.getEmptyQuantity() != null ? inventory.getEmptyQuantity() : 0;
-
-            // Xử lý trả vỏ: nếu trả vượt quá số nhập thì phần vượt trừ nợ NCC trước, còn lại cộng tồn kho vỏ rỗng
-            int excessOverReceived = Math.max(0, exchanged - quantity);
-            int debtReduction = 0;
-            int excessAfterDebt = 0;
-            if (excessOverReceived > 0 && runningOwedBalance > 0) {
-                debtReduction = Math.min(excessOverReceived, runningOwedBalance);
-                excessAfterDebt = excessOverReceived - debtReduction;
-                runningOwedBalance -= debtReduction;
-            }
-
-            inventory.setFullQuantity(fullBefore + quantity);
-            // Vỏ rỗng trong kho: trừ phần trả NCC (không vượt quá tồn), cộng phần vượt sau khi trừ nợ
-            int newEmptyQty = Math.max(0, emptyBefore - (exchanged - excessOverReceived)) + excessAfterDebt;
-            inventory.setEmptyQuantity(newEmptyQty);
-
-            // Cập nhật giá vốn bình quân gia quyền khi nhập kho
-            double unitPrice = item.getUnitPrice() != null ? item.getUnitPrice() : 0.0;
-            if (unitPrice > 0 && quantity > 0) {
-                double oldCost = inventory.getCostPrice() != null ? inventory.getCostPrice() : 0.0;
-                double newCost = (fullBefore * oldCost + quantity * unitPrice) / (fullBefore + quantity);
-                inventory.setCostPrice(newCost);
-                log.debug("Cập nhật giá vốn {}: {} ₫ -> {} ₫", inventory.getContainerType(), (long) oldCost, (long) newCost);
-            }
-
-            inventory.setUpdatedAt(LocalDateTime.now());
-            inventoryRepository.save(inventory);
-
-            totalOwedToSupplier += owed;
-            totalDebtReduction += debtReduction;
-
-            // Ghi sổ công nợ vỏ NCC cho riêng loại bình này để đối chiếu được chi tiết
-            if (supplier != null && owed > 0) {
-                runningOwedBalance += owed;
-                supplierCylinderService.recordDebtImport(
-                        supplier, po, inventory, owed, runningOwedBalance, null);
-            }
-
-            log.info("Nhập kho {}: +{} bình đầy, -{} vỏ đổi, trừ nợ {} vỏ",
-                    inventory.getContainerType(), quantity, exchanged, debtReduction);
-        }
-
-        // Ghi giao dịch RETURN cho phần trừ nợ NCC (exchanged > received)
-        if (supplier != null && totalDebtReduction > 0) {
-            for (PurchaseOrderItem item : po.getItems()) {
-                int qty = item.getQuantity() != null ? item.getQuantity() : 0;
-                int exc = item.getEmptyExchangedQty() != null ? item.getEmptyExchangedQty() : 0;
-                int excess = Math.max(0, exc - qty);
-                if (excess <= 0) continue;
-
-                int itemDebtReduction = Math.min(excess, totalDebtReduction);
-                if (itemDebtReduction <= 0) continue;
-
-                Inventory inv = item.getInventory();
-                String note = "Trả vỏ trừ nợ " + po.getOrderCode();
-                if (inv != null && inv.getContainerType() != null) {
-                    note += " · " + inv.getContainerType().trim();
-                }
-
-                supplierCylinderTransactionRepository.save(SupplierCylinderTransaction.builder()
-                        .supplier(supplier)
-                        .transactionType(SupplierCylinderTransactionType.RETURN)
-                        .quantityChange(-itemDebtReduction)
-                        .balanceAfter(runningOwedBalance)
-                        .purchaseOrder(po)
-                        .inventory(inv)
-                        .notes(note)
-                        .build());
-            }
-        }
-
-        if (supplier != null && (totalOwedToSupplier > 0 || totalDebtReduction > 0)) {
-            supplier.setOwedEmptyQty(runningOwedBalance);
-            supplierRepository.save(supplier);
-            log.info("Công nợ vỏ NCC {}: nợ mới +{}, trừ nợ -{}, số dư {}",
-                    supplier.getName(), totalOwedToSupplier, totalDebtReduction, runningOwedBalance);
-        }
+        log.warn("[PO] applyReceiptToInventory() đã DEPRECATED - sử dụng GoodsReceiptService thay thế");
+        // KHÔNG CÒN CỘNG TỒN Ở ĐÂY
+        // Tất cả logic nhập kho chuyển sang GoodsReceiptService.confirm()
     }
 
     private void populateOrderItems(PurchaseOrder po, List<PurchaseOrderItemRequest> itemRequests, boolean allowEmptyDebt) {
@@ -358,6 +331,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                 inventory = inventoryRepository.findById(itemReq.getInventoryId()).orElse(null);
             }
             if (inventory == null && gasTypeName != null && !gasTypeName.isBlank()) {
+                // ✅ P0-6: Không cần lock ở đây vì chỉ lookup, chưa update
                 inventory = inventoryRepository.findByContainerType(gasTypeName.trim()).orElse(null);
             }
             // Tự động tạo mới loại bình trong kho nếu chưa có (flexible import)

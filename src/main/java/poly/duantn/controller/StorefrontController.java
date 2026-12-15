@@ -3,9 +3,10 @@ package poly.duantn.controller;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import poly.duantn.dto.ApiResponse;
+import poly.duantn.entity.enums.PermissionCode;
+import poly.duantn.security.RequirePermission;
 import poly.duantn.service.StorefrontSettingService;
 
 import java.util.Map;
@@ -31,7 +32,7 @@ public class StorefrontController {
     }
 
     @PutMapping("/admin/storefront")
-    @PreAuthorize("hasRole('ADMIN')")
+    @RequirePermission(PermissionCode.STOREFRONT_SETTING_MANAGE)
     public ResponseEntity<ApiResponse<Map<String, String>>> updateContent(
             @RequestBody Map<String, String> payload
     ) {

@@ -8,7 +8,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -21,11 +20,13 @@ import poly.duantn.dto.UserRequest;
 import poly.duantn.dto.UserResponse;
 import poly.duantn.entity.Customer;
 import poly.duantn.entity.User;
+import poly.duantn.entity.enums.PermissionCode;
 import poly.duantn.entity.enums.Role;
 import poly.duantn.entity.enums.UserStatus;
 import poly.duantn.exception.BadRequestException;
 import poly.duantn.repository.CustomerRepository;
 import poly.duantn.repository.UserRepository;
+import poly.duantn.security.RequirePermission;
 import poly.duantn.service.impl.CustomerServiceImpl;
 
 import java.lang.reflect.Method;
@@ -103,28 +104,38 @@ public class RoleAuthorizationSecurityTest {
     }
 
     @Test
-    @DisplayName("TC-AUTH-03: Toàn bộ Controller nội bộ có @PreAuthorize chặn tài khoản CUSTOMER")
-    void testInternalControllersDeclarePreAuthorizeAnnotations() throws NoSuchMethodException {
-        assertNotNull(InventoryController.class.getAnnotation(PreAuthorize.class));
-        assertNotNull(DebtController.class.getAnnotation(PreAuthorize.class));
-        assertNotNull(ExpenseController.class.getAnnotation(PreAuthorize.class));
-        assertNotNull(FileUploadController.class.getAnnotation(PreAuthorize.class));
+    @DisplayName("TC-AUTH-03: Toàn bộ Controller nội bộ dùng @RequirePermission thay @PreAuthorize")
+    void testInternalControllersDeclareRequirePermissionAnnotations() throws NoSuchMethodException {
+        assertEquals(PermissionCode.INVENTORY_VIEW,
+                InventoryController.class.getMethod("getAllInventories", boolean.class)
+                        .getAnnotation(RequirePermission.class).value()[0]);
+        assertEquals(PermissionCode.RECEIVABLE_VIEW,
+                DebtController.class.getMethod("getDebts", String.class, UUID.class)
+                        .getAnnotation(RequirePermission.class).value()[0]);
+        assertEquals(PermissionCode.EXPENSE_MANAGE,
+                ExpenseController.class.getMethod("createExpense",
+                                poly.duantn.dto.ExpenseRequest.class, Authentication.class)
+                        .getAnnotation(RequirePermission.class).value()[0]);
+        assertEquals(PermissionCode.FILE_UPLOAD,
+                FileUploadController.class.getMethod("uploadImage",
+                                org.springframework.web.multipart.MultipartFile.class, String.class)
+                        .getAnnotation(RequirePermission.class).value()[0]);
 
         Method getAllCustomers = CustomerController.class.getMethod("getAllCustomers");
         Method searchCustomers = CustomerController.class.getMethod("searchCustomers", String.class);
         Method createCustomer = CustomerController.class.getMethod("createCustomer", CustomerRequest.class);
         Method getCustomerById = CustomerController.class.getMethod("getCustomerById", UUID.class);
         Method updateCustomer = CustomerController.class.getMethod("updateCustomer", UUID.class, CustomerRequest.class);
-        assertNotNull(getAllCustomers.getAnnotation(PreAuthorize.class));
-        assertNotNull(searchCustomers.getAnnotation(PreAuthorize.class));
-        assertNotNull(createCustomer.getAnnotation(PreAuthorize.class));
-        assertNotNull(getCustomerById.getAnnotation(PreAuthorize.class));
-        assertNotNull(updateCustomer.getAnnotation(PreAuthorize.class));
+        assertEquals(PermissionCode.CUSTOMER_VIEW, getAllCustomers.getAnnotation(RequirePermission.class).value()[0]);
+        assertEquals(PermissionCode.CUSTOMER_VIEW, searchCustomers.getAnnotation(RequirePermission.class).value()[0]);
+        assertEquals(PermissionCode.CUSTOMER_CREATE, createCustomer.getAnnotation(RequirePermission.class).value()[0]);
+        assertEquals(PermissionCode.CUSTOMER_VIEW, getCustomerById.getAnnotation(RequirePermission.class).value()[0]);
+        assertEquals(PermissionCode.CUSTOMER_UPDATE, updateCustomer.getAnnotation(RequirePermission.class).value()[0]);
 
         Method toggleCustAcc = CustomerController.class.getMethod("toggleAccountStatus", UUID.class);
-        PreAuthorize toggleAnno = toggleCustAcc.getAnnotation(PreAuthorize.class);
+        RequirePermission toggleAnno = toggleCustAcc.getAnnotation(RequirePermission.class);
         assertNotNull(toggleAnno);
-        assertTrue(toggleAnno.value().contains("ADMIN"));
+        assertEquals(PermissionCode.USER_DISABLE, toggleAnno.value()[0]);
     }
 
     @Test

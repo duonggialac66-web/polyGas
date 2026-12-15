@@ -2,6 +2,7 @@ package poly.duantn.dto;
 
 import lombok.*;
 import poly.duantn.entity.Inventory;
+import poly.duantn.security.SensitiveDataMasker;
 
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -19,6 +20,7 @@ public class InventoryResponse {
     private String containerType;
     private Integer fullQuantity;
     private Integer emptyQuantity;
+    private Double costPrice;
     private Integer warningThreshold;
     private Double defaultMinPrice;
     private String description;
@@ -37,6 +39,7 @@ public class InventoryResponse {
                 .containerType(inventory.getContainerType())
                 .fullQuantity(full)
                 .emptyQuantity(inventory.getEmptyQuantity())
+                .costPrice(SensitiveDataMasker.maskCost(inventory.getCostPrice()))
                 .warningThreshold(threshold)
                 .defaultMinPrice(inventory.getDefaultMinPrice())
                 .description(inventory.getDescription())

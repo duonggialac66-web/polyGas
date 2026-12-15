@@ -4,12 +4,13 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import poly.duantn.dto.ApiResponse;
 import poly.duantn.dto.DeliveryReportRequest;
 import poly.duantn.dto.DeliveryReportResponse;
+import poly.duantn.entity.enums.PermissionCode;
+import poly.duantn.security.RequirePermission;
 import poly.duantn.service.DeliveryReportService;
 
 import java.util.List;
@@ -18,7 +19,6 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/shipper/delivery-reports")
 @RequiredArgsConstructor
-@PreAuthorize("hasAnyRole('EMPLOYEE', 'ROLE_EMPLOYEE')")
 public class DeliveryReportController {
 
     private final DeliveryReportService deliveryReportService;
@@ -27,6 +27,7 @@ public class DeliveryReportController {
      * Tạo phiếu báo cáo giao gas mới
      */
     @PostMapping
+    @RequirePermission(PermissionCode.DELIVERY_RESULT_UPDATE)
     public ResponseEntity<ApiResponse<DeliveryReportResponse>> createReport(
             @Valid @RequestBody DeliveryReportRequest request,
             Authentication authentication) {
@@ -40,6 +41,7 @@ public class DeliveryReportController {
      * Lấy danh sách báo cáo giao gas của shipper hiện tại
      */
     @GetMapping("/my-reports")
+    @RequirePermission(PermissionCode.DRIVER_OWN_DELIVERIES_VIEW)
     public ResponseEntity<ApiResponse<List<DeliveryReportResponse>>> getMyReports(
             Authentication authentication) {
         String username = authentication.getName();
@@ -51,6 +53,7 @@ public class DeliveryReportController {
      * Lấy chi tiết một báo cáo giao gas
      */
     @GetMapping("/{reportId}")
+    @RequirePermission(PermissionCode.DELIVERY_REPORT_VIEW)
     public ResponseEntity<ApiResponse<DeliveryReportResponse>> getReportById(
             @PathVariable UUID reportId) {
         DeliveryReportResponse report = deliveryReportService.getReportById(reportId);

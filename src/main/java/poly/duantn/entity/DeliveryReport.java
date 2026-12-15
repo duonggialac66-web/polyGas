@@ -2,6 +2,7 @@ package poly.duantn.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
+import poly.duantn.entity.enums.DeliveryResult;
 import poly.duantn.entity.enums.PaymentStatus;
 
 import java.time.LocalDate;
@@ -102,6 +103,21 @@ public class DeliveryReport {
 
     @Column(name = "duong_dan_bien_lai", length = 500)
     private String receiptUrl;
+
+    /**
+     * Phase 3 - P3-3: Kết quả giao của lần xác nhận này.
+     * Null trên dữ liệu cũ được hiểu là {@link DeliveryResult#DELIVERED}.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "ket_qua_giao", length = 30, columnDefinition = "NVARCHAR(30)")
+    @Builder.Default
+    private DeliveryResult deliveryResult = DeliveryResult.DELIVERED;
+
+    /**
+     * Lý do giao thất bại / hoàn hàng (nullable).
+     */
+    @Column(name = "ly_do_that_bai", length = 500, columnDefinition = "NVARCHAR(500)")
+    private String failureReason;
 
     /**
      * Danh sách chi tiết vỏ thu về theo từng loại tồn kho.
