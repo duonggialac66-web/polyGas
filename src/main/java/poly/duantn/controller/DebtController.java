@@ -3,11 +3,12 @@ package poly.duantn.controller;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import poly.duantn.dto.ApiResponse;
 import poly.duantn.dto.DebtResponse;
 import poly.duantn.dto.PayDebtRequest;
+import poly.duantn.entity.enums.PermissionCode;
+import poly.duantn.security.RequirePermission;
 import poly.duantn.service.DebtService;
 
 import java.util.List;
@@ -19,7 +20,6 @@ import java.util.UUID;
  */
 @RestController
 @RequestMapping("/api/v1/debts")
-@PreAuthorize("hasAnyRole('ADMIN', 'EMPLOYEE')")
 @RequiredArgsConstructor
 @Slf4j
 public class DebtController {
@@ -34,6 +34,7 @@ public class DebtController {
      * @param employeeId ID nhân viên giao hàng phụ trách đơn
      */
     @GetMapping
+    @RequirePermission(PermissionCode.RECEIVABLE_VIEW)
     public ResponseEntity<ApiResponse<List<DebtResponse>>> getDebts(
             @RequestParam(required = false) String customer,
             @RequestParam(required = false) UUID employeeId
@@ -51,6 +52,7 @@ public class DebtController {
      * @param request Body chứa số tiền khách trả thêm (amountPaid) và ghi chú nếu có
      */
     @PostMapping("/{reportId}/pay")
+    @RequirePermission(PermissionCode.PAYMENT_RECORD)
     public ResponseEntity<ApiResponse<DebtResponse>> payDebt(
             @PathVariable UUID reportId,
             @RequestBody PayDebtRequest request

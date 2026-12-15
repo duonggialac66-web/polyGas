@@ -5,20 +5,22 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import poly.duantn.dto.ApiResponse;
 import poly.duantn.dto.InventoryRequest;
 import poly.duantn.dto.InventoryResponse;
+import poly.duantn.aspect.Audit;
 import poly.duantn.entity.Inventory;
+import poly.duantn.entity.enums.PermissionCode;
 import poly.duantn.exception.BadRequestException;
 import poly.duantn.exception.ResourceNotFoundException;
 import poly.duantn.repository.CustomerOrderItemRepository;
 import poly.duantn.repository.InventoryRepository;
 import poly.duantn.repository.PurchaseOrderItemRepository;
 import poly.duantn.repository.UserRepository;
+import poly.duantn.security.RequirePermission;
 
 import java.util.List;
 import java.util.Map;
@@ -31,7 +33,6 @@ import java.util.stream.Collectors;
  */
 @RestController
 @RequestMapping("/api/v1/inventories")
-@PreAuthorize("hasAnyRole('ADMIN', 'EMPLOYEE')")
 @RequiredArgsConstructor
 @Slf4j
 @Transactional(readOnly = true)
@@ -49,6 +50,7 @@ public class InventoryController {
      * GET /api/v1/inventories
      */
     @GetMapping
+    @RequirePermission(PermissionCode.INVENTORY_VIEW)
     public ResponseEntity<ApiResponse<List<InventoryResponse>>> getAllInventories(
             @RequestParam(required = false, defaultValue = "false") boolean lowStockOnly
     ) {
@@ -65,6 +67,7 @@ public class InventoryController {
     }
 
     @GetMapping("/low-stock")
+    @RequirePermission(PermissionCode.INVENTORY_VIEW)
     public ResponseEntity<ApiResponse<List<InventoryResponse>>> getLowStockInventories() {
         List<InventoryResponse> responses = inventoryRepository.findLowStockInventories().stream()
                 .map(InventoryResponse::fromEntity)
@@ -73,6 +76,7 @@ public class InventoryController {
     }
 
     @GetMapping("/{id}")
+    @RequirePermission(PermissionCode.INVENTORY_VIEW)
     public ResponseEntity<ApiResponse<InventoryResponse>> getInventoryById(@PathVariable UUID id) {
         Inventory inventory = inventoryRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Tồn kho bình gas", "id", id));
@@ -81,6 +85,8 @@ public class InventoryController {
 
     @PostMapping
     @Transactional
+    @RequirePermission(PermissionCode.PRODUCT_CREATE)
+    @Audit(action = "INVENTORY_CREATE", entity = "Inventory")
     public ResponseEntity<ApiResponse<InventoryResponse>> createInventory(
             @Valid @RequestBody InventoryRequest request
     ) {
@@ -108,6 +114,8 @@ public class InventoryController {
 
     @PutMapping("/{id}")
     @Transactional
+    @RequirePermission(PermissionCode.PRODUCT_UPDATE)
+    @Audit(action = "INVENTORY_UPDATE", entity = "Inventory")
     public ResponseEntity<ApiResponse<InventoryResponse>> updateInventory(
             @PathVariable UUID id,
             @Valid @RequestBody InventoryRequest request,
@@ -142,6 +150,8 @@ public class InventoryController {
      */
     @DeleteMapping("/{id}")
     @Transactional
+    @RequirePermission(PermissionCode.PRODUCT_DEACTIVATE)
+    @Audit(action = "INVENTORY_DELETE", entity = "Inventory")
     public ResponseEntity<ApiResponse<Void>> deleteInventory(@PathVariable UUID id) {
         Inventory inventory = inventoryRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Tồn kho bình gas", "id", id));

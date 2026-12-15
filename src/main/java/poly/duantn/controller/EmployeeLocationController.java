@@ -4,9 +4,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import poly.duantn.dto.ApiResponse;
@@ -15,11 +13,14 @@ import poly.duantn.dto.EmployeeLocationResponse;
 import poly.duantn.entity.EmployeeLocation;
 import poly.duantn.entity.User;
 import poly.duantn.entity.enums.CustomerOrderStatus;
+import poly.duantn.entity.enums.PermissionCode;
 import poly.duantn.exception.BadRequestException;
 import poly.duantn.exception.ResourceNotFoundException;
 import poly.duantn.repository.CustomerOrderRepository;
 import poly.duantn.repository.EmployeeLocationRepository;
 import poly.duantn.repository.UserRepository;
+import poly.duantn.security.RequirePermission;
+import poly.duantn.service.AuthorizationService;
 
 import java.util.EnumSet;
 import java.util.List;
@@ -47,13 +48,14 @@ public class EmployeeLocationController {
     private final EmployeeLocationRepository employeeLocationRepository;
     private final CustomerOrderRepository customerOrderRepository;
     private final UserRepository userRepository;
+    private final AuthorizationService authorizationService;
 
     /**
      * Shipper cập nhật tọa độ GPS hiện tại và trạng thái sẵn sàng nhận đơn
      * POST /api/v1/employee/location
      */
     @PostMapping("/employee/location")
-    @PreAuthorize("hasAnyRole('ADMIN','EMPLOYEE')")
+    @RequirePermission(PermissionCode.EMPLOYEE_LOCATION_UPDATE)
     @Transactional
     public ResponseEntity<ApiResponse<EmployeeLocationResponse>> updateLocation(
             @Valid @RequestBody EmployeeLocationRequest request,
@@ -98,7 +100,7 @@ public class EmployeeLocationController {
      * GET /api/v1/admin/locations/live
      */
     @GetMapping("/admin/locations/live")
-    @PreAuthorize("hasAnyRole('ADMIN','EMPLOYEE')")
+    @RequirePermission(PermissionCode.EMPLOYEE_LOCATION_VIEW)
     @Transactional(readOnly = true)
     public ResponseEntity<ApiResponse<List<EmployeeLocationResponse>>> getLiveLocations(
             @RequestParam(required = false) String status
@@ -146,8 +148,8 @@ public class EmployeeLocationController {
         }
 
         if (request.getEmployeeId() != null) {
-            // Chỉ ADMIN mới được ghim vị trí thay cho nhân viên khác
-            boolean admin = current != null && isAdmin(current, authentication);
+            // Chỉ người có quyền EMPLOYEE_LOCATION_VIEW (OWNER/ADMIN) mới được ghim vị trí thay cho nhân viên khác
+            boolean admin = current != null && isAdmin(current);
             if (!admin && (current == null || !request.getEmployeeId().equals(current.getId()))) {
                 throw new BadRequestException("Bạn chỉ được cập nhật vị trí GPS của chính mình");
             }
@@ -160,18 +162,10 @@ public class EmployeeLocationController {
         throw new BadRequestException("Không xác định được nhân viên cập nhật vị trí GPS");
     }
 
-    private boolean isAdmin(User user, Authentication authentication) {
-        if (user.getRole() != null && "ADMIN".equals(user.getRole().name())) {
-            return true;
-        }
-        if (authentication == null) {
-            return false;
-        }
-        for (GrantedAuthority authority : authentication.getAuthorities()) {
-            if ("ROLE_ADMIN".equals(authority.getAuthority())) {
-                return true;
-            }
-        }
-        return false;
+    /**
+     * Phase 6A: thay kiểm tra chuỗi "ADMIN" bằng quyền EMPLOYEE_LOCATION_VIEW.
+     */
+    private boolean isAdmin(User user) {
+        return user != null && authorizationService.has(user.getId(), PermissionCode.EMPLOYEE_LOCATION_VIEW);
     }
 }

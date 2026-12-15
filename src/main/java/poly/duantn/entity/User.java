@@ -57,6 +57,14 @@ public class User {
     @Column(name = "anh_dai_dien", length = 500)
     private String avatarUrl;
 
+    /**
+     * Phase 6A - P6A-3: Phiên bản token. Tăng lên khi cần thu hồi mọi phiên
+     * đăng nhập cũ (đổi vai trò, khóa tài khoản, đổi mật khẩu...).
+     */
+    @Column(name = "phien_ban_token", nullable = false)
+    @Builder.Default
+    private Integer tokenVersion = 0;
+
     @Column(name = "ngay_tao", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -75,6 +83,9 @@ public class User {
         }
         if (this.baseSalary == null) {
             this.baseSalary = 0.0;
+        }
+        if (this.tokenVersion == null) {
+            this.tokenVersion = 0;
         }
     }
 

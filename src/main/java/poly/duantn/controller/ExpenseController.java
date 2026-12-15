@@ -6,14 +6,16 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import poly.duantn.dto.ApiResponse;
 import poly.duantn.dto.ExpenseRequest;
 import poly.duantn.dto.ExpenseResponse;
+import poly.duantn.aspect.Audit;
 import poly.duantn.entity.User;
+import poly.duantn.entity.enums.PermissionCode;
 import poly.duantn.repository.UserRepository;
+import poly.duantn.security.RequirePermission;
 import poly.duantn.service.ExpenseService;
 
 import java.time.LocalDate;
@@ -25,7 +27,6 @@ import java.util.UUID;
  */
 @RestController
 @RequestMapping("/api/v1/expenses")
-@PreAuthorize("hasAnyRole('ADMIN', 'EMPLOYEE')")
 @RequiredArgsConstructor
 @Slf4j
 public class ExpenseController {
@@ -38,6 +39,8 @@ public class ExpenseController {
      * POST /api/v1/expenses
      */
     @PostMapping
+    @RequirePermission(PermissionCode.EXPENSE_MANAGE)
+    @Audit(action = "EXPENSE_CREATE", entity = "Expense")
     public ResponseEntity<ApiResponse<ExpenseResponse>> createExpense(
             @Valid @RequestBody ExpenseRequest request,
             Authentication authentication
@@ -62,6 +65,7 @@ public class ExpenseController {
      * GET /api/v1/expenses hoặc GET /api/v1/expenses/daily
      */
     @GetMapping({"", "/daily"})
+    @RequirePermission(PermissionCode.EXPENSE_MANAGE)
     public ResponseEntity<ApiResponse<List<ExpenseResponse>>> getDailyExpenses(
             @RequestParam(required = false) UUID employeeId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date

@@ -2,6 +2,7 @@ package poly.duantn.dto;
 
 import lombok.*;
 import poly.duantn.entity.DeliveryReport;
+import poly.duantn.entity.enums.DeliveryResult;
 import poly.duantn.entity.enums.PaymentStatus;
 
 import java.time.LocalDate;
@@ -35,6 +36,9 @@ public class DeliveryReportResponse {
     private Integer debtShells;
     private String shellStatus;
     private PaymentStatus paymentStatus;
+    private DeliveryResult deliveryResult;
+    private String deliveryResultLabel;
+    private String failureReason;
     private String notes;
     private String receiptUrl;
     private LocalDate reportDate;
@@ -111,6 +115,11 @@ public class DeliveryReportResponse {
                 .debtShells(debtShells)
                 .shellStatus(shellStatus)
                 .paymentStatus(report.getPaymentStatus())
+                .deliveryResult(report.getDeliveryResult() != null
+                        ? report.getDeliveryResult() : DeliveryResult.DELIVERED)
+                .deliveryResultLabel((report.getDeliveryResult() != null
+                        ? report.getDeliveryResult() : DeliveryResult.DELIVERED).getLabel())
+                .failureReason(report.getFailureReason())
                 .notes(report.getNotes())
                 .receiptUrl(report.getReceiptUrl())
                 .reportDate(report.getReportDate())

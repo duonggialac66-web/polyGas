@@ -6,6 +6,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import poly.duantn.entity.enums.DeliveryResult;
 import poly.duantn.entity.enums.PaymentStatus;
 
 import java.util.ArrayList;
@@ -47,6 +48,24 @@ public class CompleteOrderRequest {
      */
     @Builder.Default
     private List<ShellReturnItem> shellReturns = new ArrayList<>();
+
+    /**
+     * Phase 3 - P3-3/P3-4: Số lượng thực giao theo từng dòng hàng.
+     * Nếu null hoặc rỗng → coi như giao đủ toàn bộ đơn (tương thích frontend cũ).
+     */
+    @Builder.Default
+    private List<DeliveredItemRequest> deliveredItems = new ArrayList<>();
+
+    /**
+     * Phase 3 - P3-3: Kết quả giao. Nếu null sẽ tự suy ra từ deliveredItems:
+     * đủ → DELIVERED, một phần → PARTIALLY_DELIVERED, không giao được → FAILED.
+     */
+    private DeliveryResult deliveryResult;
+
+    /**
+     * Lý do giao thất bại / hoàn hàng. Bắt buộc khi deliveryResult = FAILED/RETURNED.
+     */
+    private String failureReason;
 
     /**
      * Ghi chú giao hàng của shipper

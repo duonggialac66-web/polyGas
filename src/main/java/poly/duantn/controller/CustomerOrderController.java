@@ -9,7 +9,9 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import poly.duantn.dto.*;
 import poly.duantn.entity.enums.CustomerOrderStatus;
+import poly.duantn.entity.enums.PermissionCode;
 import poly.duantn.exception.BadRequestException;
+import poly.duantn.security.RequirePermission;
 import poly.duantn.service.CustomerOrderService;
 
 import java.util.List;
@@ -147,6 +149,7 @@ public class CustomerOrderController {
      * POST /api/v1/customer-orders/{id}/quote
      */
     @PostMapping("/{id}/quote")
+    @RequirePermission(PermissionCode.SALES_ORDER_CONFIRM)
     public ResponseEntity<ApiResponse<CustomerOrderResponse>> submitQuote(
             @PathVariable UUID id,
             @Valid @RequestBody QuoteRequest request,
@@ -204,6 +207,7 @@ public class CustomerOrderController {
      * PUT /api/v1/customer-orders/{id}/accept
      */
     @PutMapping("/{id}/accept")
+    @RequirePermission(PermissionCode.DRIVER_OWN_DELIVERIES_VIEW)
     public ResponseEntity<ApiResponse<CustomerOrderResponse>> acceptOrder(
             @PathVariable UUID id,
             Authentication authentication
@@ -219,6 +223,7 @@ public class CustomerOrderController {
      * PUT /api/v1/customer-orders/{id}/complete
      */
     @PutMapping("/{id}/complete")
+    @RequirePermission(PermissionCode.DRIVER_OWN_DELIVERIES_VIEW)
     public ResponseEntity<ApiResponse<DeliveryReportResponse>> completeOrder(
             @PathVariable UUID id,
             @Valid @RequestBody CompleteOrderRequest request,
@@ -234,6 +239,7 @@ public class CustomerOrderController {
      * GET /api/v1/customer-orders/shipper/orders
      */
     @GetMapping("/shipper/orders")
+    @RequirePermission(PermissionCode.DRIVER_OWN_DELIVERIES_VIEW)
     public ResponseEntity<ApiResponse<List<CustomerOrderResponse>>> getShipperOrders(
             @RequestParam(required = false) CustomerOrderStatus status,
             Authentication authentication
@@ -246,7 +252,8 @@ public class CustomerOrderController {
 
     private boolean isStaff(Authentication authentication) {
         if (authentication == null) return false;
+        // Nhân viên = mọi vai trò trừ CUSTOMER (bao gồm OWNER, ACCOUNTANT, SHIPPER...)
         return authentication.getAuthorities().stream()
-                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()) || "ROLE_EMPLOYEE".equals(a.getAuthority()));
+                .noneMatch(a -> "ROLE_CUSTOMER".equals(a.getAuthority()));
     }
 }

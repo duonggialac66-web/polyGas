@@ -17,6 +17,7 @@ import poly.duantn.exception.ResourceNotFoundException;
 import poly.duantn.repository.InventoryRepository;
 import poly.duantn.repository.StocktakeRepository;
 import poly.duantn.repository.UserRepository;
+import poly.duantn.service.InventoryService;
 import poly.duantn.service.StocktakeService;
 
 import java.time.LocalDate;
@@ -33,6 +34,7 @@ public class StocktakeServiceImpl implements StocktakeService {
     private final StocktakeRepository stocktakeRepository;
     private final InventoryRepository inventoryRepository;
     private final UserRepository userRepository;
+    private final InventoryService inventoryService;
 
     @Override
     public List<StocktakeResponse> getAllStocktakes(
@@ -282,18 +284,33 @@ public class StocktakeServiceImpl implements StocktakeService {
         if (stocktake.getItems() == null) {
             return;
         }
+        UUID actorId = stocktake.getCreatedBy() != null ? stocktake.getCreatedBy().getId() : null;
         for (StocktakeItem item : stocktake.getItems()) {
-            Inventory inv = item.getInventory();
-            if (inv != null) {
-                int fullBefore = inv.getFullQuantity() != null ? inv.getFullQuantity() : 0;
-                int emptyBefore = inv.getEmptyQuantity() != null ? inv.getEmptyQuantity() : 0;
-                int fullAfter = item.getActualFullQty() != null ? item.getActualFullQty() : 0;
-                int emptyAfter = item.getActualEmptyQty() != null ? item.getActualEmptyQty() : 0;
-
-                inv.setFullQuantity(fullAfter);
-                inv.setEmptyQuantity(emptyAfter);
-                inventoryRepository.save(inv);
+            Inventory snapshot = item.getInventory();
+            if (snapshot == null || snapshot.getContainerType() == null) {
+                continue;
             }
+            // P0-6: khóa bi quan theo loại bình trước khi ghi đè tồn thực tế
+            Inventory inv = inventoryRepository.findByContainerTypeWithLock(snapshot.getContainerType())
+                    .orElseThrow(() -> new ResourceNotFoundException("Loại bình gas", "containerType", snapshot.getContainerType()));
+            int fullBefore = inv.getFullQuantity() != null ? inv.getFullQuantity() : 0;
+            int fullAfter = item.getActualFullQty() != null ? item.getActualFullQty() : 0;
+            int emptyAfter = item.getActualEmptyQty() != null ? item.getActualEmptyQty() : 0;
+
+            // P1-3: thay đổi tồn bình đầy phải đi qua InventoryService để có lock + nhật ký kho.
+            if (fullAfter != fullBefore) {
+                inventoryService.adjust(
+                        snapshot.getContainerType(),
+                        fullAfter,
+                        "Kiểm kê " + stocktake.getStocktakeCode() + " (trước: " + fullBefore + ")",
+                        "STOCKTAKE:" + stocktake.getId() + ":" + snapshot.getId(),
+                        actorId
+                );
+            }
+
+            // Vỏ (emptyQuantity) chưa thuộc ledger tồn đầy; Phase 4 CylinderService sẽ quản lý.
+            inv.setEmptyQuantity(emptyAfter);
+            inventoryRepository.save(inv);
         }
     }
 

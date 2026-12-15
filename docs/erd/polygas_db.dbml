@@ -1,0 +1,436 @@
+Project polyGasDB {
+  database_type: 'SQL Server'
+  Note: 'ERD trích xuất trực tiếp từ SQL Server database polyGasDB (23 bảng nghiệp vụ, loại trừ sysdiagrams)'
+}
+
+// =============================================================================
+// 1. NHÓM NGƯỜI DÙNG, KHÁCH HÀNG & THÔNG BÁO
+// =============================================================================
+
+Table nguoi_dung {
+  id uniqueidentifier [pk]
+  ten nvarchar(255) [not null]
+  ten_dang_nhap varchar(100) [not null, unique]
+  mat_khau varchar(255) [not null]
+  vai_tro varchar(50) [not null, note: 'CHECK: ADMIN | EMPLOYEE | CUSTOMER']
+  so_dien_thoai varchar(20) [null]
+  ngay_vao_lam date [null]
+  trang_thai varchar(20) [not null, note: 'CHECK: ACTIVE | INACTIVE']
+  luong_co_ban float [not null]
+  anh_dai_dien varchar(500) [null]
+  thay_mat_khau_luc datetime2 [null, note: 'Mốc thu hồi JWT cũ khi đổi mật khẩu']
+  ngay_tao datetime2 [not null]
+  ngay_cap_nhat datetime2 [not null]
+}
+
+Table khach_hang {
+  id uniqueidentifier [pk]
+  nguoi_dung_id uniqueidentifier [null]
+  ten nvarchar(255) [not null]
+  bam_ten varchar(255) [null, note: 'Filtered unique index IX_KhachHang_BamTen WHERE bam_ten IS NOT NULL']
+  so_dien_thoai varchar(20) [null]
+  dia_chi nvarchar(500) [null]
+  vi_do float [null]
+  kinh_do float [null]
+  hang_khach nvarchar(20) [not null, note: 'LE | SI']
+  no_vo int [not null]
+  so_ngay_nap_tb int [null]
+  lan_dat_cuoi date [null]
+  ghi_chu nvarchar(max) [null]
+  ngay_tao datetime2 [not null]
+  ngay_cap_nhat datetime2 [not null]
+
+  Indexes {
+    bam_ten [unique, name: 'IX_KhachHang_BamTen']
+  }
+}
+
+Table vi_tri_nhan_vien {
+  id uniqueidentifier [pk]
+  nhan_vien_id uniqueidentifier [not null, unique]
+  vi_do float [not null]
+  kinh_do float [not null]
+  trang_thai_san_sang nvarchar(20) [not null, note: 'ONLINE | BUSY | OFFLINE']
+  so_don_dang_giao int [not null]
+  ngay_cap_nhat datetime2 [not null]
+}
+
+Table thong_bao {
+  id uniqueidentifier [pk]
+  nguoi_nhan_id uniqueidentifier [not null]
+  tieu_de nvarchar(255) [not null]
+  noi_dung nvarchar(1000) [not null]
+  loai nvarchar(50) [not null]
+  ma_tham_chieu nvarchar(100) [null]
+  da_doc bit [not null]
+  ngay_tao datetime2 [not null]
+}
+
+// =============================================================================
+// 2. NHÓM KHO, NHÀ CUNG CẤP & KIỂM KÊ
+// =============================================================================
+
+Table ton_kho {
+  id uniqueidentifier [pk]
+  loai_binh nvarchar(100) [not null, unique]
+  so_binh_day int [not null]
+  so_vo_rong int [not null]
+  nguong_canh_bao int [not null]
+  gia_toi_thieu_mac_dinh float [not null]
+  gia_von float [null]
+  mo_ta nvarchar(500) [null]
+  anh_minh_hoa varchar(500) [null]
+  ngay_cap_nhat datetime2 [not null]
+}
+
+Table nha_cung_cap {
+  id uniqueidentifier [pk]
+  ten nvarchar(255) [not null]
+  so_dien_thoai nvarchar(20) [null]
+  dia_chi nvarchar(500) [null]
+  ma_so_thue nvarchar(50) [null]
+  nguoi_lien_he nvarchar(255) [null]
+  no_vo int [not null]
+  hieu_luc bit [not null]
+  ngay_tao datetime2 [not null]
+}
+
+Table mat_hang_ncc {
+  id uniqueidentifier [pk]
+  nha_cung_cap_id uniqueidentifier [not null]
+  ten_loai_gas nvarchar(100) [not null]
+  don_gia float [not null]
+  so_ngay_giao int [null]
+  uu_tien bit [not null]
+  hieu_luc bit [not null]
+  ghi_chu varchar(500) [null]
+  ngay_tao datetime2 [not null]
+  ngay_cap_nhat datetime2 [not null]
+
+  Indexes {
+    (nha_cung_cap_id, ten_loai_gas) [unique, name: 'UK_MatHangNCC_NCC_LoaiGas']
+  }
+}
+
+Table don_nhap_hang {
+  id uniqueidentifier [pk]
+  ma_don nvarchar(50) [not null, unique]
+  nha_cung_cap_id uniqueidentifier [not null]
+  nguoi_tao_id uniqueidentifier [not null]
+  ngay_dat date [not null]
+  ngay_mong date [null]
+  trang_thai nvarchar(20) [not null, note: 'CHECK: DRAFT | CONFIRMED | RECEIVED | CANCELLED']
+  cho_phep_no_vo bit [not null]
+  tong_tien float [not null]
+  ghi_chu nvarchar(1000) [null]
+  ngay_tao datetime2 [not null]
+}
+
+Table chi_tiet_don_nhap {
+  id uniqueidentifier [pk]
+  don_nhap_id uniqueidentifier [not null]
+  ton_kho_id uniqueidentifier [null]
+  ten_loai_gas nvarchar(100) [null]
+  so_luong int [not null]
+  vo_doi_tra int [not null]
+  vo_no int [not null]
+  don_gia float [not null]
+  thanh_tien float [not null]
+}
+
+Table giao_dich_vo_ncc {
+  id uniqueidentifier [pk]
+  nha_cung_cap_id uniqueidentifier [not null]
+  don_nhap_id uniqueidentifier [null]
+  ton_kho_id uniqueidentifier [null]
+  nguoi_thuc_hien_id uniqueidentifier [null]
+  loai_giao_dich nvarchar(20) [not null, note: 'CHECK: DEBT_IMPORT | RETURN | ADJUST']
+  bien_dong int [not null]
+  so_du_sau int [not null]
+  ghi_chu nvarchar(500) [null]
+  ngay_tao datetime2 [not null]
+}
+
+Table phieu_kiem_ke {
+  id uniqueidentifier [pk]
+  ma_phieu nvarchar(50) [not null, unique]
+  nguoi_tao_id uniqueidentifier [not null]
+  ngay_kiem_ke date [not null]
+  trang_thai nvarchar(20) [not null, note: 'CHECK: DRAFT | IN_PROGRESS | COMPLETED | CANCELLED']
+  ghi_chu nvarchar(1000) [null]
+  ngay_tao datetime2 [not null]
+}
+
+Table chi_tiet_kiem_ke {
+  id uniqueidentifier [pk]
+  phieu_kiem_ke_id uniqueidentifier [not null]
+  ton_kho_id uniqueidentifier [not null]
+  so_day_he_thong int [not null]
+  so_day_thuc_te int [not null]
+  so_vo_he_thong int [not null]
+  so_vo_thuc_te int [not null]
+  chenh_lech_day int [not null]
+  chenh_lech_vo int [not null]
+  ghi_chu nvarchar(500) [null]
+}
+
+// =============================================================================
+// 3. NHÓM BÁN HÀNG, GIAO GAS & CỔNG CỬA HÀNG 3D
+// =============================================================================
+
+Table don_dat_khach {
+  id uniqueidentifier [pk]
+  ma_don nvarchar(50) [not null, unique]
+  khach_hang_id uniqueidentifier [not null]
+  nhan_vien_phan_cong_id uniqueidentifier [null]
+  dia_chi_giao nvarchar(500) [not null]
+  vi_do float [null]
+  kinh_do float [null]
+  tong_tien float [not null]
+  trang_thai varchar(20) [not null, note: 'QUOTE_REQUESTED | QUOTED | PENDING | ASSIGNED | DELIVERING | COMPLETED | REJECTED | CANCELLED']
+  ly_do_huy nvarchar(500) [null]
+  ghi_chu nvarchar(1000) [null]
+  ngay_tao datetime2 [not null]
+  ngay_cap_nhat datetime2 [not null]
+
+  Indexes {
+    trang_thai [name: 'IX_DonDatKhach_TrangThai']
+    nhan_vien_phan_cong_id [name: 'IX_DonDatKhach_NhanVien']
+  }
+}
+
+Table chi_tiet_don_khach {
+  id uniqueidentifier [pk]
+  don_khach_id uniqueidentifier [not null]
+  ton_kho_id uniqueidentifier [not null]
+  so_luong int [not null]
+  don_gia float [not null]
+  thanh_tien float [not null]
+}
+
+Table bao_cao_giao_hang {
+  id uniqueidentifier [pk]
+  nhan_vien_id uniqueidentifier [not null]
+  khach_hang_id uniqueidentifier [null]
+  ton_kho_id uniqueidentifier [not null]
+  don_khach_id uniqueidentifier [null, note: 'Tham chiếu mềm tới don_dat_khach.id (chưa có FK cứng trong DB)']
+  ngay_giao date [not null]
+  ten_khach nvarchar(255) [not null]
+  so_luong int [not null]
+  vo_tra_lai int [not null]
+  vo_hu int [not null]
+  don_gia float [not null]
+  tong_tien float [not null]
+  thuc_nhan float [not null]
+  trang_thai_thanh_toan varchar(20) [not null, note: 'CHECK: PAID | DEBT']
+  duong_dan_bien_lai varchar(500) [null]
+  ghi_chu nvarchar(max) [null]
+  ngay_tao datetime2 [not null]
+  ngay_cap_nhat datetime2 [not null]
+
+  Indexes {
+    (nhan_vien_id, ngay_giao) [name: 'IX_BaoCaoGH_NhanVien_NgayGiao']
+    trang_thai_thanh_toan [name: 'IX_BaoCaoGH_TrangThaiTT']
+    ton_kho_id [name: 'IX_BaoCaoGH_TonKho']
+  }
+}
+
+Table chi_tiet_vo_thu_bao_cao {
+  id uniqueidentifier [pk]
+  bao_cao_id uniqueidentifier [not null]
+  ton_kho_id uniqueidentifier [not null]
+  so_vo_dat_chuan int [not null]
+  so_vo_hu int [not null]
+  la_vo_la bit [not null]
+  tien_bu_vo_la float [null]
+}
+
+Table cau_hinh_cua_hang {
+  khoa_cau_hinh varchar(100) [pk]
+  gia_tri nvarchar(max) [null]
+  ngay_cap_nhat datetime2 [not null]
+}
+
+// =============================================================================
+// 4. NHÓM TÀI CHÍNH, CHI PHÍ & LƯƠNG
+// =============================================================================
+
+Table chi_phi {
+  id uniqueidentifier [pk]
+  nhan_vien_id uniqueidentifier [not null]
+  ngay_chi date [not null]
+  mo_ta nvarchar(500) [not null]
+  so_tien float [not null]
+  ghi_chu nvarchar(max) [null]
+  ngay_tao datetime2 [not null]
+  ngay_cap_nhat datetime2 [not null]
+
+  Indexes {
+    (nhan_vien_id, ngay_chi) [name: 'IX_ChiPhi_NhanVien_NgayChi']
+  }
+}
+
+Table cau_hinh_hoa_hong {
+  id uniqueidentifier [pk]
+  ton_kho_id uniqueidentifier [not null, unique]
+  hoa_hong_moi_don float [not null]
+  nguong_moc_thuong int [null]
+  tien_thuong_moc float [null]
+  ngay_cap_nhat datetime2 [not null]
+}
+
+Table cong_thuc_luong {
+  id uniqueidentifier [pk]
+  ten nvarchar(255) [not null]
+  bieu_thuc varchar(1000) [not null]
+  hieu_luc bit [not null]
+  ngay_hieu_luc date [not null]
+  mo_ta nvarchar(1000) [null]
+  ngay_tao datetime2 [not null]
+  ngay_cap_nhat datetime2 [not null]
+}
+
+Table bang_luong_thang {
+  id uniqueidentifier [pk]
+  nhan_vien_id uniqueidentifier [not null]
+  cong_thuc_luong_id uniqueidentifier [null]
+  thang varchar(7) [not null, note: 'YYYY-MM']
+  ngay_cong float [not null]
+  he_so_tang_ca float [not null]
+  thuong float [not null]
+  tong_hoa_hong float [not null]
+  luong_tinh float [not null]
+  da_chot bit [not null]
+  thoi_gian_chot datetime2 [null]
+  nguoi_chot nvarchar(100) [null]
+  ngay_cap_nhat datetime2 [not null]
+
+  Indexes {
+    (nhan_vien_id, thang) [unique, name: 'UK_BangLuong_NhanVien_Thang']
+  }
+}
+
+// =============================================================================
+// 5. BẢNG CŨ CÒN TỒN TẠI TRONG SQL SERVER (Chưa map Entity trên nhánh fixFull/lac)
+// =============================================================================
+
+Table nhat_ky_kho {
+  id uniqueidentifier [pk]
+  ton_kho_id uniqueidentifier [not null]
+  nha_cung_cap_id uniqueidentifier [null]
+  nguoi_thuc_hien_id uniqueidentifier [not null]
+  loai_giao_dich nvarchar(20) [not null, note: 'CHECK: IMPORT | SALE | ADJUST | STOCKTAKE']
+  chieu_ton nvarchar(10) [null, note: 'CHECK: FULL | EMPTY']
+  bien_dong int [not null]
+  truoc_khi int [not null]
+  sau_khi int [not null]
+  ma_tham_chieu nvarchar(100) [null]
+  ghi_chu nvarchar(500) [null]
+  ngay_tao datetime2 [not null]
+}
+
+Table nhat_ky_thay_doi {
+  id uniqueidentifier [pk]
+  nguoi_thuc_hien_id uniqueidentifier [not null]
+  loai_tai_lieu nvarchar(50) [not null]
+  tai_lieu_id uniqueidentifier [not null, note: 'Polymorphic ID theo loai_tai_lieu']
+  ma_tai_lieu nvarchar(100) [null]
+  loai_hanh_dong nvarchar(20) [not null]
+  ly_do nvarchar(1000) [not null]
+  du_lieu_cu nvarchar(max) [null]
+  du_lieu_moi nvarchar(max) [null]
+  ngay_tao datetime2 [not null]
+
+  Indexes {
+    (loai_tai_lieu, tai_lieu_id) [name: 'IX_NhatKyTD_Loai_TaiLieu']
+  }
+}
+
+// =============================================================================
+// KHÓA NGOẠI THỰC TẾ TRONG DATABASE (32 Foreign Keys)
+// =============================================================================
+
+Ref: khach_hang.nguoi_dung_id > nguoi_dung.id
+Ref: vi_tri_nhan_vien.nhan_vien_id - nguoi_dung.id
+Ref: thong_bao.nguoi_nhan_id > nguoi_dung.id
+
+Ref: mat_hang_ncc.nha_cung_cap_id > nha_cung_cap.id
+Ref: don_nhap_hang.nha_cung_cap_id > nha_cung_cap.id
+Ref: don_nhap_hang.nguoi_tao_id > nguoi_dung.id
+Ref: chi_tiet_don_nhap.don_nhap_id > don_nhap_hang.id
+Ref: chi_tiet_don_nhap.ton_kho_id > ton_kho.id
+
+Ref: giao_dich_vo_ncc.nha_cung_cap_id > nha_cung_cap.id
+Ref: giao_dich_vo_ncc.don_nhap_id > don_nhap_hang.id
+Ref: giao_dich_vo_ncc.ton_kho_id > ton_kho.id
+Ref: giao_dich_vo_ncc.nguoi_thuc_hien_id > nguoi_dung.id
+
+Ref: phieu_kiem_ke.nguoi_tao_id > nguoi_dung.id
+Ref: chi_tiet_kiem_ke.phieu_kiem_ke_id > phieu_kiem_ke.id
+Ref: chi_tiet_kiem_ke.ton_kho_id > ton_kho.id
+
+Ref: don_dat_khach.khach_hang_id > khach_hang.id
+Ref: don_dat_khach.nhan_vien_phan_cong_id > nguoi_dung.id
+Ref: chi_tiet_don_khach.don_khach_id > don_dat_khach.id
+Ref: chi_tiet_don_khach.ton_kho_id > ton_kho.id
+
+Ref: bao_cao_giao_hang.nhan_vien_id > nguoi_dung.id
+Ref: bao_cao_giao_hang.khach_hang_id > khach_hang.id
+Ref: bao_cao_giao_hang.ton_kho_id > ton_kho.id
+// Nếu muốn vẽ thêm đường nối logic giữa đơn đặt hàng online và phiếu giao, bỏ dấu // ở dòng dưới:
+// Ref: bao_cao_giao_hang.don_khach_id > don_dat_khach.id
+
+Ref: chi_tiet_vo_thu_bao_cao.bao_cao_id > bao_cao_giao_hang.id
+Ref: chi_tiet_vo_thu_bao_cao.ton_kho_id > ton_kho.id
+
+Ref: chi_phi.nhan_vien_id > nguoi_dung.id
+Ref: cau_hinh_hoa_hong.ton_kho_id - ton_kho.id
+Ref: bang_luong_thang.nhan_vien_id > nguoi_dung.id
+Ref: bang_luong_thang.cong_thuc_luong_id > cong_thuc_luong.id
+
+Ref: nhat_ky_kho.ton_kho_id > ton_kho.id
+Ref: nhat_ky_kho.nha_cung_cap_id > nha_cung_cap.id
+Ref: nhat_ky_kho.nguoi_thuc_hien_id > nguoi_dung.id
+Ref: nhat_ky_thay_doi.nguoi_thuc_hien_id > nguoi_dung.id
+
+// =============================================================================
+// PHÂN NHÓM TRỰC QUAN TRÊN DBDIAGRAM.IO
+// =============================================================================
+
+TableGroup nhom_nguoi_dung_khach_hang {
+  nguoi_dung
+  khach_hang
+  vi_tri_nhan_vien
+  thong_bao
+}
+
+TableGroup nhom_kho_va_nha_cung_cap {
+  ton_kho
+  nha_cung_cap
+  mat_hang_ncc
+  don_nhap_hang
+  chi_tiet_don_nhap
+  giao_dich_vo_ncc
+  phieu_kiem_ke
+  chi_tiet_kiem_ke
+}
+
+TableGroup nhom_ban_hang_va_3d {
+  don_dat_khach
+  chi_tiet_don_khach
+  bao_cao_giao_hang
+  chi_tiet_vo_thu_bao_cao
+  cau_hinh_cua_hang
+}
+
+TableGroup nhom_tai_chinh_va_luong {
+  chi_phi
+  cau_hinh_hoa_hong
+  cong_thuc_luong
+  bang_luong_thang
+}
+
+TableGroup bang_cu_trong_db {
+  nhat_ky_kho
+  nhat_ky_thay_doi
+}

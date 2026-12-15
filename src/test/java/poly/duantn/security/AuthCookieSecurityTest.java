@@ -46,6 +46,7 @@ public class AuthCookieSecurityTest {
     @Mock private CustomerRegistrationService customerRegistrationService;
     @Mock private PublicCatalogService publicCatalogService;
     @Mock private FilterChain filterChain;
+    @Mock private poly.duantn.service.AuthorizationService authorizationService;
 
     private JwtUtil jwtUtil;
     private AuthCookieService authCookieService;
@@ -65,8 +66,8 @@ public class AuthCookieSecurityTest {
         ReflectionTestUtils.setField(authCookieService, "sameSite", "Lax");
         ReflectionTestUtils.setField(authCookieService, "jwtExpirationMs", 86400000L);
 
-        jwtFilter = new JwtAuthenticationFilter(jwtUtil, userRepository, authCookieService);
-        authController = new AuthController(userRepository, passwordEncoder, jwtUtil, customerRegistrationService, authCookieService);
+        jwtFilter = new JwtAuthenticationFilter(jwtUtil, userRepository, authCookieService, authorizationService);
+        authController = new AuthController(userRepository, passwordEncoder, jwtUtil, customerRegistrationService, authCookieService, authorizationService);
         publicCatalogController = new PublicCatalogController(publicCatalogService, customerRegistrationService, authCookieService);
         SecurityContextHolder.clearContext();
     }

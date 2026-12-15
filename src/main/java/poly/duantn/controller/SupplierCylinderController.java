@@ -4,12 +4,13 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import poly.duantn.dto.ApiResponse;
 import poly.duantn.dto.SupplierCylinderSummaryResponse;
 import poly.duantn.dto.SupplierCylinderTransactionRequest;
 import poly.duantn.dto.SupplierCylinderTransactionResponse;
+import poly.duantn.entity.enums.PermissionCode;
+import poly.duantn.security.RequirePermission;
 import poly.duantn.service.SupplierCylinderService;
 
 import java.util.List;
@@ -22,7 +23,6 @@ import java.util.UUID;
 @RequestMapping("/api/v1/suppliers")
 @RequiredArgsConstructor
 @Slf4j
-@PreAuthorize("hasAnyRole('ADMIN', 'EMPLOYEE')")
 public class SupplierCylinderController {
 
     private final SupplierCylinderService supplierCylinderService;
@@ -32,6 +32,7 @@ public class SupplierCylinderController {
      * GET /api/v1/suppliers/cylinders/summary?keyword=...
      */
     @GetMapping("/cylinders/summary")
+    @RequirePermission(PermissionCode.CYLINDER_MOVEMENT_VIEW)
     public ResponseEntity<ApiResponse<List<SupplierCylinderSummaryResponse>>> getSummary(
             @RequestParam(required = false) String keyword
     ) {
@@ -47,6 +48,7 @@ public class SupplierCylinderController {
      * GET /api/v1/suppliers/{supplierId}/cylinders
      */
     @GetMapping("/{supplierId}/cylinders")
+    @RequirePermission(PermissionCode.CYLINDER_MOVEMENT_VIEW)
     public ResponseEntity<ApiResponse<List<SupplierCylinderTransactionResponse>>> getHistory(
             @PathVariable UUID supplierId
     ) {
@@ -61,6 +63,7 @@ public class SupplierCylinderController {
      * POST /api/v1/suppliers/{supplierId}/cylinders
      */
     @PostMapping("/{supplierId}/cylinders")
+    @RequirePermission(PermissionCode.CYLINDER_MOVEMENT_RECORD)
     public ResponseEntity<ApiResponse<SupplierCylinderTransactionResponse>> recordTransaction(
             @PathVariable UUID supplierId,
             @RequestBody SupplierCylinderTransactionRequest request

@@ -19,6 +19,11 @@ public enum CustomerOrderStatus {
     QUOTED("Đã báo giá"),
 
     /**
+     * Khách hàng đã xác nhận báo giá (bước trung gian trước khi giữ tồn)
+     */
+    CONFIRMED("Đã xác nhận"),
+
+    /**
      * Khách hàng đã xác nhận báo giá, chờ admin phân công shipper
      */
     PENDING("Chờ xác nhận"),
@@ -37,6 +42,16 @@ public enum CustomerOrderStatus {
      * Giao hàng và thu vỏ/thanh toán hoàn tất
      */
     COMPLETED("Hoàn thành"),
+
+    /**
+     * Đã giao một phần, phần còn lại chờ giao bù (không phải trạng thái cuối)
+     */
+    PARTIALLY_DELIVERED("Giao một phần"),
+
+    /**
+     * Giao thất bại, chờ điều phối lại (không phải trạng thái cuối)
+     */
+    FAILED("Giao thất bại"),
 
     /**
      * Khách hàng từ chối báo giá
@@ -71,10 +86,17 @@ public enum CustomerOrderStatus {
     public Set<CustomerOrderStatus> allowedNextStatuses() {
         return switch (this) {
             case QUOTE_REQUESTED -> EnumSet.of(QUOTED, CANCELLED);
-            case QUOTED -> EnumSet.of(PENDING, REJECTED, CANCELLED);
+            case QUOTED -> EnumSet.of(CONFIRMED, PENDING, REJECTED, CANCELLED);
+            case CONFIRMED -> EnumSet.of(PENDING, ASSIGNED, CANCELLED);
             case PENDING -> EnumSet.of(ASSIGNED, CANCELLED);
             case ASSIGNED -> EnumSet.of(ASSIGNED, DELIVERING, CANCELLED);
-            case DELIVERING -> EnumSet.of(COMPLETED, CANCELLED);
+            case DELIVERING -> EnumSet.of(
+                    COMPLETED, PARTIALLY_DELIVERED, FAILED, CANCELLED);
+            // P3-3: giao bù phần còn lại, hoặc đóng đơn sau khi đã giao đủ
+            case PARTIALLY_DELIVERED -> EnumSet.of(
+                    COMPLETED, PARTIALLY_DELIVERED, FAILED, CANCELLED);
+            // Giao thất bại có thể điều phối lại
+            case FAILED -> EnumSet.of(ASSIGNED, PENDING, CANCELLED);
             case COMPLETED, CANCELLED, REJECTED -> EnumSet.noneOf(CustomerOrderStatus.class);
         };
     }

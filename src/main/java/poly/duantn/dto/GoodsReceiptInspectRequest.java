@@ -1,0 +1,52 @@
+package poly.duantn.dto;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import lombok.*;
+
+import java.io.Serializable;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Phase 2 - P2-4: Kết quả kiểm tra chất lượng từng dòng phiếu nhận hàng.
+ * COUNTING → INSPECTED. Ràng buộc: good + damaged + returned = actualQuantity.
+ */
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class GoodsReceiptInspectRequest implements Serializable {
+
+    private static final long serialVersionUID = 1L;
+
+    @NotEmpty(message = "Danh sách kiểm tra không được để trống")
+    @Valid
+    private List<Item> items;
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Builder
+    public static class Item implements Serializable {
+
+        private static final long serialVersionUID = 1L;
+
+        @NotNull(message = "Dòng phiếu nhận hàng không được để trống")
+        private UUID itemId;
+
+        @NotNull(message = "Số lượng đạt không được để trống")
+        @Min(value = 0, message = "Số lượng đạt không được âm")
+        private Integer good;
+
+        @NotNull(message = "Số lượng hỏng không được để trống")
+        @Min(value = 0, message = "Số lượng hỏng không được âm")
+        private Integer damaged;
+
+        @NotNull(message = "Số lượng trả lại không được để trống")
+        @Min(value = 0, message = "Số lượng trả lại không được âm")
+        private Integer returned;
+    }
+}
