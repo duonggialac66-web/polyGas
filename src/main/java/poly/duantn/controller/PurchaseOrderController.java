@@ -11,6 +11,8 @@ import org.springframework.web.bind.annotation.*;
 import poly.duantn.dto.ApiResponse;
 import poly.duantn.dto.PurchaseOrderRequest;
 import poly.duantn.dto.PurchaseOrderResponse;
+import poly.duantn.dto.PurchaseOrderSupplierResponseRequest;
+import poly.duantn.dto.SupplierPriceHistoryResponse;
 import poly.duantn.aspect.Audit;
 import poly.duantn.entity.enums.PermissionCode;
 import poly.duantn.entity.enums.PurchaseOrderStatus;
@@ -125,7 +127,7 @@ public class PurchaseOrderController {
     }
 
     /**
-     * Phase 2 - P2-5: Gửi đơn đặt hàng NCC (DRAFT -> SUBMITTED)
+     * Trình duyệt nội bộ đơn đặt hàng NCC (DRAFT -> SUBMITTED)
      * POST /api/v1/purchase-orders/{id}/submit
      */
     @PostMapping("/{id}/submit")
@@ -138,11 +140,11 @@ public class PurchaseOrderController {
         String username = authentication != null ? authentication.getName() : null;
         log.info("API POST /api/v1/purchase-orders/{}/submit - user={}", id, username);
         PurchaseOrderResponse updated = purchaseOrderService.submit(id, username);
-        return ResponseEntity.ok(ApiResponse.ok(updated, "Gửi đơn đặt hàng NCC thành công"));
+        return ResponseEntity.ok(ApiResponse.ok(updated, "Trình duyệt nội bộ đơn đặt hàng NCC thành công"));
     }
 
     /**
-     * Phase 2 - P2-5: Duyệt đơn đặt hàng NCC (SUBMITTED -> CONFIRMED)
+     * Duyệt nội bộ đơn đặt hàng NCC (SUBMITTED -> AWAITING_SUPPLIER: Chờ NCC xác nhận)
      * POST /api/v1/purchase-orders/{id}/approve
      */
     @PostMapping("/{id}/approve")
@@ -155,7 +157,40 @@ public class PurchaseOrderController {
         String username = authentication != null ? authentication.getName() : null;
         log.info("API POST /api/v1/purchase-orders/{}/approve - user={}", id, username);
         PurchaseOrderResponse updated = purchaseOrderService.approve(id, username);
-        return ResponseEntity.ok(ApiResponse.ok(updated, "Duyệt đơn đặt hàng NCC thành công"));
+        return ResponseEntity.ok(ApiResponse.ok(updated, "Duyệt nội bộ thành công, đang chờ NCC xác nhận"));
+    }
+
+    /**
+     * Ghi nhận phản hồi từ Nhà cung cấp: Xác nhận (kèm chia đợt) / Từ chối / Báo giá lại
+     * POST /api/v1/purchase-orders/{id}/supplier-response
+     */
+    @PostMapping("/{id}/supplier-response")
+    @RequirePermission(PermissionCode.PURCHASE_ORDER_UPDATE)
+    @Audit(action = "PO_SUPPLIER_RESPONSE", entity = "PurchaseOrder")
+    public ResponseEntity<ApiResponse<PurchaseOrderResponse>> recordSupplierResponse(
+            @PathVariable UUID id,
+            @Valid @RequestBody PurchaseOrderSupplierResponseRequest request,
+            Authentication authentication
+    ) {
+        String username = authentication != null ? authentication.getName() : null;
+        log.info("API POST /api/v1/purchase-orders/{}/supplier-response - type={}, user={}",
+                id, request != null ? request.getResponseType() : null, username);
+        PurchaseOrderResponse updated = purchaseOrderService.recordSupplierResponse(id, request, username);
+        return ResponseEntity.ok(ApiResponse.ok(updated, "Đã ghi nhận phản hồi từ nhà cung cấp"));
+    }
+
+    /**
+     * Xem lịch sử giá gần nhất của nhà cung cấp
+     * GET /api/v1/purchase-orders/supplier-price-history?supplierId=...&inventoryId=...
+     */
+    @GetMapping("/supplier-price-history")
+    @RequirePermission(PermissionCode.PURCHASE_ORDER_VIEW)
+    public ResponseEntity<ApiResponse<List<SupplierPriceHistoryResponse>>> getSupplierPriceHistory(
+            @RequestParam UUID supplierId,
+            @RequestParam(required = false) UUID inventoryId
+    ) {
+        List<SupplierPriceHistoryResponse> list = purchaseOrderService.getSupplierPriceHistory(supplierId, inventoryId);
+        return ResponseEntity.ok(ApiResponse.ok(list, "Lấy lịch sử giá nhà cung cấp thành công"));
     }
 
     /**

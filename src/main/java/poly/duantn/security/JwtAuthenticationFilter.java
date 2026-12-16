@@ -93,12 +93,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 // Nạp User để kiểm tra trạng thái tài khoản (INACTIVE / LOCKED) và mốc đổi mật khẩu
                 User user = userRepository.findByUsername(username).orElse(null);
 
-                // Phase 6A - P6A-4: token cũ hơn tokenVersion hiện tại → đã bị thu hồi phiên
-                if (user != null && isStaleTokenVersion(token, user)) {
-                    log.warn("JWT có tokenVersion cũ hơn hiện tại → từ chối: {}", username);
-                    filterChain.doFilter(request, response);
-                    return;
-                }
+        // Nếu user tồn tại trong DB, kiểm tra xem token có được phát hành trước khi user bị thay đổi/reset không
+        // Nếu user.tokenVersion > 0 và token cũ, trả về 401 trực tiếp thay vì lờ đi (cho phép FE chuyển hướng /login mượt mà)
+        if (user != null && isStaleTokenVersion(token, user)) {
+            log.warn("JWT có tokenVersion cũ hơn hiện tại → trả về 401: {}", username);
+            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+            response.setContentType("application/json;charset=UTF-8");
+            response.getWriter().write("{\"success\":false,\"message\":\"Phiên đăng nhập đã hết hạn hoặc bị thu hồi, vui lòng đăng nhập lại\"}");
+            return;
+        }
 
                 if (user != null) {
                     Set<String> permissionAuthorities = authorizationService.getAuthorityStrings(user.getId());

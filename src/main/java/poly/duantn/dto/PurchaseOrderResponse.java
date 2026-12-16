@@ -39,6 +39,10 @@ public class PurchaseOrderResponse {
     private Double totalAmount;
     private String notes;
     private List<PurchaseOrderItemResponse> items;
+    /** Lịch sử phản hồi NCC (xác nhận / từ chối / báo giá) */
+    private List<SupplierResponseDto> supplierResponses;
+    /** Các đợt giao hàng NCC đã xác nhận (chia đợt) */
+    private List<DeliveryBatchDto> deliveries;
     private LocalDateTime createdAt;
 
     public static PurchaseOrderResponse fromEntity(PurchaseOrder po) {
@@ -80,6 +84,26 @@ public class PurchaseOrderResponse {
         } catch (Exception ignored) {
         }
 
+        List<SupplierResponseDto> responseDtos = Collections.emptyList();
+        try {
+            if (po.getSupplierResponses() != null) {
+                responseDtos = po.getSupplierResponses().stream()
+                        .map(SupplierResponseDto::fromEntity)
+                        .collect(Collectors.toList());
+            }
+        } catch (Exception ignored) {
+        }
+
+        List<DeliveryBatchDto> deliveryDtos = Collections.emptyList();
+        try {
+            if (po.getDeliveries() != null) {
+                deliveryDtos = po.getDeliveries().stream()
+                        .map(DeliveryBatchDto::fromEntity)
+                        .collect(Collectors.toList());
+            }
+        } catch (Exception ignored) {
+        }
+
         return PurchaseOrderResponse.builder()
                 .id(po.getId())
                 .orderCode(po.getOrderCode())
@@ -97,6 +121,8 @@ public class PurchaseOrderResponse {
                 .totalAmount(po.getTotalAmount())
                 .notes(po.getNotes())
                 .items(itemResponses)
+                .supplierResponses(responseDtos)
+                .deliveries(deliveryDtos)
                 .createdAt(po.getCreatedAt())
                 .build();
     }

@@ -17,5 +17,8 @@ public class SupplierCylinderTransactionRequest {
      */
     private Integer quantityChange;
 
+    /** Loại bình/kho áp dụng cho giao dịch (tuỳ chọn — để cập nhật số dư nợ vỏ theo loại bình) */
+    private String containerType;
+
     private String notes;
 }

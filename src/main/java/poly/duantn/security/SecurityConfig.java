@@ -55,6 +55,8 @@ public class SecurityConfig {
                         "/api/v1/auth/logout",
                         "/api/v1/public/**"
                 ).permitAll()
+                // WebSocket endpoint — không cần token (authen qua STOMP headers nếu cần)
+                .requestMatchers("/api/ws/**").permitAll()
                 // Static frontend assets & ảnh biên lai tải lên — không cần token
                 .requestMatchers("/", "/index.html", "/assets/**", "/uploads/**", "/favicon.ico").permitAll()
                 // Tất cả API còn lại (bao gồm /api/v1/auth/me, /change-password, /register) — cần JWT hợp lệ

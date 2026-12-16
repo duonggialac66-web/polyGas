@@ -23,6 +23,13 @@ export const CUSTOMER_ORDER_STATUS_META = {
     dot: 'bg-violet-500',
     step: 1
   },
+  CONFIRMED: {
+    label: 'Đã xác nhận',
+    short: 'Đã xác nhận',
+    badge: 'bg-teal-50 text-teal-700 border-teal-200',
+    dot: 'bg-teal-500',
+    step: 2
+  },
   PENDING: {
     label: 'Chờ xác nhận',
     short: 'Chờ xác nhận',
@@ -50,6 +57,20 @@ export const CUSTOMER_ORDER_STATUS_META = {
     badge: 'bg-emerald-50 text-emerald-700 border-emerald-200',
     dot: 'bg-emerald-500',
     step: 5
+  },
+  PARTIALLY_DELIVERED: {
+    label: 'Giao một phần',
+    short: 'Giao một phần',
+    badge: 'bg-amber-50 text-amber-700 border-amber-200',
+    dot: 'bg-amber-500',
+    step: 4
+  },
+  FAILED: {
+    label: 'Giao thất bại',
+    short: 'Giao thất bại',
+    badge: 'bg-rose-50 text-rose-700 border-rose-200',
+    dot: 'bg-rose-500',
+    step: -1
   },
   REJECTED: {
     label: 'Đã từ chối',

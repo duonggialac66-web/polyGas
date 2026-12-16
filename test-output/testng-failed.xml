@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE suite SYSTEM "https://testng.org/testng-1.0.dtd">
+<suite name="Failed suite [Default suite]" guice-stage="DEVELOPMENT">
+  <test thread-count="5" name="Default test(failed)">
+    <classes>
+      <class name="poly.duantn.testng.integration.ApprovalWorkflowTest">
+        <methods>
+          <include name="testQueryApprovalHistory"/>
+          <include name="testApprovalAuditTrail"/>
+          <include name="testRejectRequest"/>
+          <include name="springTestContextBeforeTestClass"/>
+          <include name="testMultiLevelApproval"/>
+          <include name="springTestContextBeforeTestMethod"/>
+          <include name="setUpBaseTest"/>
+          <include name="springTestContextPrepareTestInstance"/>
+          <include name="testOperationBelowThreshold"/>
+          <include name="testOperationAboveThresholdCreatesRequest"/>
+          <include name="testSetApprovalPolicy"/>
+          <include name="testApprovalRequestSubmitted"/>
+          <include name="testApprovalNotification"/>
+          <include name="springTestContextAfterTestClass"/>
+          <include name="springTestContextAfterTestMethod"/>
+          <include name="testApproveRequest"/>
+        </methods>
+      </class> <!-- poly.duantn.testng.integration.ApprovalWorkflowTest -->
+    </classes>
+  </test> <!-- Default test(failed) -->
+</suite> <!-- Failed suite [Default suite] -->

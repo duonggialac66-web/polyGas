@@ -25,6 +25,10 @@ public class User {
     @Column(name = "ten", nullable = false, columnDefinition = "NVARCHAR(255)")
     private String name;
 
+    public String getFullName() {
+        return name;
+    }
+
     @Column(name = "ten_dang_nhap", nullable = false, unique = true, length = 100)
     private String username;
 

@@ -32,6 +32,9 @@ public class UserResponse {
     private String avatarUrl;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    
+    // Dynamic role names from UserRole table (for new RBAC system)
+    private java.util.List<String> roleNames;
 
     public static UserResponse fromEntity(User user) {
         if (user == null) return null;

@@ -66,6 +66,16 @@ export const supplierCylinderService = {
   },
 
   /**
+   * Số dư công nợ vỏ tách theo từng loại bình của một NCC
+   * GET /api/v1/suppliers/{supplierId}/cylinders/balances
+   */
+  async getBalances(supplierId) {
+    const res = await apiClient.get(`/suppliers/${supplierId}/cylinders/balances`)
+    const data = unwrap(res)
+    return Array.isArray(data) ? data : []
+  },
+
+  /**
    * Ghi nhận giao dịch vỏ thủ công (RETURN hoặc ADJUST)
    * POST /api/v1/suppliers/{supplierId}/cylinders
    */
@@ -77,10 +87,11 @@ export const supplierCylinderService = {
   /**
    * Trả vỏ cho NCC: quantity là số vỏ trả (dương), backend nhận quantityChange âm
    */
-  async returnCylinders(supplierId, quantity, notes = '') {
+  async returnCylinders(supplierId, quantity, notes = '', containerType = null) {
     return this.recordTransaction(supplierId, {
       transactionType: 'RETURN',
       quantityChange: -Math.abs(Number(quantity) || 0),
+      containerType: containerType || null,
       notes: notes || null
     })
   },
@@ -88,10 +99,11 @@ export const supplierCylinderService = {
   /**
    * Điều chỉnh số dư: quantityChange âm = giảm nợ, dương = tăng nợ
    */
-  async adjustBalance(supplierId, quantityChange, notes = '') {
+  async adjustBalance(supplierId, quantityChange, notes = '', containerType = null) {
     return this.recordTransaction(supplierId, {
       transactionType: 'ADJUST',
       quantityChange: Number(quantityChange) || 0,
+      containerType: containerType || null,
       notes: notes || null
     })
   }

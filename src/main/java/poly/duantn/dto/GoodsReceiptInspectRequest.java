@@ -48,5 +48,17 @@ public class GoodsReceiptInspectRequest implements Serializable {
         @NotNull(message = "Số lượng trả lại không được để trống")
         @Min(value = 0, message = "Số lượng trả lại không được âm")
         private Integer returned;
+
+        /** Số lượng sai yêu cầu (sai loại bình / chủng loại) — tuỳ chọn, mặc định 0 */
+        @Min(value = 0, message = "Số lượng sai yêu cầu không được âm")
+        private Integer wrongType;
+
+        /** Số vỏ đổi trả thực tế cho NCC theo dòng — tuỳ chọn, mặc định 0 */
+        @Min(value = 0, message = "Số vỏ đổi trả không được âm")
+        private Integer emptyExchanged;
+
+        /** Số vỏ nợ phát sinh với NCC theo dòng — tuỳ chọn, mặc định 0 */
+        @Min(value = 0, message = "Số vỏ nợ không được âm")
+        private Integer emptyOwed;
     }
 }

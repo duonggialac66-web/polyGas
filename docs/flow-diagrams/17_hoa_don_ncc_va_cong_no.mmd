@@ -1,0 +1,75 @@
+flowchart TD
+    subgraph UI["Màn hình Hóa đơn NCC (/supplier-invoices)"]
+        I1["Mở /supplier-invoices<br/>GET /api/v1/supplier-invoices?status=&supplierId=&goodsReceiptId=&fromDate=&toDate="]
+        I2["Xem danh sách hóa đơn: số, ngày, NCC,<br/>GRN liên kết, tổng tiền, VAT, trạng thái"]
+        I3["Xem công nợ phải trả<br/>GET /supplier-invoices/payables<br/>GET /supplier-invoices/payables/total"]
+        I4{"Thao tác"}
+        I5["Tạo hóa đơn"]
+        I6{"Chọn nguồn tạo"}
+        I7["Từ GRN đã CONFIRMED (có thể là GRN theo đợt giao):<br/>chọn goodsReceiptId, nhập số/ngày hóa đơn, VAT,<br/>có thể để trống items để tự lấy hàng tốt (goodQuantity)"]
+        I8["Nhập tay: chọn supplierId,<br/>items dòng hàng, VAT, ghi chú"]
+        I9["POST /api/v1/supplier-invoices"]
+        I10["Xem đối chiếu với GRN<br/>GET /supplier-invoices/{id}/reconcile"]
+        I11["Ghi nhận hóa đơn vào công nợ<br/>POST /supplier-invoices/{id}/record"]
+        I12["Đánh dấu đã thanh toán<br/>POST /supplier-invoices/{id}/pay"]
+        I13["Hủy hóa đơn (bắt buộc lý do)<br/>POST /supplier-invoices/{id}/cancel {reason}"]
+        I14["Xem chi tiết: GET /supplier-invoices/{id}"]
+
+        I1 --> I2
+        I1 --> I3
+        I2 --> I4
+        I4 --> I5 --> I6
+        I6 --> I7 --> I9
+        I6 --> I8 --> I9
+        I4 --> I10
+        I4 --> I11
+        I4 --> I12
+        I4 --> I13
+        I4 --> I14
+    end
+
+    subgraph BE["Backend SupplierInvoiceServiceImpl"]
+        B1["Validate chung: invoiceNumber không rỗng,<br/>invoiceDate không rỗng, vatRate >= 0"]
+        B2{"Có goodsReceiptId?"}
+        B3["Tìm GRN; bắt buộc status CONFIRMED;<br/>supplier phải khớp GRN nếu có truyền;<br/>build line từ goods tốt GRN (goodQuantity);<br/>không tính hàng hỏng / sai YC / trả lại<br/>(tùy chọn ghi đè items, qty <= goodQuantity)"]
+        B4["Không có GRN: bắt buộc supplierId;<br/>build line nhập tay (inventoryId tùy chọn)"]
+        B5{"Có ít nhất 1 dòng?<br/>Số hóa đơn chưa tồn tại cho NCC?"}
+        B6["Báo lỗi 400/404"]
+        B7["Tạo SupplierInvoice status DRAFT<br/>recalculateTotals: subtotal, VAT, totalAmount"]
+        B8["record:<br/>nếu đã RECORDED trả luôn (idempotent);<br/>yêu cầu canTransitionTo(RECORDED);<br/>reconcile với GRN"]
+        B9{"Lệch tiền so với GRN và<br/>chưa có note lý do?"}
+        B10["Yêu cầu ghi chú lý do chênh lệch"]
+        B11["status = RECORDED, recordedBy/At<br/>→ trở thành công nợ phải trả (payables)"]
+        B12["markPaid: nếu đã PAID trả luôn;<br/>chỉ RECORDED → PAID, paidAt"]
+        B13["cancel: nếu đã CANCELLED trả luôn;<br/>chặn PAID; bắt buộc reason;<br/>status CANCELLED + note HỦY"]
+
+        B1 --> B2
+        B2 -->|"Có"| B3
+        B2 -->|"Không"| B4
+        B3 --> B5
+        B4 --> B5
+        B5 -->|"Không"| B6
+        B5 -->|"Có"| B7
+        B7 --> B8 --> B9
+        B9 -->|"Có"| B10
+        B9 -->|"Không"| B11
+        B11 --> B12
+        B11 --> B13
+        B7 --> B13
+    end
+
+    subgraph STATE["Vòng đời hóa đơn NCC"]
+        ST1["DRAFT"]
+        ST2["RECORDED (công nợ phải trả)"]
+        ST3["PAID (khóa)"]
+        ST4["CANCELLED (khóa)"]
+        ST1 -->|"record"| ST2
+        ST2 -->|"pay"| ST3
+        ST1 -->|"cancel + reason"| ST4
+        ST2 -->|"cancel + reason"| ST4
+    end
+
+    I9 --> B1
+    I11 --> B8
+    I12 --> B12
+    I13 --> B13

@@ -31,8 +31,8 @@ import java.util.UUID;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-@ToString(exclude = {"items"})
-@EqualsAndHashCode(exclude = {"items"})
+@ToString(exclude = {"items", "delivery"})
+@EqualsAndHashCode(exclude = {"items", "delivery"})
 public class GoodsReceiptNote {
 
     @Id
@@ -60,6 +60,11 @@ public class GoodsReceiptNote {
     @JoinColumn(name = "nha_cung_cap_id", nullable = false)
     private Supplier supplier;
 
+    /** Đợt giao NCC tương ứng (nếu NCC đã chia đợt) */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "dot_giao_id")
+    private PurchaseOrderDelivery delivery;
+
     /**
      * Người nhận hàng
      */
@@ -73,6 +78,16 @@ public class GoodsReceiptNote {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "nguoi_xac_nhan_id")
     private User confirmedBy;
+
+    /**
+     * Nhân viên kiểm kê / kiểm tra chất lượng (lưu khi inspect)
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "nguoi_kiem_tra_id")
+    private User inspectedBy;
+
+    @Column(name = "thoi_gian_kiem_tra")
+    private LocalDateTime inspectedAt;
 
     /**
      * Trạng thái: DRAFT, COUNTING, INSPECTED, CONFIRMED, CANCELLED

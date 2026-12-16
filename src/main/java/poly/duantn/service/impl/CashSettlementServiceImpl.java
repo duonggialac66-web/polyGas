@@ -4,7 +4,11 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import poly.duantn.dto.CloseShiftRequest;
+import poly.duantn.dto.ShiftDataResponse;
 import poly.duantn.entity.CashSettlement;
+import poly.duantn.entity.DeliveryReport;
+import poly.duantn.entity.Expense;
 import poly.duantn.entity.Payment;
 import poly.duantn.entity.User;
 import poly.duantn.entity.enums.PaymentCollectionStatus;
@@ -12,10 +16,14 @@ import poly.duantn.entity.enums.SettlementStatus;
 import poly.duantn.exception.BadRequestException;
 import poly.duantn.exception.ResourceNotFoundException;
 import poly.duantn.repository.CashSettlementRepository;
+import poly.duantn.repository.DeliveryReportRepository;
+import poly.duantn.repository.ExpenseRepository;
 import poly.duantn.repository.PaymentRepository;
 import poly.duantn.repository.UserRepository;
 import poly.duantn.service.CashSettlementService;
+import poly.duantn.service.RevenueSummaryService;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -36,6 +44,9 @@ public class CashSettlementServiceImpl implements CashSettlementService {
     private final CashSettlementRepository cashSettlementRepository;
     private final PaymentRepository paymentRepository;
     private final UserRepository userRepository;
+    private final DeliveryReportRepository deliveryReportRepository;
+    private final ExpenseRepository expenseRepository;
+    private final RevenueSummaryService revenueSummaryService;
 
     @Override
     @Transactional
@@ -197,5 +208,110 @@ public class CashSettlementServiceImpl implements CashSettlementService {
             return extra;
         }
         return current + " | " + extra;
+    }
+
+    // ============= Chốt ca nhân viên mới =============
+
+    @Override
+    @Transactional(readOnly = true)
+    public ShiftDataResponse getShiftData(UUID employeeId, LocalDate settlementDate) {
+        User employee = userRepository.findById(employeeId)
+                .orElseThrow(() -> new ResourceNotFoundException("Nhân viên", "id", employeeId));
+
+        LocalDate date = settlementDate != null ? settlementDate : LocalDate.now();
+
+        // Lấy danh sách delivery reports và expenses
+        List<DeliveryReport> deliveries = deliveryReportRepository.findByEmployeeIdAndReportDate(employeeId, date);
+        List<Expense> expenses = expenseRepository.findByEmployeeIdAndExpenseDate(employeeId, date);
+
+        // Tính tổng số đơn giao, tổng thu, tổng chi
+        int deliveryCount = deliveries.size();
+        BigDecimal totalCollected = BigDecimal.valueOf(deliveries.stream()
+                .mapToDouble(d -> d.getActualReceived() != null ? d.getActualReceived() : 0.0)
+                .sum());
+        BigDecimal totalExpenses = BigDecimal.valueOf(expenses.stream()
+                .mapToDouble(e -> e.getAmount() != null ? e.getAmount() : 0.0)
+                .sum());
+        BigDecimal expectedAmount = totalCollected.subtract(totalExpenses);
+
+        return ShiftDataResponse.builder()
+                .employeeId(employeeId)
+                .employeeName(employee.getName())
+                .settlementDate(date)
+                .deliveryCount(deliveryCount)
+                .totalCollected(totalCollected)
+                .totalExpenses(totalExpenses)
+                .expectedAmount(expectedAmount)
+                .build();
+    }
+
+    @Override
+    @Transactional
+    public CashSettlement closeShift(CloseShiftRequest request, String username) {
+        UUID employeeId = request.getEmployeeId();
+        LocalDate settlementDate = request.getSettlementDate() != null ? request.getSettlementDate() : LocalDate.now();
+        Double actualSubmitted = request.getSubmittedAmount() != null ? request.getSubmittedAmount().doubleValue() : null;
+
+        if (actualSubmitted == null || actualSubmitted < 0) {
+            throw new BadRequestException("Số tiền thực nộp không hợp lệ");
+        }
+
+        User employee = userRepository.findById(employeeId)
+                .orElseThrow(() -> new ResourceNotFoundException("Nhân viên", "id", employeeId));
+
+        // Kiểm tra xem đã có phiếu chốt ca chưa
+        cashSettlementRepository.findByShipperIdAndDate(employeeId, settlementDate).ifPresent(existing -> {
+            if (existing.getStatus() != SettlementStatus.REJECTED) {
+                throw new BadRequestException(
+                        "Nhân viên đã có phiếu chốt ca ngày " + settlementDate + " ở trạng thái "
+                                + existing.getStatus().getLabel());
+            }
+        });
+
+        // Lấy shift data
+        ShiftDataResponse shiftData = getShiftData(employeeId, settlementDate);
+
+        // Tạo phiếu chốt ca
+        BigDecimal expAmt = shiftData.getExpectedAmount() != null ? shiftData.getExpectedAmount() : BigDecimal.ZERO;
+        BigDecimal subAmt = request.getSubmittedAmount();
+        CashSettlement settlement = CashSettlement.builder()
+                .shipper(employee) // Reusing shipper field for employee
+                .settlementDate(settlementDate)
+                .deliveryCount(shiftData.getDeliveryCount())
+                .totalCollected(shiftData.getTotalCollected() != null ? shiftData.getTotalCollected().doubleValue() : 0.0)
+                .totalExpenses(shiftData.getTotalExpenses() != null ? shiftData.getTotalExpenses().doubleValue() : 0.0)
+                .expectedAmount(expAmt.doubleValue())
+                .submittedAmount(subAmt.doubleValue())
+                .difference(subAmt.subtract(expAmt).doubleValue())
+                .status(SettlementStatus.CONFIRMED) // Auto-confirm shift closing
+                .note(request.getNotes())
+                .confirmedBy(resolveUser(username))
+                .confirmedAt(LocalDateTime.now())
+                .build();
+
+        CashSettlement saved = cashSettlementRepository.save(settlement);
+
+        // Ghi nhận vào revenue tracking system
+        try {
+            revenueSummaryService.recordCashSettlementRevenue(
+                    settlementDate,
+                    employee,
+                    shiftData.getTotalCollected() != null ? shiftData.getTotalCollected() : BigDecimal.ZERO,
+                    shiftData.getTotalExpenses() != null ? shiftData.getTotalExpenses() : BigDecimal.ZERO,
+                    saved.getId(),
+                    shiftData.getDeliveryCount()
+            );
+            log.info("[Shift Close] Đã ghi nhận doanh thu cho phiếu chốt ca {}", saved.getId());
+        } catch (Exception e) {
+            log.error("[Shift Close] Lỗi khi ghi nhận doanh thu: {}", e.getMessage(), e);
+            // Continue - không rollback transaction vì phiếu chốt ca vẫn hợp lệ
+        }
+
+        log.info("[Shift Close] Chốt ca {} ngày {} - {} đơn, thu {} đ, chi {} đ, nộp {} đ, chênh {} đ",
+                employee.getUsername(), settlementDate, shiftData.getDeliveryCount(),
+                shiftData.getTotalCollected(), shiftData.getTotalExpenses(),
+                actualSubmitted, settlement.getDifference());
+
+        return saved;
     }
 }

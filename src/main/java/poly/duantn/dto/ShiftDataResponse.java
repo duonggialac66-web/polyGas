@@ -1,0 +1,62 @@
+package poly.duantn.dto;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Response cho API lấy dữ liệu ca làm việc của nhân viên
+ */
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class ShiftDataResponse {
+    
+    private UUID employeeId;
+    private String employeeName;
+    private String employeeUsername;
+    private LocalDate settlementDate;
+    
+    // Delivery data
+    private Integer deliveryCount;
+    private BigDecimal totalCollected;
+    private List<DeliveryItem> deliveries;
+    
+    // Expense data
+    private List<ExpenseItem> expenses;
+    private BigDecimal totalExpenses;
+    
+    // Calculated amounts
+    private BigDecimal expectedAmount; // totalCollected - totalExpenses
+    
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Builder
+    public static class DeliveryItem {
+        private UUID deliveryReportId;
+        private String orderCode;
+        private BigDecimal amountCollected;
+        private String customerName;
+        private String deliveryTime;
+    }
+    
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Builder
+    public static class ExpenseItem {
+        private UUID expenseId;
+        private String expenseType;
+        private BigDecimal amount;
+        private String description;
+        private String category;
+    }
+}

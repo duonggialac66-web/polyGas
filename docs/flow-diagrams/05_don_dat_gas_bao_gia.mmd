@@ -1,0 +1,56 @@
+flowchart TD
+    subgraph KH["Khách hàng (CUSTOMER)"]
+        K1["Đặt đơn tại /shop/cart<br/>POST /customer-orders (isStaff=false)"]
+        K2["Đơn ở trạng thái QUOTE_REQUESTED<br/>unitPrice = 0, chờ báo giá"]
+        K3["Mở /shop/orders<br/>GET /customer-orders/my-orders"]
+        K4{"Xem báo giá"}
+        K5["Bấm Xác nhận báo giá<br/>POST /customer-orders/{id}/confirm"]
+        K6["Bấm Từ chối báo giá<br/>POST /customer-orders/{id}/reject"]
+        K7["Sửa đơn khi QUOTE_REQUESTED/PENDING<br/>PUT /customer-orders/{id}"]
+        K8["Hủy đơn khi QUOTE_REQUESTED/PENDING<br/>PATCH /{id}/status status=CANCELLED + cancelReason"]
+        K9["Xóa đơn ở QUOTE_REQUESTED / PENDING /<br/>CANCELLED / REJECTED: DELETE /{id}"]
+
+        K1 --> K2 --> K3 --> K4
+        K4 --> K5
+        K4 --> K6
+        K2 --> K7
+        K2 --> K8
+        K2 --> K9
+    end
+
+    subgraph AD["Nhân viên / Admin điều phối (/orders)"]
+        A1["Mở /orders<br/>GET /customer-orders?status=&customerId=&employeeId="]
+        A2["Chọn đơn QUOTE_REQUESTED"]
+        A3["Nhập đơn giá theo từng dòng bình<br/>POST /customer-orders/{id}/quote"]
+        A4["Cập nhật unitPrice, subtotal, tổng tiền<br/>Chuyển QUOTED"]
+        A5["Tạo đơn tại quầy (isStaff=true)<br/>POST /customer-orders"]
+        A6{"Trạng thái đơn"}
+        A7["PENDING - có sẵn giá, kiểm tra tồn ngay"]
+        A8["ASSIGNED - nếu chọn sẵn shipper<br/>(validate nhân viên + phạm vi dữ liệu)"]
+
+        A1 --> A2 --> A3 --> A4
+        A1 --> A5 --> A6
+        A6 -->|"Không chọn shipper"| A7
+        A6 -->|"Có assignedEmployeeId"| A8
+    end
+
+    subgraph BE["Backend xử lý"]
+        B1["submitQuote: chỉ cho QUOTE_REQUESTED<br/>khớp inventoryId để gán giá<br/>recalculateTotalAmount → QUOTED"]
+        B2["confirmOrRejectQuote: chỉ chủ đơn<br/>(verifyOrderAccess isStaff=false)<br/>chỉ khi đơn đang QUOTED"]
+        B3{"accept = true?"}
+        B4["validateStockAvailability:<br/>tồn bình đầy >= tổng số lượng đặt"]
+        B5["Đủ tồn → chuyển PENDING<br/>notifyStatusChange"]
+        B6["Thiếu tồn → lỗi 400, giữ QUOTED"]
+        B7["Từ chối → REJECTED<br/>notifyStatusChange"]
+        B8["Lưu đơn, phát thông báo trạng thái<br/>hiển thị kết quả cho người dùng"]
+
+        A4 --> B1 --> B2
+        K5 --> B2
+        K6 --> B2
+        B2 --> B3
+        B3 -->|"Có"| B4
+        B4 -->|"Đủ"| B5 --> B8
+        B4 -->|"Thiếu"| B6 --> B8
+        B3 -->|"Không"| B7 --> B8
+        B1 --> B8
+    end

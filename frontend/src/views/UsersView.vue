@@ -41,11 +41,11 @@
       </div>
 
       <div class="bg-white border border-slate-200 p-4 rounded-xl shadow-2xs">
-        <div class="text-[11px] font-semibold tracking-wider text-slate-600 uppercase mb-1">Tài Xế / Shipper</div>
+        <div class="text-[11px] font-semibold tracking-wider text-slate-600 uppercase mb-1">Tài Xế / Nhân Viên</div>
         <div class="text-2xl font-bold font-mono text-slate-900">
-          {{ shipperCount }} <span class="text-xs font-normal text-slate-400">nhân sự</span>
+          {{ employmentCount }} <span class="text-xs font-normal text-slate-400">nhân sự</span>
         </div>
-        <div class="text-[10px] text-slate-400 mt-1">Đội ngũ tác nghiệp ngoài tuyến</div>
+        <div class="text-[10px] text-slate-400 mt-1">Nhân viên nội bộ (không phải admin)</div>
       </div>
 
       <div class="bg-white border border-slate-200 p-4 rounded-xl shadow-2xs" :class="inactiveCount > 0 ? 'border-amber-300 bg-amber-50/15' : ''">
@@ -82,7 +82,7 @@
         >
           <option value="">Tất cả vai trò</option>
           <option value="ADMIN">Quản Trị Viên (ADMIN)</option>
-          <option value="EMPLOYEE">Nhân Viên Giao Gas (EMPLOYEE)</option>
+          <option value="EMPLOYEE">Nhân Viên (EMPLOYEE)</option>
         </select>
 
         <select 
@@ -147,7 +147,7 @@
                   class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold"
                   :class="roleBadgeClass(u.role)"
                 >
-                  {{ roleLabel(u.role) }}
+                  {{ roleLabel(u) }}
                 </span>
               </td>
               <td class="py-3 px-4 text-right font-mono font-semibold text-slate-800">
@@ -246,29 +246,69 @@
               />
             </div>
             <div>
-              <label class="block font-semibold text-slate-700 mb-1">Vai Trò Hệ Thống *</label>
-              <select 
-                v-model="form.role" 
-                required
-                :disabled="modal.isEdit && form.username === currentUsername"
-                class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:border-slate-800 transition-colors font-medium disabled:opacity-60"
-              >
-                <option value="EMPLOYEE">Nhân Viên Giao Gas (EMPLOYEE)</option>
-                <option value="ADMIN">Quản Trị Viên (ADMIN)</option>
-              </select>
+              <label class="block font-semibold text-slate-700 mb-1">Lương Cơ Bản (VNĐ/Tháng)</label>
+              <input 
+                type="number" 
+                v-model.number="form.baseSalary" 
+                min="0"
+                step="500000"
+                placeholder="VD: 8000000"
+                class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:border-slate-800 transition-colors"
+              />
             </div>
           </div>
 
+          <!-- Role Selection with Checkboxes -->
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">Lương Cơ Bản (VNĐ/Tháng)</label>
-            <input 
-              type="number" 
-              v-model.number="form.baseSalary" 
-              min="0"
-              step="500000"
-              placeholder="VD: 8000000"
-              class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:border-slate-800 transition-colors"
-            />
+            <label class="block font-semibold text-slate-700 mb-2">Phân quyền *</label>
+            <div class="bg-slate-50 border border-slate-200 rounded-lg p-3 max-h-64 overflow-y-auto">
+              <div v-if="roles.length === 0" class="text-xs text-slate-400 italic">
+                Đang tải vai trò...
+              </div>
+              <div v-else class="space-y-2">
+                <label 
+                  v-for="role in roles" 
+                  :key="role.id" 
+                  class="flex items-start gap-2 p-2 rounded hover:bg-white transition-colors cursor-pointer"
+                >
+                  <input 
+                    type="checkbox" 
+                    :value="role.id" 
+                    v-model="form.selectedRoles"
+                    class="mt-0.5 shrink-0"
+                  />
+                  <div class="flex-1 min-w-0">
+                    <div class="flex items-center gap-2">
+                      <span class="font-semibold text-slate-900 text-xs">{{ role.name }}</span>
+                      <span class="inline-flex px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                        {{ role.code }}
+                      </span>
+                      <span v-if="role.systemRole" class="inline-flex px-1.5 py-0.5 rounded text-[9px] font-bold bg-violet-50 text-violet-600 border border-violet-200">
+                        Hệ thống
+                      </span>
+                    </div>
+                    <div v-if="role.description" class="text-[10px] text-slate-500 mt-0.5">
+                      {{ role.description }}
+                    </div>
+                    <div class="flex flex-wrap gap-1 mt-1">
+                      <span 
+                        v-for="perm in (role.permissions || []).slice(0, 5)" 
+                        :key="perm"
+                        class="inline-flex px-1 py-0.5 rounded text-[9px] bg-white text-slate-500 border border-slate-200"
+                      >
+                        {{ perm }}
+                      </span>
+                      <span v-if="(role.permissions || []).length > 5" class="text-[9px] text-slate-400">
+                        +{{ (role.permissions || []).length - 5 }} quyền
+                      </span>
+                    </div>
+                  </div>
+                </label>
+              </div>
+            </div>
+            <div class="text-[10px] text-slate-500 mt-1">
+              ℹ️ Chọn 1 hoặc nhiều vai trò. Nhân viên sẽ có tất cả quyền của các vai trò được chọn.
+            </div>
           </div>
 
           <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
@@ -300,6 +340,7 @@ import apiClient from '../services/api.js'
 import { getUsername } from '../stores/auth.js'
 
 const users = ref([])
+const roles = ref([]) // All available roles from backend
 const loading = ref(false)
 const loadError = ref('')
 const keyword = ref('')
@@ -320,8 +361,9 @@ const form = reactive({
   username: '',
   password: '',
   phone: '',
-  role: 'EMPLOYEE',
-  baseSalary: 7000000
+  role: 'EMPLOYEE', // Keep as EMPLOYEE (backend enum)
+  baseSalary: 7000000,
+  selectedRoles: [] // Array of role IDs
 })
 
 function normalizeRole(role) {
@@ -329,27 +371,52 @@ function normalizeRole(role) {
 }
 
 function isCustomerUser(role) {
-  return normalizeRole(role) === 'CUSTOMER'
+  const r = normalizeRole(role)
+  return r === 'CUSTOMER'
 }
 
-function roleLabel(role) {
+function isInternalUser(role) {
+  const r = normalizeRole(role)
+  return r === 'ADMIN' || r === 'EMPLOYMENT' || r === 'EMPLOYEE' || r === 'OWNER'
+}
+
+// Get role label from user's actual role names (from backend response)
+function roleLabel(user) {
+  // New RBAC system: use roleNames from backend
+  if (user.roleNames && user.roleNames.length > 0) {
+    return user.roleNames.join(', ')
+  }
+  
+  // Fallback to legacy role enum
+  const role = user.role
+  if (Array.isArray(role)) {
+    return role.map(r => r.name || r.code || r).join(', ')
+  }
+  
   const r = normalizeRole(role)
   if (r === 'ADMIN') return 'ADMIN'
-  if (r === 'EMPLOYEE') return 'SHIPPER'
+  if (r === 'EMPLOYEE') return 'NHÂN VIÊN' // Changed label (not "SHIPPER")
   if (r === 'CUSTOMER') return 'KHÁCH HÀNG'
+  if (r === 'OWNER') return 'OWNER'
   return r || 'KHÔNG RÕ'
 }
 
 function roleBadgeClass(role) {
   const r = normalizeRole(role)
   if (r === 'ADMIN') return 'bg-indigo-50 text-indigo-700 border border-indigo-200'
+  if (r === 'OWNER') return 'bg-purple-50 text-purple-700 border border-purple-200'
   if (r === 'CUSTOMER') return 'bg-amber-50 text-amber-700 border border-amber-200'
   return 'bg-slate-100 text-slate-700 border border-slate-200'
 }
 
-const activeCount = computed(() => users.value.filter(u => u.status === 'ACTIVE').length)
-const inactiveCount = computed(() => users.value.filter(u => u.status === 'INACTIVE').length)
-const shipperCount = computed(() => users.value.filter(u => normalizeRole(u.role) === 'EMPLOYEE').length)
+const activeCount = computed(() => users.value.filter(u => u.status === 'ACTIVE' && isInternalUser(u.role)).length)
+const inactiveCount = computed(() => users.value.filter(u => u.status === 'INACTIVE' && isInternalUser(u.role)).length)
+const employmentCount = computed(() => {
+  return users.value.filter(u => {
+    const r = normalizeRole(u.role)
+    return r === 'EMPLOYEE' && isInternalUser(u.role)
+  }).length
+})
 
 function formatCurrency(amount) {
   if (amount === undefined || amount === null) return '0 ₫'
@@ -375,6 +442,23 @@ async function fetchUsers() {
   }
 }
 
+async function fetchRoles() {
+  try {
+    const res = await apiClient.get('/roles')
+    // Filter out CUSTOMER roles and system OWNER role
+    roles.value = (res.data || res || []).filter(r => {
+      // Exclude OWNER (system role)
+      if (r.systemRole && r.code === 'OWNER') return false
+      // Exclude CUSTOMER roles (managed separately)
+      if (r.code === 'CUSTOMER') return false
+      return true
+    })
+    console.log('✅ Loaded internal roles (ADMIN + EMPLOYMENT):', roles.value.length)
+  } catch (err) {
+    console.error('Lỗi tải danh sách vai trò:', err)
+  }
+}
+
 function openCreateModal() {
   modal.isOpen = true
   modal.isEdit = false
@@ -384,11 +468,12 @@ function openCreateModal() {
   form.username = ''
   form.password = ''
   form.phone = ''
-  form.role = 'EMPLOYEE'
+  form.role = 'EMPLOYEE' // Backend enum value
   form.baseSalary = 7500000
+  form.selectedRoles = []
 }
 
-function openEditModal(u) {
+async function openEditModal(u) {
   if (isCustomerUser(u.role)) {
     alert('Tài khoản khách hàng được quản lý riêng tại mục Khách Hàng, không sửa vai trò tại màn Nhân sự.')
     return
@@ -402,9 +487,20 @@ function openEditModal(u) {
   form.password = ''
   form.phone = u.phone || ''
   const normalized = normalizeRole(u.role)
-  form.role = normalized === 'ADMIN' ? 'ADMIN' : 'EMPLOYEE'
+  form.role = normalized === 'ADMIN' ? 'ADMIN' : 'EMPLOYEE' // Keep EMPLOYEE
   const salaryNum = Number(u.baseSalary)
   form.baseSalary = Number.isFinite(salaryNum) ? salaryNum : 0
+  
+  // Load user's current roles
+  try {
+    const res = await apiClient.get(`/users/${u.id}/roles`)
+    const userRoles = res.data || res || []
+    form.selectedRoles = userRoles.map(r => r.id || r.roleId)
+    console.log('✅ Loaded user roles:', form.selectedRoles)
+  } catch (err) {
+    console.error('Lỗi tải vai trò của user:', err)
+    form.selectedRoles = []
+  }
 }
 
 function closeModal() {
@@ -428,9 +524,33 @@ async function submitForm() {
     }
 
     if (modal.isEdit) {
+      // Update user basic info
       await apiClient.put(`/users/${modal.editId}`, payload)
+      
+      // Update user roles (replace all)
+      if (form.selectedRoles.length > 0) {
+        await apiClient.put(`/users/${modal.editId}/roles`, {
+          roleIds: form.selectedRoles
+        })
+      }
     } else {
-      await apiClient.post('/users', payload)
+      // Create user
+      const res = await apiClient.post('/users', payload)
+      const newUserId = res.data?.id || res.id
+      
+      // Assign roles to new user
+      if (newUserId && form.selectedRoles.length > 0) {
+        for (const roleId of form.selectedRoles) {
+          try {
+            await apiClient.post(`/users/${newUserId}/roles`, {
+              roleId: roleId,
+              validFrom: new Date().toISOString()
+            })
+          } catch (err) {
+            console.warn(`Failed to assign role ${roleId}:`, err)
+          }
+        }
+      }
     }
 
     closeModal()
@@ -457,5 +577,7 @@ async function handleToggleStatus(u) {
 
 onMounted(() => {
   fetchUsers()
+  fetchRoles()
 })
 </script>
+>

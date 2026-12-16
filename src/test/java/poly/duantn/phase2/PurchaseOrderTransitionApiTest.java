@@ -10,13 +10,18 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import poly.duantn.controller.PurchaseOrderController;
 import poly.duantn.dto.ApiResponse;
 import poly.duantn.dto.PurchaseOrderResponse;
+import poly.duantn.dto.PurchaseOrderSupplierResponseRequest;
+import poly.duantn.dto.SupplierPriceHistoryResponse;
 import poly.duantn.entity.enums.PurchaseOrderStatus;
+import poly.duantn.entity.enums.SupplierResponseType;
 import poly.duantn.service.PurchaseOrderService;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -49,16 +54,58 @@ class PurchaseOrderTransitionApiTest {
     }
 
     @Test
-    @DisplayName("TC-P2-5: POST /approve gọi service với username")
+    @DisplayName("TC-P2-5: POST /approve duyệt nội bộ → AWAITING_SUPPLIER chờ xác nhận từ NCC")
     void approve_delegates() {
         UUID id = UUID.randomUUID();
         when(purchaseOrderService.approve(id, "admin"))
-                .thenReturn(response(id, PurchaseOrderStatus.CONFIRMED));
+                .thenReturn(response(id, PurchaseOrderStatus.AWAITING_SUPPLIER));
 
         var response = controller.approve(id, auth);
 
-        assertEquals(PurchaseOrderStatus.CONFIRMED, response.getBody().getData().getStatus());
+        assertEquals(PurchaseOrderStatus.AWAITING_SUPPLIER, response.getBody().getData().getStatus());
         verify(purchaseOrderService).approve(id, "admin");
+    }
+
+    @Test
+    @DisplayName("POST /supplier-response gọi recordSupplierResponse với username")
+    void supplierResponse_delegates() {
+        UUID id = UUID.randomUUID();
+        PurchaseOrderSupplierResponseRequest req = new PurchaseOrderSupplierResponseRequest();
+        req.setResponseType(SupplierResponseType.CONFIRM);
+        req.setNote("NCC đồng ý giao 1 đợt");
+
+        when(purchaseOrderService.recordSupplierResponse(eq(id), any(PurchaseOrderSupplierResponseRequest.class), eq("admin")))
+                .thenReturn(response(id, PurchaseOrderStatus.CONFIRMED));
+
+        var response = controller.recordSupplierResponse(id, req, auth);
+
+        assertEquals(PurchaseOrderStatus.CONFIRMED, response.getBody().getData().getStatus());
+        verify(purchaseOrderService).recordSupplierResponse(id, req, "admin");
+    }
+
+    @Test
+    @DisplayName("GET /supplier-price-history trả lịch sử báo giá gần nhất của NCC")
+    void supplierPriceHistory_delegates() {
+        UUID supplierId = UUID.randomUUID();
+        UUID inventoryId = UUID.randomUUID();
+        List<SupplierPriceHistoryResponse> expected = List.of(
+                SupplierPriceHistoryResponse.builder()
+                        .id(UUID.randomUUID())
+                        .supplierId(supplierId)
+                        .inventoryId(inventoryId)
+                        .gasTypeName("Gas 12kg")
+                        .oldUnitPrice(280000d)
+                        .newUnitPrice(295000d)
+                        .build()
+        );
+        when(purchaseOrderService.getSupplierPriceHistory(supplierId, inventoryId)).thenReturn(expected);
+
+        var response = controller.getSupplierPriceHistory(supplierId, inventoryId);
+
+        assertNotNull(response.getBody());
+        assertEquals(1, response.getBody().getData().size());
+        assertEquals(295000d, response.getBody().getData().get(0).getNewUnitPrice());
+        verify(purchaseOrderService).getSupplierPriceHistory(supplierId, inventoryId);
     }
 
     @Test

@@ -1,0 +1,64 @@
+flowchart TD
+    subgraph UI["Màn hình Phê duyệt vượt ngưỡng (/approvals)"]
+        A1["Mở /approvals<br/>GET /api/v1/approvals?status=&type="]
+        A2["Xem danh sách yêu cầu:<br/>loại, entity, số tiền, người yêu cầu, lý do,<br/>trạng thái, người duyệt, bình luận"]
+        A3{"Chọn yêu cầu PENDING"}
+        A4["Duyệt: nhập bình luận bắt buộc<br/>POST /api/v1/approvals/{id}/approve {comment}"]
+        A5["Từ chối: nhập bình luận bắt buộc<br/>POST /api/v1/approvals/{id}/reject {comment}"]
+        A6["Hiển thị kết quả/lỗi validate"]
+
+        A1 --> A2 --> A3
+        A3 --> A4 --> A6 --> A1
+        A3 --> A5 --> A6
+    end
+
+    subgraph BE["Backend ApprovalServiceImpl"]
+        B1["checkAndRequest(type, entityType, entityId, amount, reason, username)"]
+        B2["Đọc ApprovalPolicy theo approvalType<br/>từ bảng chính sách"]
+        B3{"Có policy và requireApproval = true?"}
+        B4["Không cần duyệt → trả false"]
+        B5{"amount <= thresholdAmount?"}
+        B6["Dưới/bằng ngưỡng → trả false"]
+        B7{"Đã có yêu cầu APPROVED gần nhất cho<br/>cùng entityType + entityId + type<br/>và amount <= approvedAmount + 0.01?"}
+        B8["Giá trị nằm trong mức đã duyệt<br/>→ trả false (cho thực thi)"]
+        B9{"Đang có yêu cầu PENDING cho<br/>cùng đối tượng?"}
+        B10["Cập nhật amount nếu lệch > 0.01,<br/>vẫn chặn → trả true"]
+        B11["Tạo ApprovalRequest status PENDING<br/>requester, requestReason, requestedAt, amount"]
+        B12["Trả true (chặn nghiệp vụ)"]
+
+        B1 --> B2 --> B3
+        B3 -->|"Không"| B4
+        B3 -->|"Có"| B5
+        B5 -->|"Có"| B6
+        B5 -->|"Không"| B7
+        B7 -->|"Có"| B8
+        B7 -->|"Không"| B9
+        B9 -->|"Có"| B10
+        B9 -->|"Không"| B11 --> B12
+    end
+
+    subgraph DECIDE["Duyệt / Từ chối yêu cầu"]
+        D1["approve(requestId, comment, username)"]
+        D2{"Yêu cầu đang PENDING?<br/>Tìm thấy người duyệt?"}
+        D3["status = APPROVED<br/>approver, approvalComment, resolvedAt"]
+        D4["reject(requestId, comment, username)"]
+        D5{"Yêu cầu đang PENDING?"}
+        D6["status = REJECTED<br/>approver, approvalComment, resolvedAt"]
+        D7["Báo lỗi 400/404"]
+        D1 --> D2
+        D2 -->|"Có"| D3
+        D2 -->|"Không"| D7
+        D4 --> D5
+        D5 -->|"Có"| D6
+        D5 -->|"Không"| D7
+    end
+
+    subgraph INTEG["Tích hợp thực tế trong mã nguồn"]
+        I1["PURCHASE_ORDER - PO approve:<br/>tổng tiền > ngưỡng → tạo yêu cầu PENDING + chặn approve<br/>(báo mở màn Phê duyệt). Sau khi APPROVED,<br/>approve PO lần nữa → AWAITING_SUPPLIER (chờ NCC).<br/>NCC QUOTE làm tổng vượt giá trị đã duyệt →<br/>checkAndRequest lại, có thể quay về SUBMITTED để duyệt lại"]
+        I2["Các loại khác (INVENTORY_ADJUSTMENT,<br/>PRICE_EXCEPTION, COD_RECONCILIATION_DISCREPANCY,<br/>SUPPLIER_PAYMENT): hiện chỉ có enum/chính sách,<br/>chưa nối vào luồng nghiệp vụ tương ứng"]
+        I1 --> B1
+        I2 --> B1
+    end
+
+    A4 --> D1
+    A5 --> D4

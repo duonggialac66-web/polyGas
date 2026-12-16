@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { setAuthRedirectResolver } from '../services/api.js'
 import { authState, getRole as getAuthRole, initAuth, isLoggedIn } from '../stores/auth.js'
+import { hasPermission } from '../composables/usePermissions.js'
 
 // Tách bundle theo route (lazy-load) để bundle đầu vào nhẹ, trang nội bộ tải khi cần
 const LoginView = () => import('../views/LoginView.vue')
@@ -29,6 +30,13 @@ const ShopProfileView = () => import('../views/shop/ShopProfileView.vue')
 const ShopRegisterView = () => import('../views/shop/ShopRegisterView.vue')
 const ShipperOrdersView = () => import('../views/shop/ShipperOrdersView.vue')
 const DeliveryReportsView = () => import('../views/DeliveryReportsView.vue')
+const InventoryHistoryView = () => import('../views/InventoryHistoryView.vue')
+const GoodsReceiptView = () => import('../views/GoodsReceiptView.vue')
+const CodReconciliationView = () => import('../views/CodReconciliationView.vue')
+const CylinderDebtView = () => import('../views/CylinderDebtView.vue')
+const SupplierInvoiceView = () => import('../views/SupplierInvoiceView.vue')
+const ApprovalsView = () => import('../views/ApprovalsView.vue')
+const RolesView = () => import('../views/RolesView.vue')
 
 function getRole() {
   return getAuthRole()
@@ -121,7 +129,7 @@ const routes = [
     meta: { 
       title: 'Trung Tâm Điều Hành - PolyGas Enterprise', 
       requiresAuth: true,
-      roles: ['ADMIN', 'ROLE_ADMIN']
+      permission: 'DASHBOARD_VIEW'
     }
   },
   {
@@ -131,38 +139,38 @@ const routes = [
     meta: {
       title: 'Quản Lý Kho Gas & Vỏ Rỗng - PolyGas',
       requiresAuth: true,
-      roles: STAFF_ROLES
+      permission: 'INVENTORY_VIEW'
     }
   },
   {
     path: '/suppliers',
     name: 'Suppliers',
     component: SupplierView,
-    meta: { title: 'Nhà Cung Cấp Gas - PolyGas Enterprise', requiresAuth: true, roles: STAFF_ROLES }
+    meta: { title: 'Nhà Cung Cấp Gas - PolyGas Enterprise', requiresAuth: true, permission: 'SUPPLIER_VIEW' }
   },
   {
     path: '/supplier-debts',
     name: 'SupplierDebts',
     component: SupplierDebtView,
-    meta: { title: 'Sổ Công Nợ Vỏ Nhà Cung Cấp - PolyGas Enterprise', requiresAuth: true, roles: STAFF_ROLES }
+    meta: { title: 'Sổ Công Nợ Vỏ Nhà Cung Cấp - PolyGas Enterprise', requiresAuth: true, permission: 'SUPPLIER_CYLINDER_DEBT_VIEW' }
   },
   {
     path: '/purchase-orders',
     name: 'PurchaseOrders',
     component: PurchaseOrderView,
-    meta: { title: 'Đơn Đặt Hàng Nhà Cung Cấp - PolyGas Enterprise', requiresAuth: true, roles: STAFF_ROLES }
+    meta: { title: 'Đơn Đặt Hàng Nhà Cung Cấp - PolyGas Enterprise', requiresAuth: true, permission: 'PURCHASE_ORDER_VIEW' }
   },
   {
     path: '/stocktakes',
     name: 'Stocktakes',
     component: StocktakeView,
-    meta: { title: 'Phiếu Kiểm Kê Kho - PolyGas Enterprise', requiresAuth: true, roles: STAFF_ROLES }
+    meta: { title: 'Phiếu Kiểm Kê Kho - PolyGas Enterprise', requiresAuth: true, permission: 'STOCKTAKE_VIEW' }
   },
   {
     path: '/orders',
     name: 'Orders',
     component: OrderManagementView,
-    meta: { title: 'Điều Phối Đơn Đặt Gas - PolyGas Enterprise', requiresAuth: true, roles: STAFF_ROLES }
+    meta: { title: 'Điều Phối Đơn Đặt Gas - PolyGas Enterprise', requiresAuth: true, permission: 'ORDER_VIEW' }
   },
   {
     path: '/users',
@@ -171,7 +179,7 @@ const routes = [
     meta: {
       title: 'Quản Lý Nhân Sự & Phân Quyền - PolyGas Enterprise',
       requiresAuth: true,
-      roles: ['ADMIN', 'ROLE_ADMIN']
+      permission: 'USER_VIEW'
     }
   },
   {
@@ -181,7 +189,7 @@ const routes = [
     meta: {
       title: 'Quản Lý Lương & Hoa Hồng - PolyGas Enterprise',
       requiresAuth: true,
-      roles: ['ADMIN', 'ROLE_ADMIN']
+      permission: 'SALARY_VIEW'
     }
   },
   {
@@ -191,14 +199,14 @@ const routes = [
     meta: {
       title: 'Cấu Hình Cổng Cửa Hàng - PolyGas Enterprise',
       requiresAuth: true,
-      roles: ['ADMIN', 'ROLE_ADMIN']
+      permission: 'STOREFRONT_SETTINGS_VIEW'
     }
   },
   {
     path: '/customers',
     name: 'Customers',
     component: CustomersView,
-    meta: { title: 'Danh Bạ Khách Hàng - PolyGas', requiresAuth: true, roles: STAFF_ROLES }
+    meta: { title: 'Danh Bạ Khách Hàng - PolyGas', requiresAuth: true, permission: 'CUSTOMER_VIEW' }
   },
   {
     path: '/notifications',
@@ -222,25 +230,67 @@ const routes = [
     path: '/debts',
     name: 'Debts',
     component: DebtsView,
-    meta: { title: 'Sổ Nợ Cần Thu - PolyGas', requiresAuth: true, roles: STAFF_ROLES }
+    meta: { title: 'Sổ Nợ Cần Thu - PolyGas', requiresAuth: true, permission: 'CUSTOMER_CREDIT_VIEW' }
   },
   {
     path: '/expenses',
     name: 'Expenses',
     component: ExpensesView,
-    meta: { title: 'Chi Phí Vận Hành - PolyGas', requiresAuth: true, roles: STAFF_ROLES }
+    meta: { title: 'Chi Phí Vận Hành - PolyGas', requiresAuth: true, permission: 'EXPENSE_VIEW' }
+  },
+  {
+    path: '/inventory-history',
+    name: 'InventoryHistory',
+    component: InventoryHistoryView,
+    meta: { title: 'Lịch Sử Biến Động Kho - PolyGas Enterprise', requiresAuth: true, permission: 'INVENTORY_TRANSACTION_VIEW' }
+  },
+  {
+    path: '/goods-receipts',
+    name: 'GoodsReceipts',
+    component: GoodsReceiptView,
+    meta: { title: 'Phiếu Nhận Hàng (GRN) - PolyGas Enterprise', requiresAuth: true, permission: 'GOODS_RECEIPT_VIEW' }
+  },
+  {
+    path: '/cod-reconciliation',
+    name: 'CodReconciliation',
+    component: CodReconciliationView,
+    meta: { title: 'COD & Đối Soát Tiền Mặt - PolyGas Enterprise', requiresAuth: true, permission: 'PAYMENT_VIEW' }
+  },
+  {
+    path: '/cylinder-debts',
+    name: 'CylinderDebts',
+    component: CylinderDebtView,
+    meta: { title: 'Công Nợ Vỏ Bình Khách Hàng - PolyGas Enterprise', requiresAuth: true, permission: 'CYLINDER_DEBT_VIEW' }
+  },
+  {
+    path: '/supplier-invoices',
+    name: 'SupplierInvoices',
+    component: SupplierInvoiceView,
+    meta: { title: 'Hóa Đơn Nhà Cung Cấp - PolyGas Enterprise', requiresAuth: true, permission: 'INVOICE_VIEW' }
+  },
+  {
+    path: '/approvals',
+    name: 'Approvals',
+    component: ApprovalsView,
+    meta: { title: 'Phê Duyệt Vượt Ngưỡng - PolyGas Enterprise', requiresAuth: true, permission: 'APPROVAL_VIEW' }
+  },
+  {
+    path: '/roles',
+    name: 'Roles',
+    component: RolesView,
+    meta: { title: 'Vai Trò & Danh Mục Quyền - PolyGas Enterprise', requiresAuth: true, permission: 'ROLE_VIEW' }
   },
   {
     path: '/shipper/orders',
     name: 'ShipperOrders',
     component: ShipperOrdersView,
-    meta: { title: 'Đơn Hàng Shipper - PolyGas', requiresAuth: true, roles: ['EMPLOYEE', 'ROLE_EMPLOYEE', 'ADMIN', 'ROLE_ADMIN'] }
+    meta: { title: 'Đơn Hàng Shipper - PolyGas', requiresAuth: true, permission: 'DELIVERY_VIEW' }
   },
   {
     path: '/shipper/delivery-reports',
     name: 'DeliveryReports',
     component: DeliveryReportsView,
-    meta: { title: 'Báo Cáo Giao Gas - PolyGas', requiresAuth: true, roles: ['EMPLOYEE', 'ROLE_EMPLOYEE', 'ADMIN', 'ROLE_ADMIN'] }
+    meta: { title: 'Báo Cáo Giao Gas - PolyGas', requiresAuth: true, permission: 'DELIVERY_VIEW' }
   },
 
   // ===== CATCH ALL =====
@@ -287,6 +337,20 @@ router.beforeEach(async (to, from, next) => {
   // Route giới hạn vai trò (ví dụ: chỉ ADMIN)
   if (to.meta && to.meta.roles && !to.meta.roles.includes(getRole())) {
     return next(homeForRole())
+  }
+
+  // Route giới hạn quyền (permission-based access control)
+  if (to.meta && to.meta.permission) {
+    const requiredPermission = to.meta.permission
+    const role = getRole()
+    
+    // ADMIN/OWNER bypass permission check
+    if (role !== 'ADMIN' && role !== 'ROLE_ADMIN' && role !== 'OWNER' && role !== 'ROLE_OWNER') {
+      if (!hasPermission(requiredPermission)) {
+        console.warn(`Access denied: missing permission ${requiredPermission}`)
+        return next(homeForRole())
+      }
+    }
   }
 
   next()

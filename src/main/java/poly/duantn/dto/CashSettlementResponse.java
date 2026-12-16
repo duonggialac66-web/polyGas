@@ -27,6 +27,9 @@ public class CashSettlementResponse {
     private Double expectedAmount;
     private Double collectedAmount;
     private Double submittedAmount;
+    private Integer deliveryCount;
+    private Double totalCollected;
+    private Double totalExpenses;
     private Double difference;
     private String differenceLabel;
     private SettlementStatus status;
@@ -61,6 +64,9 @@ public class CashSettlementResponse {
                 .expectedAmount(settlement.getExpectedAmount())
                 .collectedAmount(settlement.getCollectedAmount())
                 .submittedAmount(settlement.getSubmittedAmount())
+                .deliveryCount(settlement.getDeliveryCount())
+                .totalCollected(settlement.getTotalCollected())
+                .totalExpenses(settlement.getTotalExpenses())
                 .difference(settlement.getDifference())
                 .differenceLabel(differenceLabel)
                 .status(settlement.getStatus())

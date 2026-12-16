@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebSocket Test - PolyGas</title>
+    <script>
+        // Polyfills for SockJS/Stomp
+        window.global = window;
+        window.process = window.process || { env: { NODE_ENV: 'production' } };
+        if (typeof Buffer === 'undefined') {
+            window.Buffer = { isBuffer: () => false };
+        }
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1.6.1/dist/sockjs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@stomp/stompjs@7.0.0/bundles/stomp.umd.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #f37021;
+            margin-bottom: 20px;
+        }
+        .status {
+            padding: 10px;
+            border-radius: 4px;
+            margin: 10px 0;
+            font-weight: bold;
+        }
+        .status.connecting {
+            background: #fff3cd;
+            color: #856404;
+        }
+        .status.connected {
+            background: #d4edda;
+            color: #155724;
+        }
+        .status.error {
+            background: #f8d7da;
+            color: #721c24;
+        }
+        button {
+            background: #f37021;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        button:hover {
+            background: #d55e1a;
+        }
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        #log {
+            background: #000;
+            color: #0f0;
+            padding: 15px;
+            border-radius: 4px;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            max-height: 400px;
+            overflow-y: auto;
+            margin-top: 20px;
+        }
+        .log-entry {
+            margin: 2px 0;
+        }
+        .log-success { color: #0f0; }
+        .log-error { color: #f00; }
+        .log-info { color: #ff0; }
+        input {
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            width: 300px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔌 WebSocket Test - PolyGas</h1>
+        
+        <div id="status" class="status connecting">🔄 Chưa kết nối</div>
+        
+        <div style="margin: 20px 0;">
+            <label for="userId">User ID (UUID):</label><br>
+            <input type="text" id="userId" placeholder="e.g., 123e4567-e89b-12d3-a456-426614174000">
+        </div>
+        
+        <button onclick="connect()">Kết nối WebSocket</button>
+        <button onclick="disconnect()" disabled id="disconnectBtn">Ngắt kết nối</button>
+        <button onclick="clearLog()">Xóa log</button>
+        
+        <div id="log"></div>
+    </div>
+
+    <script>
+        let stompClient = null;
+        let isConnected = false;
+
+        function log(message, type = 'info') {
+            const logDiv = document.getElementById('log');
+            const entry = document.createElement('div');
+            entry.className = `log-entry log-${type}`;
+            const timestamp = new Date().toLocaleTimeString();
+            entry.textContent = `[${timestamp}] ${message}`;
+            logDiv.appendChild(entry);
+            logDiv.scrollTop = logDiv.scrollHeight;
+        }
+
+        function updateStatus(text, className) {
+            const statusDiv = document.getElementById('status');
+            statusDiv.textContent = text;
+            statusDiv.className = `status ${className}`;
+        }
+
+        function connect() {
+            const userId = document.getElementById('userId').value.trim();
+            if (!userId) {
+                alert('Vui lòng nhập User ID');
+                return;
+            }
+
+            if (isConnected) {
+                log('Đã kết nối rồi!', 'info');
+                return;
+            }
+
+            try {
+                updateStatus('🔄 Đang kết nối...', 'connecting');
+                log('Đang tạo SockJS connection...', 'info');
+                
+                const socket = new SockJS('http://localhost:8080/api/ws');
+                log('✅ SockJS socket created', 'success');
+                
+                stompClient = Stomp.Stomp.over(socket);
+                log('✅ STOMP client created', 'success');
+                
+                // Enable debug
+                stompClient.debug = (str) => {
+                    log(`[STOMP] ${str}`, 'info');
+                };
+
+                log('Connecting to STOMP...', 'info');
+                stompClient.connect(
+                    {},
+                    (frame) => {
+                        isConnected = true;
+                        log('✅ STOMP connected!', 'success');
+                        log(`Frame: ${frame}`, 'info');
+                        updateStatus('✅ Đã kết nối', 'connected');
+                        
+                        document.getElementById('disconnectBtn').disabled = false;
+
+                        // Subscribe to user topic
+                        const userTopic = `/topic/permissions-updated/${userId}`;
+                        log(`Subscribing to ${userTopic}...`, 'info');
+                        
+                        stompClient.subscribe(userTopic, (message) => {
+                            log('📢 Received user-specific message!', 'success');
+                            log(`Body: ${message.body}`, 'success');
+                            try {
+                                const data = JSON.parse(message.body);
+                                log(`Parsed: ${JSON.stringify(data, null, 2)}`, 'success');
+                            } catch (e) {
+                                log(`Parse error: ${e.message}`, 'error');
+                            }
+                        });
+                        
+                        log(`✅ Subscribed to ${userTopic}`, 'success');
+
+                        // Subscribe to global topic
+                        log('Subscribing to /topic/permissions-updated-all...', 'info');
+                        stompClient.subscribe('/topic/permissions-updated-all', (message) => {
+                            log('📢 Received global message!', 'success');
+                            log(`Body: ${message.body}`, 'success');
+                        });
+                        log('✅ Subscribed to global topic', 'success');
+                    },
+                    (error) => {
+                        isConnected = false;
+                        log(`❌ Connection error: ${error}`, 'error');
+                        updateStatus('❌ Lỗi kết nối', 'error');
+                        console.error('Full error:', error);
+                    }
+                );
+            } catch (error) {
+                log(`❌ Exception: ${error.message}`, 'error');
+                updateStatus('❌ Lỗi', 'error');
+                console.error('Full exception:', error);
+            }
+        }
+
+        function disconnect() {
+            if (stompClient && isConnected) {
+                stompClient.disconnect(() => {
+                    log('✅ Disconnected', 'info');
+                    isConnected = false;
+                    updateStatus('🔌 Đã ngắt kết nối', 'connecting');
+                    document.getElementById('disconnectBtn').disabled = true;
+                });
+            }
+        }
+
+        function clearLog() {
+            document.getElementById('log').innerHTML = '';
+        }
+
+        log('WebSocket test page loaded', 'success');
+        log('Chờ nhập User ID và nhấn "Kết nối WebSocket"', 'info');
+    </script>
+</body>
+</html>

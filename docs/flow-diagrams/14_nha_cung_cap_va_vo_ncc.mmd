@@ -1,0 +1,51 @@
+flowchart TD
+    subgraph NCC["1. Nhà cung cấp & mặt hàng cung ứng (/suppliers)"]
+        S1["Mở /suppliers<br/>GET /api/v1/suppliers?activeOnly=&keyword="]
+        S2{"Thao tác NCC"}
+        S3["Tạo NCC: POST /api/v1/suppliers"]
+        S4["Cập nhật NCC: PUT /api/v1/suppliers/{id}"]
+        S5["Xóa NCC: DELETE /api/v1/suppliers/{id}"]
+        S6["Xem/khai báo mặt hàng NCC<br/>GET /api/v1/suppliers/{id}/items<br/>GET /api/v1/supplier-items?supplierId="]
+        S7["Thêm mặt hàng: POST /api/v1/supplier-items<br/>gasTypeName, unitPrice, isPreferred, isActive, notes"]
+        S8["Sửa mặt hàng: PUT /api/v1/supplier-items/{id}"]
+        S9["Xóa mặt hàng: DELETE /api/v1/supplier-items/{id}"]
+        S10{"Validate: tên NCC, mã/số liên hệ,<br/>mặt hàng không trùng loại gas trong NCC?"}
+        S11["Lưu dữ liệu, phát sinh ghi sổ điều chỉnh<br/>vỏ NCC nếu owedEmptyQty thay đổi"]
+        S12["Báo lỗi 400/404"]
+
+        S1 --> S2
+        S2 --> S3 --> S10
+        S2 --> S4 --> S10
+        S2 --> S5 --> S10
+        S2 --> S6 --> S7 --> S10
+        S6 --> S8 --> S10
+        S6 --> S9 --> S10
+        S10 -->|"Có"| S11
+        S10 -->|"Không"| S12
+    end
+
+    subgraph LEDGER["2. Sổ công nợ vỏ NCC (/supplier-debts)"]
+        L1["Mở /supplier-debts<br/>GET /api/v1/suppliers/cylinders/summary?keyword="]
+        L2["Tổng hợp theo NCC:<br/>tên, SĐT, owedEmptyQty, giao dịch gần nhất, tổng số GD"]
+        L3["Chọn NCC xem lịch sử + số dư theo loại bình<br/>GET /api/v1/suppliers/{supplierId}/cylinders<br/>GET /api/v1/suppliers/{supplierId}/cylinders/balances"]
+        L4["Bấm Ghi giao dịch vỏ"]
+        L5["Nhập loại RETURN / ADJUST,<br/>quantityChange, ghi chú"]
+        L6["POST /api/v1/suppliers/{supplierId}/cylinders<br/>{transactionType, quantityChange, notes}"]
+        L7{"Validate:<br/>manualEntry? quantityChange != 0?<br/>RETURN phải âm? newBalance >= 0?"}
+        L8["Cập nhật Supplier.owedEmptyQty = current + change<br/>Lưu SupplierCylinderTransaction<br/>balanceAfter, type, performedBy, notes"]
+        L9["Báo lỗi 400/404 (không cho trả vượt nợ)"]
+
+        L1 --> L2
+        L2 --> L3
+        L2 --> L4 --> L5 --> L6 --> L7
+        L7 -->|"Có"| L8 --> L1
+        L7 -->|"Không"| L9
+    end
+
+    subgraph AUTOGEN["3. Các luồng tự động / ghi nhận khác"]
+        A1["Khi tạo/cập nhật NCC tại SupplierServiceImpl:<br/>chênh lệch owedEmptyQty được ghi<br/>SupplierCylinderTransaction ADJUST (recordAdjustment)"]
+        A2["Các giao dịch do hệ thống tự ghi<br/>(DEBT_IMPORT...) không cho nhập tay<br/>qua API sổ NCC (manualEntry check)"]
+        A3["GRN confirm (GoodsReceiptServiceImpl):<br/>emptyExchanged → trừ Inventory.emptyQuantity,<br/>phần vượt số bình tốt nhận vào → trả nợ vỏ cũ;<br/>emptyOwed → cộng Supplier.owedEmptyQty +<br/>SupplierCylinderBalance theo loại bình +<br/>SupplierCylinderTransaction DEBT_IMPORT"]
+        A1 --> L3
+        A2 --> L3
+    end

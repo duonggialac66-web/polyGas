@@ -1,0 +1,49 @@
+flowchart TD
+    subgraph ACT["Tác nhân"]
+        G["Khách vãng lai (Guest)"]
+        C["Khách hàng (CUSTOMER)"]
+        E["Nhân viên / Shipper (EMPLOYEE)"]
+        A["Quản trị viên (ADMIN)"]
+    end
+
+    subgraph FE["Cổng truy cập Frontend (Vue 3 + Vue Router)"]
+        SHOP["/shop · /shop/product/:id · /shop/cart"]
+        REG["/shop/register"]
+        LOGIN["/login"]
+        GUARD{"Navigation Guard<br/>initAuth GET /auth/me"}
+        HOME_ADMIN["/dashboard"]
+        HOME_EMP["/shipper/orders"]
+        HOME_CUS["/shop"]
+    end
+
+    subgraph MOD["Các nhóm chức năng nghiệp vụ"]
+        M1["Cổng bán hàng 3D<br/>Storefront · Sản phẩm · Giỏ hàng"]
+        M2["Đơn đặt gas & Giao hàng<br/>Báo giá · Phân công · Giao một phần/thất bại · Báo cáo giao"]
+        M3["Kho & Nhập hàng<br/>Tồn kho · Nhật ký kho · Kiểm kê · PO · GRN"]
+        M4["Nhà cung cấp & Hóa đơn<br/>NCC · Mặt hàng · Vỏ NCC · Hóa đơn · Công nợ phải trả"]
+        M5["Tài chính & Vỏ khách<br/>Công nợ khách · COD · Đối soát ca · Vỏ bình khách"]
+        M6["Quản trị hệ thống<br/>Nhân sự · Vai trò/Quyền · Phê duyệt · Audit · Dashboard"]
+        M7["Vận hành & Lương<br/>GPS Shipper · Chi phí · Hoa hồng · Bảng lương"]
+    end
+
+    G --> SHOP
+    G --> REG
+    G --> LOGIN
+    C --> LOGIN
+    E --> LOGIN
+    A --> LOGIN
+    C --> HOME_CUS
+    E --> HOME_EMP
+    A --> HOME_ADMIN
+
+    LOGIN --> GUARD
+    GUARD -->|"ADMIN"| HOME_ADMIN
+    GUARD -->|"EMPLOYEE"| HOME_EMP
+    GUARD -->|"CUSTOMER"| HOME_CUS
+    GUARD -->|"Chưa đăng nhập + route cần auth"| LOGIN
+    GUARD -->|"Đã đăng nhập + vào /login hoặc /register"| HOME_ADMIN
+
+    HOME_ADMIN --> M1 & M2 & M3 & M4 & M5 & M6 & M7
+    HOME_EMP --> M1 & M2 & M3 & M4 & M5 & M7
+    HOME_CUS --> M1 & M2
+    SHOP --> M1

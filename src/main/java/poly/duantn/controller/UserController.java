@@ -54,10 +54,11 @@ public class UserController {
         log.info("API GET users: role={}, status={}, keyword={}, includeCustomers={}", parsedRole, status, keyword, includeCustomers);
         List<User> users = userRepository.findAll();
 
-        // Mặc định màn Nhân sự chỉ hiển thị tài khoản nội bộ (ADMIN, EMPLOYEE)
+        // Mặc định màn Nhân sự chỉ hiển thị tài khoản nội bộ (ADMIN, EMPLOYMENT)
+        // CUSTOMER được quản lý riêng ở CustomersView
         if (parsedRole != null) {
             users = users.stream()
-                    .filter(u -> u.getRole() == parsedRole)
+                    .filter(u -> matchesRole(u.getRole(), parsedRole))
                     .collect(Collectors.toList());
         } else if (!includeCustomers) {
             users = users.stream()
@@ -153,7 +154,7 @@ public class UserController {
                 .name(request.getName() != null ? request.getName() : request.getUsername())
                 .username(request.getUsername().trim())
                 .password(passwordEncoder.encode(rawPassword))
-                .role(request.getRole() != null ? request.getRole() : Role.EMPLOYEE)
+                .role(request.getRole() != null ? request.getRole() : Role.EMPLOYEE) // Default to EMPLOYEE
                 .phone(request.getPhone())
                 .startDate(request.getStartDate())
                 .status(request.getStatus() != null ? request.getStatus() : UserStatus.ACTIVE)
@@ -304,9 +305,6 @@ public class UserController {
                 .body(ApiResponse.<Void>error("Không tìm thấy nhân viên với ID: " + id)));
     }
 
-    /**
-     * Chuẩn hóa tham số role (chấp nhận cả 'ADMIN' và 'ROLE_ADMIN')
-     */
     private Role parseRoleParam(String role) {
         if (role == null || role.trim().isEmpty()) {
             return null;
@@ -315,11 +313,22 @@ public class UserController {
         if (normalized.startsWith("ROLE_")) {
             normalized = normalized.substring("ROLE_".length());
         }
+        // Accept both EMPLOYMENT and EMPLOYEE (they mean the same)
+        if ("EMPLOYMENT".equals(normalized)) {
+            normalized = "EMPLOYEE";
+        }
         try {
             return Role.valueOf(normalized);
         } catch (IllegalArgumentException ex) {
             throw new poly.duantn.exception.BadRequestException("Vai trò không hợp lệ: " + role);
         }
+    }
+
+    /**
+     * Check if user role matches the target role
+     */
+    private boolean matchesRole(Role userRole, Role targetRole) {
+        return userRole == targetRole;
     }
 
     private boolean isAdmin(Authentication authentication) {

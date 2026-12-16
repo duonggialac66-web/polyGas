@@ -49,6 +49,10 @@ public class SupplierItem {
     @Column(name = "ghi_chu", length = 500, columnDefinition = "NVARCHAR(500)")
     private String notes;
 
+    /** Thời điểm giá NCC được cập nhật gần nhất (từ báo giá / xác nhận đơn) */
+    @Column(name = "cap_nhat_gia_gan_nhat")
+    private LocalDateTime lastPriceUpdatedAt;
+
     @CreationTimestamp
     @Column(name = "ngay_tao", nullable = false, updatable = false)
     private LocalDateTime createdAt;

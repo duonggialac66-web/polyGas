@@ -1,5 +1,6 @@
 package poly.duantn.service;
 
+import poly.duantn.dto.SupplierCylinderBalanceResponse;
 import poly.duantn.dto.SupplierCylinderSummaryResponse;
 import poly.duantn.dto.SupplierCylinderTransactionRequest;
 import poly.duantn.dto.SupplierCylinderTransactionResponse;
@@ -27,6 +28,12 @@ public interface SupplierCylinderService {
     List<SupplierCylinderTransactionResponse> getHistory(UUID supplierId);
 
     /**
+     * Số dư nợ vỏ theo từng loại bình của một NCC.
+     * Tổng các dòng bằng Supplier.owedEmptyQty.
+     */
+    List<SupplierCylinderBalanceResponse> getBalances(UUID supplierId);
+
+    /**
      * Ghi nhận trả vỏ / điều chỉnh số dư từ UI
      */
     SupplierCylinderTransactionResponse recordTransaction(UUID supplierId, SupplierCylinderTransactionRequest request);
@@ -42,4 +49,13 @@ public interface SupplierCylinderService {
      * Ghi nhận điều chỉnh số dư (caller đã cập nhật supplier.owedEmptyQty)
      */
     void recordAdjustment(Supplier supplier, int quantityChange, String notes);
+
+    /**
+     * Ghi nhận vỏ đổi trả thực tế cho NCC khi xác nhận GRN:
+     * trừ nợ vỏ cũ theo loại bình (tối đa bằng số vỏ đang nợ) và ghi giao dịch RETURN.
+     *
+     * @return số vỏ đã dùng để trừ nợ cũ (0 nếu NCC không nợ vỏ)
+     */
+    int repayEmptyDebtOnExchange(Supplier supplier, PurchaseOrder purchaseOrder, Inventory inventory,
+                                 int returnedQuantity, User performedBy);
 }

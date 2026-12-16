@@ -19,8 +19,8 @@ import java.util.UUID;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-@ToString(exclude = {"items"})
-@EqualsAndHashCode(exclude = {"items"})
+@ToString(exclude = {"items", "supplierResponses", "deliveries"})
+@EqualsAndHashCode(exclude = {"items", "supplierResponses", "deliveries"})
 public class PurchaseOrder {
 
     @Id
@@ -72,6 +72,16 @@ public class PurchaseOrder {
     @OneToMany(mappedBy = "purchaseOrder", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<PurchaseOrderItem> items = new ArrayList<>();
+
+    /** Lịch sử phản hồi của NCC (xác nhận / từ chối / báo giá) */
+    @OneToMany(mappedBy = "purchaseOrder", cascade = CascadeType.ALL, orphanRemoval = true)
+    @Builder.Default
+    private List<PurchaseOrderSupplierResponse> supplierResponses = new ArrayList<>();
+
+    /** Các đợt giao hàng NCC đã xác nhận (chia đợt) */
+    @OneToMany(mappedBy = "purchaseOrder", cascade = CascadeType.ALL, orphanRemoval = true)
+    @Builder.Default
+    private List<PurchaseOrderDelivery> deliveries = new ArrayList<>();
 
     @Column(name = "ngay_tao", nullable = false, updatable = false)
     private LocalDateTime createdAt;

@@ -33,6 +33,14 @@ public class GoodsReceiptResponse {
     private String receivedByUsername;
     private UUID confirmedById;
     private String confirmedByUsername;
+    private UUID inspectedById;
+    private String inspectedByUsername;
+    private String inspectedByName;
+    private LocalDateTime inspectedAt;
+
+    /** Đợt giao NCC tương ứng (nếu GRN được tạo từ đợt giao) */
+    private UUID deliveryId;
+    private Integer deliveryBatchNo;
 
     private LocalDate receivedAt;
     private LocalDateTime confirmedAt;
@@ -46,9 +54,12 @@ public class GoodsReceiptResponse {
     private int totalActualQuantity;
     private int totalGoodQuantity;
     private int totalDamagedQuantity;
+    private int totalWrongTypeQuantity;
     private int totalShortQuantity;
     private int totalExtraQuantity;
     private int totalReturnedQuantity;
+    private int totalEmptyExchangedQuantity;
+    private int totalEmptyOwedQuantity;
     private double totalGoodAmount;
     private boolean hasDiscrepancy;
 
@@ -60,7 +71,8 @@ public class GoodsReceiptResponse {
                 ? List.of()
                 : note.getItems().stream().map(GoodsReceiptItemResponse::fromEntity).toList();
 
-        int ordered = 0, actual = 0, good = 0, damaged = 0, shortQty = 0, extra = 0, returned = 0;
+        int ordered = 0, actual = 0, good = 0, damaged = 0, wrongType = 0, shortQty = 0, extra = 0, returned = 0;
+        int emptyExchanged = 0, emptyOwed = 0;
         double goodAmount = 0.0;
         if (note.getItems() != null) {
             for (GoodsReceiptItem item : note.getItems()) {
@@ -69,11 +81,36 @@ public class GoodsReceiptResponse {
                 actual += mapped.getActualQuantity();
                 good += mapped.getGoodQuantity();
                 damaged += mapped.getDamagedQuantity();
+                wrongType += mapped.getWrongTypeQuantity();
                 shortQty += mapped.getShortQuantity();
                 extra += mapped.getExtraQuantity();
                 returned += mapped.getReturnedQuantity();
+                emptyExchanged += mapped.getEmptyExchangedQuantity();
+                emptyOwed += mapped.getEmptyOwedQuantity();
                 goodAmount += mapped.getGoodAmount();
             }
+        }
+
+        UUID inspectedById = null;
+        String inspectedByUsername = null;
+        String inspectedByName = null;
+        try {
+            if (note.getInspectedBy() != null) {
+                inspectedById = note.getInspectedBy().getId();
+                inspectedByUsername = note.getInspectedBy().getUsername();
+                inspectedByName = note.getInspectedBy().getName();
+            }
+        } catch (Exception ignored) {
+        }
+
+        UUID deliveryId = null;
+        Integer deliveryBatchNo = null;
+        try {
+            if (note.getDelivery() != null) {
+                deliveryId = note.getDelivery().getId();
+                deliveryBatchNo = note.getDelivery().getBatchNo();
+            }
+        } catch (Exception ignored) {
         }
 
         return GoodsReceiptResponse.builder()
@@ -89,6 +126,12 @@ public class GoodsReceiptResponse {
                 .receivedByUsername(note.getReceivedBy() != null ? note.getReceivedBy().getUsername() : null)
                 .confirmedById(note.getConfirmedBy() != null ? note.getConfirmedBy().getId() : null)
                 .confirmedByUsername(note.getConfirmedBy() != null ? note.getConfirmedBy().getUsername() : null)
+                .inspectedById(inspectedById)
+                .inspectedByUsername(inspectedByUsername)
+                .inspectedByName(inspectedByName)
+                .inspectedAt(note.getInspectedAt())
+                .deliveryId(deliveryId)
+                .deliveryBatchNo(deliveryBatchNo)
                 .receivedAt(note.getReceivedAt())
                 .confirmedAt(note.getConfirmedAt())
                 .note(note.getNote())
@@ -100,11 +143,14 @@ public class GoodsReceiptResponse {
                 .totalActualQuantity(actual)
                 .totalGoodQuantity(good)
                 .totalDamagedQuantity(damaged)
+                .totalWrongTypeQuantity(wrongType)
                 .totalShortQuantity(shortQty)
                 .totalExtraQuantity(extra)
                 .totalReturnedQuantity(returned)
+                .totalEmptyExchangedQuantity(emptyExchanged)
+                .totalEmptyOwedQuantity(emptyOwed)
                 .totalGoodAmount(goodAmount)
-                .hasDiscrepancy(shortQty > 0 || extra > 0 || damaged > 0 || returned > 0)
+                .hasDiscrepancy(shortQty > 0 || extra > 0 || damaged > 0 || wrongType > 0 || returned > 0)
                 .build();
     }
 }

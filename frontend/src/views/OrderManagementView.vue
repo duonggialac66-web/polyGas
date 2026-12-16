@@ -222,7 +222,7 @@
                   Báo giá
                 </button>
                 <button
-                  v-if="order.status === 'PENDING'"
+                  v-if="['PENDING', 'CONFIRMED', 'FAILED'].includes(order.status)"
                   @click="openAssign(order)"
                   :disabled="savingId === order.id"
                   class="px-2 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50 border border-indigo-200 rounded transition-colors disabled:opacity-50"
@@ -313,6 +313,16 @@
             <span class="font-semibold">Khách hàng đã từ chối báo giá.</span>
           </div>
 
+          <div v-else-if="detail.order.status === 'PARTIALLY_DELIVERED'" class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+            <span class="font-semibold">Đơn đã giao một phần.</span>
+            Phần còn lại chờ shipper giao bù qua chức năng hoàn thành giao hàng.
+          </div>
+
+          <div v-else-if="detail.order.status === 'FAILED'" class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+            <span class="font-semibold">Giao hàng thất bại.</span>
+            Có thể phân công lại shipper hoặc huỷ đơn.
+          </div>
+
           <!-- Tiến trình -->
           <div v-else class="rounded-lg border border-slate-200 p-3">
             <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-2">Tiến Trình Giao Gas</div>
@@ -380,7 +390,7 @@
               Báo Giá
             </button>
             <button
-              v-if="detail.order.status === 'PENDING'"
+              v-if="['PENDING', 'CONFIRMED', 'FAILED'].includes(detail.order.status)"
               @click="openAssign(detail.order)"
               :disabled="savingId === detail.order.id"
               class="px-3 py-1.5 bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-semibold rounded-lg transition-colors disabled:opacity-50"
@@ -633,10 +643,13 @@ const tabs = [
   { value: 'ALL', label: 'Tất cả' },
   { value: 'QUOTE_REQUESTED', label: 'Chờ báo giá' },
   { value: 'QUOTED', label: 'Đã báo giá' },
+  { value: 'CONFIRMED', label: 'Đã xác nhận' },
   { value: 'PENDING', label: 'Chờ xác nhận' },
   { value: 'ASSIGNED', label: 'Đã phân công' },
   { value: 'DELIVERING', label: 'Đang giao' },
+  { value: 'PARTIALLY_DELIVERED', label: 'Giao một phần' },
   { value: 'COMPLETED', label: 'Hoàn thành' },
+  { value: 'FAILED', label: 'Giao thất bại' },
   { value: 'REJECTED', label: 'Đã từ chối' },
   { value: 'CANCELLED', label: 'Đã huỷ' }
 ]

@@ -173,8 +173,21 @@
 
           <div class="px-5 py-4 space-y-3">
             <div class="flex items-center justify-between rounded-lg bg-slate-50 border border-slate-200 px-3 py-2">
-              <span class="text-[11px] font-medium text-slate-500">Đang nợ</span>
+              <span class="text-[11px] font-medium text-slate-500">Tổng đang nợ</span>
               <span class="text-sm font-bold text-slate-900">{{ formatNumber(form.supplier?.owedEmptyQty || 0) }} vỏ</span>
+            </div>
+
+            <div v-if="form.balances.length > 0">
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Loại vỏ áp dụng</label>
+              <select
+                v-model="form.containerType"
+                class="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-slate-300"
+              >
+                <option value="">— Không chọn riêng (cập nhật tổng NCC) —</option>
+                <option v-for="b in form.balances" :key="b.id || b.containerType" :value="b.containerType">
+                  {{ b.containerType }} (đang nợ {{ formatNumber(b.owedQty) }} vỏ)
+                </option>
+              </select>
             </div>
 
             <div>
@@ -260,7 +273,22 @@
             </button>
           </div>
 
-          <div class="flex-1 overflow-y-auto px-5 py-4">
+          <div class="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+            <div v-if="!history.loading && history.balances.length > 0" class="rounded-lg border border-slate-200 bg-slate-50 p-3">
+              <div class="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Số dư nợ vỏ theo từng loại bình</div>
+              <div class="flex flex-wrap gap-2">
+                <span
+                  v-for="bal in history.balances"
+                  :key="bal.id || bal.containerType"
+                  class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-semibold"
+                  :class="bal.owedQty > 0 ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-white border-slate-200 text-slate-500'"
+                >
+                  <span>{{ bal.containerType }}</span>
+                  <span class="font-mono font-bold">{{ formatNumber(bal.owedQty) }}</span>
+                </span>
+              </div>
+            </div>
+
             <p v-if="history.loading" class="text-xs text-slate-500 py-6 text-center">Đang tải lịch sử...</p>
             <p v-else-if="history.error" class="text-xs text-rose-600 py-6 text-center">{{ history.error }}</p>
             <div v-else-if="history.items.length === 0" class="text-center py-8">
@@ -276,6 +304,9 @@
                 <div class="flex flex-wrap items-center gap-2">
                   <span class="px-1.5 py-0.5 rounded border text-[10px] font-semibold" :class="cylinderTxMeta(tx.transactionType).chip">
                     {{ tx.transactionTypeLabel }}
+                  </span>
+                  <span v-if="tx.containerType" class="px-1.5 py-0.5 rounded border border-sky-200 bg-sky-50 text-sky-700 text-[10px] font-semibold">
+                    {{ tx.containerType }}
                   </span>
                   <span
                     class="text-xs font-bold"
@@ -349,6 +380,8 @@ const form = reactive({
   open: false,
   mode: 'RETURN',
   supplier: null,
+  containerType: '',
+  balances: [],
   quantity: '',
   notes: '',
   saving: false,
@@ -359,6 +392,7 @@ const history = reactive({
   open: false,
   supplier: null,
   items: [],
+  balances: [],
   loading: false,
   error: ''
 })
@@ -420,20 +454,29 @@ async function loadSummary() {
   }
 }
 
-function openForm(mode, row) {
+async function openForm(mode, row) {
   form.open = true
   form.mode = mode
   form.supplier = row
+  form.containerType = ''
+  form.balances = []
   form.quantity = ''
   form.notes = ''
   form.saving = false
   form.error = ''
+  try {
+    form.balances = await supplierCylinderService.getBalances(row.supplierId)
+  } catch (e) {
+    form.balances = []
+  }
 }
 
 function closeForm() {
   if (form.saving) return
   form.open = false
   form.supplier = null
+  form.balances = []
+  form.containerType = ''
 }
 
 function openFormFromHistory(mode) {
@@ -449,21 +492,24 @@ async function submitForm() {
   const supplierName = form.supplier.supplierName
   const qty = formQty.value
   const notes = form.notes.trim()
+  const containerType = form.containerType || null
   const reloadHistory = history.open && history.supplier?.supplierId === supplierId
 
   form.saving = true
   form.error = ''
   try {
     if (form.mode === 'RETURN') {
-      await supplierCylinderService.returnCylinders(supplierId, qty, notes)
-      notify(`Đã ghi nhận trả ${formatNumber(qty)} vỏ cho ${supplierName}`)
+      await supplierCylinderService.returnCylinders(supplierId, qty, notes, containerType)
+      notify(`Đã ghi nhận trả ${formatNumber(qty)} vỏ${containerType ? ' (' + containerType + ')' : ''} cho ${supplierName}`)
     } else {
-      await supplierCylinderService.adjustBalance(supplierId, qty, notes)
-      notify(`Đã điều chỉnh số dư vỏ của ${supplierName} ${qty > 0 ? '+' : ''}${formatNumber(qty)}`)
+      await supplierCylinderService.adjustBalance(supplierId, qty, notes, containerType)
+      notify(`Đã điều chỉnh số dư vỏ${containerType ? ' (' + containerType + ')' : ''} của ${supplierName} ${qty > 0 ? '+' : ''}${formatNumber(qty)}`)
     }
 
     form.open = false
     form.supplier = null
+    form.balances = []
+    form.containerType = ''
     form.saving = false
 
     const updatedRow = await loadRowAfterChange(supplierId)
@@ -486,10 +532,16 @@ async function openHistory(row) {
   history.open = true
   history.supplier = row
   history.items = []
+  history.balances = []
   history.loading = true
   history.error = ''
   try {
-    history.items = await supplierCylinderService.getHistory(row.supplierId)
+    const [items, balances] = await Promise.all([
+      supplierCylinderService.getHistory(row.supplierId),
+      supplierCylinderService.getBalances(row.supplierId).catch(() => [])
+    ])
+    history.items = items
+    history.balances = balances
   } catch (e) {
     history.error = e?.response?.data?.message || e?.message || 'Không tải được lịch sử vỏ'
   } finally {
@@ -501,6 +553,7 @@ function closeHistory() {
   history.open = false
   history.supplier = null
   history.items = []
+  history.balances = []
   history.error = ''
 }
 

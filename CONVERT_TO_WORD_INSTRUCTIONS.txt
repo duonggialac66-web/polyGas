@@ -1,0 +1,151 @@
+HƯỚNG DẪN CHUYỂN ĐỔI HDSD_TEST_POLYGAS.md SANG WORD
+
+Có 3 cách chuyển đổi:
+
+═══════════════════════════════════════════════════════════════
+CÁCH 1: SỬ DỤNG PANDOC (Khuyến nghị - Chất lượng cao nhất)
+═══════════════════════════════════════════════════════════════
+
+1. Cài đặt Pandoc:
+   - Tải từ: https://pandoc.org/installing.html
+   - Hoặc dùng chocolatey: choco install pandoc
+
+2. Chạy lệnh chuyển đổi:
+   
+   cd d:\jv5\DuAnTN
+   pandoc HDSD_TEST_POLYGAS.md -o HDSD_TEST_POLYGAS.docx --toc --reference-doc=custom-reference.docx
+
+3. Thêm table of contents tự động trong Word:
+   - Mở HDSD_TEST_POLYGAS.docx
+   - References → Table of Contents → Automatic Table
+
+═══════════════════════════════════════════════════════════════
+CÁCH 2: SỬ DỤNG TYPORA (Đơn giản nhất)
+═══════════════════════════════════════════════════════════════
+
+1. Tải Typora: https://typora.io/
+2. Mở HDSD_TEST_POLYGAS.md trong Typora
+3. File → Export → Word (.docx)
+4. Lưu file
+
+═══════════════════════════════════════════════════════════════
+CÁCH 3: COPY-PASTE TRỰC TIẾP VÀO WORD (Nhanh nhưng mất format)
+═══════════════════════════════════════════════════════════════
+
+1. Mở HDSD_TEST_POLYGAS.md bằng VS Code hoặc text editor
+2. Ctrl+A → Ctrl+C (copy toàn bộ)
+3. Mở Word → Paste
+4. Format lại:
+   - Heading 1 (#) → Heading 1 style
+   - Heading 2 (##) → Heading 2 style
+   - Code blocks (```) → Courier New font
+   - Tables (|...|) → Insert Table
+
+═══════════════════════════════════════════════════════════════
+CÁCH 4: ONLINE CONVERTERS
+═══════════════════════════════════════════════════════════════
+
+Các trang web chuyển đổi miễn phí:
+- https://www.markdowntoword.com/
+- https://products.aspose.app/words/conversion/md-to-docx
+- https://cloudconvert.com/md-to-docx
+
+Lưu ý: Upload file hoặc copy-paste nội dung
+
+═══════════════════════════════════════════════════════════════
+SAU KHI CHUYỂN ĐỔI - CHECKLIST
+═══════════════════════════════════════════════════════════════
+
+☐ Kiểm tra Table of Contents hiển thị đúng
+☐ Kiểm tra tất cả tables format đẹp
+☐ Thêm screenshots vào các vị trí "[INSERT SCREENSHOT HERE]"
+☐ Kiểm tra code blocks có syntax highlighting
+☐ Kiểm tra tiếng Việt hiển thị đúng (font Unicode)
+☐ Kiểm tra page breaks hợp lý
+☐ Thêm header/footer với số trang
+☐ Thêm logo PolyGas nếu có
+☐ Format lại margins (Narrow hoặc Normal)
+☐ Save as final version: HDSD_TEST_POLYGAS_v1.0.docx
+
+═══════════════════════════════════════════════════════════════
+DANH SÁCH VỊ TRÍ CẦN THÊM SCREENSHOT (40 vị trí)
+═══════════════════════════════════════════════════════════════
+
+Section 2: Công nghệ và Framework
+☐ Screenshot: TestNG suite configuration trong Eclipse/IntelliJ
+☐ Screenshot: testng-suite.xml structure
+☐ Screenshot: BaseTestNG class trong IDE
+
+Section 4: Phân công nhiệm vụ
+☐ Screenshot: Git workflow với test branches
+☐ Screenshot: Git branch structure
+
+Section 5: Module 1 - Nghĩa
+☐ Screenshot: Test TC-AUTH-001 passed trong TestNG result
+☐ Screenshot: Permission catalog API response
+☐ Screenshot: Data scope filtering in action
+☐ Screenshot: Audit log API response với before/after JSON
+☐ Screenshot: TestNG HTML report cho Module 1
+
+Section 6: Module 2 - Nhật Anh
+☐ Screenshot: InventoryTransaction entity diagram
+☐ Screenshot: GRN flow với count/inspect/confirm
+☐ Screenshot: Database lock timeout log
+☐ Screenshot: Stocktake variance report
+☐ Screenshot: TestNG HTML report cho Module 2
+
+Section 7: Module 3 - Phúc
+☐ Screenshot: Order creation form
+☐ Screenshot: Order completion API request/response
+☐ Screenshot: Delivery report list view
+☐ Screenshot: Cash settlement reconciliation screen
+☐ Screenshot: TestNG HTML report cho Module 3
+
+Section 8: Module 4 - Hảo
+☐ Screenshot: Cylinder debt tracking table
+☐ Screenshot: Cash settlement confirmation screen
+☐ Screenshot: Supplier invoice form
+☐ Screenshot: Payment method selection
+☐ Screenshot: TestNG HTML report cho Module 4
+
+Section 9: Integration Tests
+☐ Screenshot: E2E test execution log
+☐ Screenshot: PO to GRN complete flow
+☐ Screenshot: Approval request list
+
+Section 10: Hướng dẫn chạy test
+☐ Screenshot: Application startup log
+☐ Screenshot: Maven test execution
+☐ Screenshot: TestNG run configuration trong IDE
+☐ Screenshot: TestNG HTML report homepage
+☐ Screenshot: DataInitializer seed log
+
+Section 11: Checklist và Nghiệm thu
+☐ Screenshot: Final test execution summary
+
+═══════════════════════════════════════════════════════════════
+RECOMMENDED TOOLS FOR SCREENSHOTS
+═══════════════════════════════════════════════════════════════
+
+- Windows: Snipping Tool (Win+Shift+S)
+- Mac: Command+Shift+4
+- Chrome DevTools: F12 → Network tab (for API responses)
+- IntelliJ/Eclipse: Built-in screenshot tool
+- For annotated screenshots: ShareX, Greenshot, or Snagit
+
+═══════════════════════════════════════════════════════════════
+TIPS FOR HIGH-QUALITY DOCUMENTATION
+═══════════════════════════════════════════════════════════════
+
+1. Take screenshots at 100% zoom (not zoomed in/out)
+2. Crop screenshots to show only relevant content
+3. Add captions below each screenshot
+4. Use consistent image size (resize if needed)
+5. Compress images if file size > 5MB
+6. Use PNG for UI screenshots, JPG for photos
+7. Add borders to screenshots for clarity
+8. Number all screenshots (Figure 1, Figure 2, etc.)
+
+═══════════════════════════════════════════════════════════════
+
+Good luck with the documentation! 🚀

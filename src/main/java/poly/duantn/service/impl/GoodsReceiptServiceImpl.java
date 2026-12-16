@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import poly.duantn.entity.*;
+import poly.duantn.entity.enums.DeliveryBatchStatus;
 import poly.duantn.entity.enums.GoodsReceiptStatus;
 import poly.duantn.entity.enums.InventoryReferenceType;
 import poly.duantn.entity.enums.InventoryTransactionType;
@@ -14,6 +15,7 @@ import poly.duantn.exception.ResourceNotFoundException;
 import poly.duantn.repository.*;
 import poly.duantn.service.GoodsReceiptService;
 import poly.duantn.service.InventoryService;
+import poly.duantn.service.SupplierCylinderService;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -33,60 +35,147 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
     private final PurchaseOrderRepository poRepo;
     private final UserRepository userRepo;
     private final InventoryService inventoryService;
+    private final PurchaseOrderDeliveryRepository deliveryRepo;
+    private final SupplierRepository supplierRepo;
+    private final SupplierCylinderService supplierCylinderService;
 
     @Override
     @Transactional
     public GoodsReceiptNote createFromPurchaseOrder(UUID purchaseOrderId, String username) {
+        return createFromPurchaseOrder(purchaseOrderId, null, username);
+    }
+
+    @Override
+    @Transactional
+    public GoodsReceiptNote createFromPurchaseOrder(UUID purchaseOrderId, UUID deliveryId, String username) {
         PurchaseOrder po = poRepo.findById(purchaseOrderId)
             .orElseThrow(() -> new ResourceNotFoundException("Đơn đặt hàng NCC", "id", purchaseOrderId));
 
-        if (po.getStatus() == PurchaseOrderStatus.CANCELLED) {
-            throw new BadRequestException("Không thể tạo phiếu nhận hàng từ đơn đã hủy");
+        if (po.getStatus() != PurchaseOrderStatus.CONFIRMED && po.getStatus() != PurchaseOrderStatus.PARTIALLY_RECEIVED) {
+            throw new BadRequestException("Chỉ có thể tạo phiếu nhận hàng cho đơn ở trạng thái NCC đã xác nhận hoặc Nhận một phần");
         }
 
         if (po.getItems() == null || po.getItems().isEmpty()) {
             throw new BadRequestException("Đơn đặt hàng không có mặt hàng");
         }
 
+        // PO đã được NCC chia đợt giao: bắt buộc chọn đợt để tránh nhận trùng toàn đơn
+        if (deliveryId == null && deliveryRepo != null) {
+            List<PurchaseOrderDelivery> batches = deliveryRepo.findByPurchaseOrderIdOrderByBatchNoAsc(po.getId());
+            if (batches != null && !batches.isEmpty()) {
+                throw new BadRequestException(
+                    "Đơn đặt hàng đã được NCC chia đợt giao. Vui lòng chọn đợt giao khi tạo phiếu nhận hàng.");
+            }
+        }
+
         User receivedBy = userRepo.findByUsername(username)
             .orElseThrow(() -> new ResourceNotFoundException("Người dùng", "username", username));
 
-        // Generate receipt code: GRN-YYYYMMDD-XXX
+        PurchaseOrderDelivery delivery = null;
+        if (deliveryId != null) {
+            if (deliveryRepo == null) {
+                throw new BadRequestException("Hệ thống chưa cấu hình quản lý đợt giao NCC");
+            }
+            delivery = deliveryRepo.findByIdForUpdate(deliveryId)
+                .orElseGet(() -> deliveryRepo.findById(deliveryId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Đợt giao NCC", "id", deliveryId)));
+            if (delivery.getPurchaseOrder() == null || !purchaseOrderId.equals(delivery.getPurchaseOrder().getId())) {
+                throw new BadRequestException("Đợt giao không thuộc đơn đặt hàng đã chọn");
+            }
+            if (delivery.getStatus() != DeliveryBatchStatus.PENDING) {
+                throw new BadRequestException("Đợt giao #" + delivery.getBatchNo() + " không ở trạng thái Chờ giao");
+            }
+            boolean hasActiveGrn = grnRepo.findByPurchaseOrderId(po.getId()).stream()
+                .anyMatch(g -> g.getDelivery() != null
+                    && deliveryId.equals(g.getDelivery().getId())
+                    && g.getStatus() != GoodsReceiptStatus.CANCELLED);
+            if (hasActiveGrn) {
+                throw new BadRequestException("Đợt giao #" + delivery.getBatchNo() + " đã có phiếu nhận hàng đang xử lý");
+            }
+        }
+
         String receiptCode = generateReceiptCode();
 
         GoodsReceiptNote grn = GoodsReceiptNote.builder()
             .receiptCode(receiptCode)
             .purchaseOrder(po)
             .supplier(po.getSupplier())
+            .delivery(delivery)
             .receivedBy(receivedBy)
             .status(GoodsReceiptStatus.DRAFT)
             .receivedAt(LocalDate.now())
             .build();
 
-        // Tạo chi tiết từ PO items
-        for (PurchaseOrderItem poItem : po.getItems()) {
-            if (poItem.getInventory() == null) {
-                log.warn("Skip PO item không có inventory: {}", poItem.getGasTypeName());
-                continue;
+        if (delivery != null) {
+            Map<UUID, Double> priceByInvId = new HashMap<>();
+            Map<String, Double> priceByGasType = new HashMap<>();
+            for (PurchaseOrderItem poItem : po.getItems()) {
+                double unitPrice = poItem.getUnitPrice() != null ? poItem.getUnitPrice() : 0.0;
+                if (poItem.getInventory() != null) {
+                    priceByInvId.putIfAbsent(poItem.getInventory().getId(), unitPrice);
+                }
+                if (poItem.getGasTypeName() != null) {
+                    priceByGasType.putIfAbsent(poItem.getGasTypeName().trim().toLowerCase(), unitPrice);
+                }
             }
 
-            GoodsReceiptItem grnItem = GoodsReceiptItem.builder()
-                .inventory(poItem.getInventory())
-                .orderedQuantity(poItem.getQuantity())
-                .actualQuantity(0) // Chưa kiểm đếm
-                .goodQuantity(0)
-                .damagedQuantity(0)
-                .shortQuantity(0)
-                .extraQuantity(0)
-                .returnedQuantity(0)
-                .unitPrice(poItem.getUnitPrice())
-                .build();
+            for (PurchaseOrderDeliveryItem batchItem : delivery.getItems()) {
+                if (batchItem.getInventory() == null) {
+                    log.warn("Skip delivery item không có inventory: {}", batchItem.getGasTypeName());
+                    continue;
+                }
+                double unitPrice = priceByInvId.getOrDefault(
+                    batchItem.getInventory().getId(),
+                    batchItem.getGasTypeName() != null
+                        ? priceByGasType.getOrDefault(batchItem.getGasTypeName().trim().toLowerCase(), 0.0)
+                        : 0.0
+                );
+                grn.addItem(GoodsReceiptItem.builder()
+                    .inventory(batchItem.getInventory())
+                    .orderedQuantity(batchItem.getQuantity())
+                    .actualQuantity(0)
+                    .goodQuantity(0)
+                    .damagedQuantity(0)
+                    .wrongTypeQuantity(0)
+                    .shortQuantity(0)
+                    .extraQuantity(0)
+                    .returnedQuantity(0)
+                    .emptyExchangedQuantity(0)
+                    .emptyOwedQuantity(0)
+                    .unitPrice(unitPrice)
+                    .build());
+            }
+        } else {
+            for (PurchaseOrderItem poItem : po.getItems()) {
+                if (poItem.getInventory() == null) {
+                    log.warn("Skip PO item không có inventory: {}", poItem.getGasTypeName());
+                    continue;
+                }
 
-            grn.addItem(grnItem);
+                grn.addItem(GoodsReceiptItem.builder()
+                    .inventory(poItem.getInventory())
+                    .orderedQuantity(poItem.getQuantity())
+                    .actualQuantity(0)
+                    .goodQuantity(0)
+                    .damagedQuantity(0)
+                    .wrongTypeQuantity(0)
+                    .shortQuantity(0)
+                    .extraQuantity(0)
+                    .returnedQuantity(0)
+                    .emptyExchangedQuantity(0)
+                    .emptyOwedQuantity(0)
+                    .unitPrice(poItem.getUnitPrice())
+                    .build());
+            }
+        }
+
+        if (grn.getItems().isEmpty()) {
+            throw new BadRequestException("Không có mặt hàng hợp lệ gắn với tồn kho để tạo phiếu nhận hàng");
         }
 
         GoodsReceiptNote saved = grnRepo.save(grn);
-        log.info("[GRN] Tạo phiếu nhận hàng {} từ PO {}", receiptCode, po.getOrderCode());
+        log.info("[GRN] Tạo phiếu nhận hàng {} từ PO {}{}",
+            receiptCode, po.getOrderCode(), delivery != null ? " (Đợt #" + delivery.getBatchNo() + ")" : "");
         return saved;
     }
 
@@ -130,34 +219,59 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
             throw new BadRequestException("Không thể kiểm tra phiếu ở trạng thái " + grn.getStatus().getLabel());
         }
 
-        // Phân loại good/damaged/returned cho từng item
+        User inspector = userRepo.findByUsername(username)
+            .orElseThrow(() -> new ResourceNotFoundException("Người dùng", "username", username));
+
+        boolean allowEmptyDebt = grn.getPurchaseOrder() != null
+            && Boolean.TRUE.equals(grn.getPurchaseOrder().getAllowEmptyDebt());
+
+        // Phân loại đạt chuẩn / hỏng / sai yêu cầu và vỏ đổi / vỏ nợ cho từng dòng
         for (GoodsReceiptItem item : grn.getItems()) {
             Map<String, Integer> inspection = inspectionData.get(item.getId());
             if (inspection == null) {
                 throw new BadRequestException("Thiếu kết quả kiểm tra cho " + item.getInventory().getContainerType());
             }
 
-            Integer good = inspection.getOrDefault("good", 0);
-            Integer damaged = inspection.getOrDefault("damaged", 0);
-            Integer returned = inspection.getOrDefault("returned", 0);
+            int good = inspection.getOrDefault("good", 0);
+            int damaged = inspection.getOrDefault("damaged", 0);
+            int wrongType = inspection.getOrDefault("wrongType", 0);
+            int returned = inspection.getOrDefault("returned", 0);
+            int emptyExchanged = inspection.getOrDefault("emptyExchanged",
+                item.getEmptyExchangedQuantity() != null ? item.getEmptyExchangedQuantity() : 0);
+            int emptyOwed = inspection.getOrDefault("emptyOwed",
+                item.getEmptyOwedQuantity() != null ? item.getEmptyOwedQuantity() : 0);
 
-            if (good < 0 || damaged < 0 || returned < 0) {
-                throw new BadRequestException("Số lượng phân loại không được âm");
+            if (good < 0 || damaged < 0 || wrongType < 0 || returned < 0 || emptyExchanged < 0 || emptyOwed < 0) {
+                throw new BadRequestException("Số lượng kiểm kê và vỏ đổi/nợ không được âm");
             }
 
-            int total = good + damaged + returned;
-            if (total != item.getActualQuantity()) {
+            // Thực giao = Đạt chuẩn + Bình lỗi + Sai yêu cầu; Trả lại NCC là hướng xử lý của hàng lỗi/sai
+            int totalClassified = good + damaged + wrongType;
+            int actual = item.getActualQuantity() != null ? item.getActualQuantity() : 0;
+            if (totalClassified != actual) {
                 throw new BadRequestException(
-                    String.format("Tổng phân loại (%d) không khớp với số thực nhận (%d) cho %s",
-                        total, item.getActualQuantity(), item.getInventory().getContainerType())
+                    String.format("Tổng phân loại (Đạt %d + Hỏng %d + Sai YC %d = %d) không khớp với số thực nhận (%d) cho %s",
+                        good, damaged, wrongType, totalClassified, actual, item.getInventory().getContainerType())
                 );
+            }
+            if (returned > damaged + wrongType) {
+                throw new BadRequestException(
+                    String.format("Số trả lại NCC (%d) không được vượt quá tổng hàng hỏng + sai yêu cầu (%d) cho %s",
+                        returned, damaged + wrongType, item.getInventory().getContainerType())
+                );
+            }
+            if (emptyOwed > 0 && !allowEmptyDebt) {
+                throw new BadRequestException("Đơn đặt hàng chưa bật cho phép nợ vỏ NCC (allowEmptyDebt = false)");
             }
 
             item.setGoodQuantity(good);
             item.setDamagedQuantity(damaged);
+            item.setWrongTypeQuantity(wrongType);
             item.setReturnedQuantity(returned);
+            item.setEmptyExchangedQuantity(emptyExchanged);
+            item.setEmptyOwedQuantity(emptyOwed);
 
-            // Note cho item nếu có vấn đề
+            // Note cho item nếu có vấn đề hoặc vỏ đổi/nợ
             List<String> notes = new ArrayList<>();
             if (item.getShortQuantity() > 0) {
                 notes.add("Thiếu " + item.getShortQuantity());
@@ -168,27 +282,37 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
             if (damaged > 0) {
                 notes.add("Hỏng " + damaged);
             }
+            if (wrongType > 0) {
+                notes.add("Sai YC " + wrongType);
+            }
             if (returned > 0) {
                 notes.add("Trả lại " + returned);
             }
-            if (!notes.isEmpty()) {
-                item.setNote(String.join("; ", notes));
+            if (emptyExchanged > 0) {
+                notes.add("Đổi vỏ " + emptyExchanged);
             }
+            if (emptyOwed > 0) {
+                notes.add("Nợ vỏ " + emptyOwed);
+            }
+            item.setNote(!notes.isEmpty() ? String.join("; ", notes) : null);
         }
 
         grn.setStatus(GoodsReceiptStatus.INSPECTED);
+        grn.setInspectedBy(inspector);
+        grn.setInspectedAt(LocalDateTime.now());
         grn.setUpdatedAt(LocalDateTime.now());
         GoodsReceiptNote updated = grnRepo.save(grn);
-        
-        log.info("[GRN] Kiểm tra chất lượng phiếu {}", grn.getReceiptCode());
+
+        log.info("[GRN] Kiểm tra chất lượng phiếu {} bởi {}", grn.getReceiptCode(), username);
         return updated;
     }
 
     @Override
     @Transactional
     public GoodsReceiptNote confirm(UUID receiptId, String username) {
-        GoodsReceiptNote grn = grnRepo.findById(receiptId)
-            .orElseThrow(() -> new ResourceNotFoundException("Phiếu nhận hàng", "id", receiptId));
+        GoodsReceiptNote grn = grnRepo.findByIdForUpdate(receiptId)
+            .orElseGet(() -> grnRepo.findById(receiptId)
+                .orElseThrow(() -> new ResourceNotFoundException("Phiếu nhận hàng", "id", receiptId)));
 
         // Idempotency check: nếu đã CONFIRMED rồi, return
         if (grn.getStatus() == GoodsReceiptStatus.CONFIRMED) {
@@ -200,38 +324,88 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
             throw new BadRequestException("Không thể xác nhận phiếu ở trạng thái " + grn.getStatus().getLabel());
         }
 
+        // Đợt giao chỉ được xác nhận bởi đúng một GRN
+        if (grn.getDelivery() != null && grn.getDelivery().getStatus() != DeliveryBatchStatus.PENDING) {
+            throw new BadRequestException("Đợt giao #" + grn.getDelivery().getBatchNo()
+                    + " đã được xác nhận bởi phiếu nhận hàng khác");
+        }
+
         User confirmedBy = userRepo.findByUsername(username)
             .orElseThrow(() -> new ResourceNotFoundException("Người dùng", "username", username));
 
-        // ✅ CỘNG TỒN KHO qua InventoryService (idempotent)
+        PurchaseOrder po = grn.getPurchaseOrder();
+        Supplier supplier = grn.getSupplier() != null ? grn.getSupplier() : (po != null ? po.getSupplier() : null);
+
+        // ✅ CỘNG TỒN KHO bình đạt chuẩn + xử lý vỏ đổi trả & ghi nợ vỏ theo loại bình
         for (GoodsReceiptItem item : grn.getItems()) {
+            String containerType = item.getInventory().getContainerType();
             int goodQty = item.getGoodQuantity() != null ? item.getGoodQuantity() : 0;
-            if (goodQty <= 0) {
-                log.warn("[GRN] Skip item không có hàng tốt: {}", item.getInventory().getContainerType());
-                continue;
+
+            if (goodQty > 0) {
+                String idempotencyKey = String.format("GRN_CONFIRM:%s:%s", grn.getId(), item.getId());
+                String note = String.format("Nhận hàng từ %s - Phiếu %s",
+                    supplier != null ? supplier.getName() : "NCC", grn.getReceiptCode());
+
+                inventoryService.increaseStock(
+                    containerType,
+                    goodQty,
+                    InventoryTransactionType.IMPORT,
+                    InventoryReferenceType.GOODS_RECEIPT,
+                    grn.getId().toString(),
+                    idempotencyKey,
+                    note,
+                    confirmedBy.getId()
+                );
+
+                log.info("[GRN] Cộng tồn: {} +{} từ phiếu {}", containerType, goodQty, grn.getReceiptCode());
+            } else {
+                log.warn("[GRN] Skip cộng tồn item không có hàng tốt: {}", containerType);
             }
 
-            String containerType = item.getInventory().getContainerType();
-            String idempotencyKey = String.format("GRN_CONFIRM:%s:%s", grn.getId(), item.getId());
-            String note = String.format("Nhận hàng từ %s - Phiếu %s", 
-                grn.getSupplier().getName(), grn.getReceiptCode());
+            // Vỏ đổi trả thực tế: kiểm tra đủ vỏ rỗng, trừ emptyQuantity, nếu trả vượt để bù nợ cũ thì ghi RETURN
+            int emptyExchanged = item.getEmptyExchangedQuantity() != null ? item.getEmptyExchangedQuantity() : 0;
+            if (emptyExchanged > 0) {
+                inventoryService.decreaseEmptyQuantity(
+                    containerType,
+                    emptyExchanged,
+                    "Đổi trả vỏ cho NCC theo phiếu " + grn.getReceiptCode()
+                );
+                int excessOverGood = Math.max(0, emptyExchanged - goodQty);
+                if (excessOverGood > 0 && supplier != null && supplierCylinderService != null) {
+                    supplierCylinderService.repayEmptyDebtOnExchange(
+                        supplier, po, item.getInventory(), excessOverGood, confirmedBy);
+                }
+            }
 
-            inventoryService.increaseStock(
-                containerType,
-                goodQty,
-                InventoryTransactionType.IMPORT,
-                InventoryReferenceType.GOODS_RECEIPT,
-                grn.getId().toString(),
-                idempotencyKey,
-                note,
-                confirmedBy.getId()
-            );
-
-            log.info("[GRN] Cộng tồn: {} +{} từ phiếu {}", containerType, goodQty, grn.getReceiptCode());
+            // Nợ vỏ phát sinh mới: chỉ ghi phần còn thiếu vào sổ nợ vỏ theo loại bình + Supplier.owedEmptyQty
+            int emptyOwed = item.getEmptyOwedQuantity() != null ? item.getEmptyOwedQuantity() : 0;
+            if (emptyOwed > 0) {
+                if (po != null && !Boolean.TRUE.equals(po.getAllowEmptyDebt())) {
+                    throw new BadRequestException("Đơn đặt hàng chưa cho phép nợ vỏ NCC");
+                }
+                if (supplier != null) {
+                    int currentOwed = supplier.getOwedEmptyQty() != null ? supplier.getOwedEmptyQty() : 0;
+                    int newBalance = currentOwed + emptyOwed;
+                    supplier.setOwedEmptyQty(newBalance);
+                    if (supplierRepo != null) {
+                        supplierRepo.save(supplier);
+                    }
+                    if (supplierCylinderService != null) {
+                        supplierCylinderService.recordDebtImport(
+                            supplier, po, item.getInventory(), emptyOwed, newBalance, confirmedBy);
+                    }
+                }
+            }
         }
 
-        // Đánh dấu CONFIRMED trước khi tính lại trạng thái PO, nếu không
-        // updatePurchaseOrderStatus() sẽ không thấy chính phiếu này trong danh sách đã xác nhận.
+        // Cập nhật đợt giao NCC nếu GRN gắn với 1 đợt giao
+        if (grn.getDelivery() != null && deliveryRepo != null) {
+            PurchaseOrderDelivery delivery = grn.getDelivery();
+            delivery.setStatus(DeliveryBatchStatus.RECEIVED);
+            deliveryRepo.save(delivery);
+        }
+
+        // Đánh dấu CONFIRMED trước khi tính lại trạng thái PO
         grn.setStatus(GoodsReceiptStatus.CONFIRMED);
         grn.setConfirmedBy(confirmedBy);
         grn.setConfirmedAt(LocalDateTime.now());
@@ -240,10 +414,9 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
         GoodsReceiptNote confirmed = grnRepo.save(grn);
 
         // Cập nhật trạng thái PO nếu nhận đủ / nhận một phần
-        PurchaseOrder po = grn.getPurchaseOrder();
         updatePurchaseOrderStatus(po);
 
-        log.info("[GRN] Xác nhận phiếu {} - cộng tồn {} items", grn.getReceiptCode(), grn.getItems().size());
+        log.info("[GRN] Xác nhận phiếu {} - hoàn tất cộng tồn & đối chiếu vỏ", grn.getReceiptCode());
         return confirmed;
     }
 
@@ -337,8 +510,9 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
 
         for (PurchaseOrderItem poItem : po.getItems()) {
             if (poItem.getInventory() != null) {
-                ordered.put(poItem.getInventory().getId(), poItem.getQuantity());
-                received.put(poItem.getInventory().getId(), 0);
+                int qty = poItem.getQuantity() != null ? poItem.getQuantity() : 0;
+                ordered.merge(poItem.getInventory().getId(), qty, Integer::sum);
+                received.putIfAbsent(poItem.getInventory().getId(), 0);
             }
         }
 

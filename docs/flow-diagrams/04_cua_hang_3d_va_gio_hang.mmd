@@ -1,0 +1,52 @@
+flowchart TD
+    subgraph STORE["1. Cổng cửa hàng 3D công khai (/shop)"]
+        S1["Guest/Customer mở /shop"]
+        S2["GET /api/v1/public/storefront<br/>lấy cấu hình nội dung, ảnh, sản phẩm trưng bày"]
+        S3["GET /api/v1/public/catalog<br/>lấy danh mục bình gas khả dụng, giá"]
+        S4["Dựng ProductCarousel3D + nội dung cửa hàng"]
+        S5["Chọn bình gas → /shop/product/:id"]
+        S6["GET /api/v1/public/catalog/{id}<br/>xem chi tiết, thông số, ảnh, model 3D"]
+        S7["Bấm Thêm vào giỏ"]
+
+        S1 --> S2 --> S4
+        S1 --> S3 --> S4
+        S4 --> S5 --> S6 --> S7
+    end
+
+    subgraph CART["2. Giỏ hàng & đặt gas"]
+        C1["Giỏ hàng lưu client (localStorage)<br/>đồng bộ giá/tồn từ catalog"]
+        C2["Mở /shop/cart"]
+        C3{"Đã đăng nhập?"}
+        C4["Chuyển /login rồi quay lại"]
+        C5{"Đăng nhập là CUSTOMER?"}
+        C6["Nhập địa chỉ giao, tọa độ, ghi chú,<br/>chọn số lượng từng loại bình"]
+        C7["POST /api/v1/customer-orders<br/>isStaff=false → trạng thái QUOTE_REQUESTED<br/>unitPrice = 0 chờ báo giá"]
+        C8["Tạo thông báo cho Admin<br/>có yêu cầu báo giá mới"]
+        C9["Xóa giỏ hàng, điều hướng /shop/orders"]
+        C10["Nếu nhân viên đặt hộ tại /orders<br/>khác luồng báo giá"]
+
+        C1 --> C2 --> C3
+        C3 -->|"Chưa"| C4 --> C3
+        C3 -->|"Rồi"| C5
+        C5 -->|"Không"| C10
+        C5 -->|"Có"| C6 --> C7 --> C8 --> C9
+    end
+
+    subgraph ADMIN["3. Cấu hình cửa hàng 3D (ADMIN - /storefront-settings)"]
+        A1["Admin mở /storefront-settings"]
+        A2["GET /api/v1/public/storefront<br/>GET /api/v1/inventories"]
+        A3["Chỉnh nội dung, ảnh, liên hệ, thứ tự bình trưng bày<br/>Đưa lên 3D / sắp xếp / chọn tất cả / tự động theo kho"]
+        A4["Upload ảnh: POST /api/v1/files/upload"]
+        A5["Lưu: PUT /api/v1/admin/storefront<br/>cập nhật products.featuredIds, cấu hình"]
+        A6["Sửa nhanh giá/mô tả bình: PUT /api/v1/inventories/{id}<br/>(chỉ cấu hình, không sửa số tồn)"]
+        A7{"Lưu thành công?"}
+        A8["Thông báo lưu thành công<br/>/shop tải lại cấu hình mới"]
+        A9["Hiển thị lỗi validate"]
+
+        A1 --> A2 --> A3
+        A3 --> A4 --> A3
+        A3 --> A5 --> A7
+        A3 --> A6 --> A7
+        A7 -->|"Có"| A8
+        A7 -->|"Không"| A9
+    end

@@ -1,0 +1,64 @@
+flowchart TD
+    subgraph REC["1. Ghi nhận tiền shipper đã thu (COD)"]
+        P1["Shipper hoàn thành đơn có thực thu > 0<br/>OrderCompletionServiceImpl.complete"]
+        P2["PaymentService.recordCollection(...)<br/>amount, method CASH/TRANSFER,<br/>receiptUrl, idempotencyKey"]
+        P3{"idempotencyKey đã tồn tại?"}
+        P4["Trả Payment cũ, không tạo trùng"]
+        P5["Tạo Payment:<br/>collectionStatus = COLLECTED_BY_SHIPPER<br/>collectedBy, collectedAt, order, customer"]
+        P6["Lưu Payment"]
+        P1 --> P2 --> P3
+        P3 -->|"Có"| P4
+        P3 -->|"Không"| P5 --> P6
+    end
+
+    subgraph SUBMIT["2. Shipper / kế toán xem & nộp quỹ"]
+        S1["Mở /cod-reconciliation"]
+        S2["GET /payments/unreconciled?shipperId=<br/>(bắt buộc shipperId)"]
+        S3["Hiển thị khoản shipper đang giữ"]
+        S4["Chọn khoản thu → nhập số tiền nộp quỹ"]
+        S5["POST /payments/{id}/submit<br/>{submittedAmount}"]
+        S6{"Trạng thái hiện tại?"}
+        S7["Chỉ COLLECTED_BY_SHIPPER mới được nộp<br/>RECONCILED báo lỗi"]
+        S8["submitted = submittedAmount hoặc amount<br/>Kiểm tra > 0"]
+        S9{"submitted == collected?"}
+        S10["collectionStatus = SUBMITTED"]
+        S11["collectionStatus = DISCREPANCY<br/>ghi chú chênh lệch vào Payment.note"]
+        S12["Lưu Payment, trả kết quả"]
+        S1 --> S2 --> S3 --> S4 --> S5 --> S6
+        S6 -->|"Không hợp lệ"| S7
+        S6 -->|"Hợp lệ"| S8 --> S9
+        S9 -->|"Khớp"| S10 --> S12
+        S9 -->|"Lệch"| S11 --> S12
+    end
+
+    subgraph SETTLE["3. Đối soát ca (CashSettlement)"]
+        C1["Kế toán/Admin mở /cod-reconciliation<br/>chọn shipper + ngày + ghi chú"]
+        C2["POST /cash-settlements<br/>{shipperId, settlementDate, note}"]
+        C3{"Đã có phiếu cùng shipper+ngày<br/>chưa REJECTED?"}
+        C4["Báo lỗi trùng phiếu"]
+        C5["Lấy toàn bộ Payment chưa đối soát của shipper"]
+        C6{"Có khoản thu nào?"}
+        C7["Báo lỗi không có khoản thu"]
+        C8["Tính expected = sum(amount)<br/>Tạo phiếu OPEN: collected=expected,<br/>submitted=0, difference=-expected"]
+        C9["Gắn các Payment vào settlement"]
+        C10["POST /cash-settlements/{id}/reconcile<br/>{actualAmount, reason}"]
+        C11{"Phiếu đang OPEN và actualAmount >= 0?"}
+        C12["Lưu submittedAmount, tính difference<br/>status = PENDING_CONFIRM"]
+        C13["POST /cash-settlements/{id}/confirm"]
+        C14["status = CONFIRMED, confirmedBy/At<br/>các Payment liên quan → RECONCILED"]
+        C15["POST /cash-settlements/{id}/reject<br/>{reason}"]
+        C16["status = REJECTED, ghi chú lý do<br/>gỡ settlement khỏi Payment để lập lại phiếu"]
+        C17["Xem chi tiết: GET /cash-settlements/{id}<br/>Danh sách: GET /cash-settlements?status=&from=&to="]
+
+        C1 --> C2 --> C3
+        C3 -->|"Có"| C4
+        C3 -->|"Không"| C5 --> C6
+        C6 -->|"Không"| C7
+        C6 -->|"Có"| C8 --> C9 --> C10 --> C11
+        C11 -->|"Không"| C4
+        C11 -->|"Có"| C12 --> C17
+        C12 --> C13 --> C14
+        C12 --> C15 --> C16
+        C14 --> C17
+        C16 --> C2
+    end

@@ -1,0 +1,63 @@
+flowchart TD
+    subgraph KHO["Màn hình Quản lý kho (/inventory) & Lịch sử biến động (/inventory-history)"]
+        I1["Mở /inventory<br/>GET /api/v1/inventories"]
+        I2["Xem danh sách loại bình:<br/>tồn bình đầy, vỏ rỗng, ngưỡng cảnh báo,<br/>giá mặc định, giá vốn (có masking)"]
+        I3["Cảnh báo sắp hết: GET /api/v1/inventories/low-stock"]
+        I4{"Thao tác quản trị kho"}
+        I5["Tạo loại bình: POST /api/v1/inventories"]
+        I6["Sửa cấu hình loại bình: PUT /api/v1/inventories/{id}<br/>(tên, mô tả, ngưỡng, giá, ảnh - KHÔNG sửa số tồn)"]
+        I7["Xóa loại bình: DELETE /api/v1/inventories/{id}"]
+        I8["Mở /inventory-history<br/>GET /api/v1/inventory/transactions<br/>lọc containerType, type, from, to, page, size"]
+        I9["Xem chi tiết 1 giao dịch<br/>GET /api/v1/inventory/transactions/{id}"]
+
+        I1 --> I2
+        I1 --> I3
+        I2 --> I4
+        I4 --> I5
+        I4 --> I6
+        I4 --> I7
+        I2 --> I8 --> I9
+    end
+
+    subgraph CORE["Cơ chế ghi tồn tập trung - InventoryServiceImpl"]
+        C1["Mọi nghiệp vụ đổi tồn gọi InventoryService<br/>(không sửa trực tiếp inventory)"]
+        C2{"Loại thao tác"}
+        C3["decreaseStock(containerType, qty, type,<br/>referenceType, referenceId, idempotencyKey, note, user)<br/>Khóa bi quan findByContainerTypeWithLock"]
+        C4{"idempotencyKey đã xử lý?"}
+        C5["Trả InventoryTransaction cũ"]
+        C6{"fullQuantity >= qty?"}
+        C7["Báo lỗi không đủ tồn"]
+        C8["Cập nhật fullQuantity -= qty<br/>Ghi InventoryTransaction direction OUT<br/>beforeQuantity → afterQuantity, user, ref"]
+        C9["increaseStock(...) tương tự:<br/>fullQuantity += qty, direction IN"]
+        C10["adjust(containerType, newQty, reason, key, user):<br/>bắt buộc lý do, newQty != hiện tại,<br/>ghi type ADJUST, direction theo chênh lệch"]
+        C11["increaseEmptyQuantity / decreaseEmptyQuantity /<br/>adjustEmptyQuantity: cập nhật emptyQuantity<br/>(không tạo InventoryTransaction)"]
+
+        C1 --> C2
+        C2 -->|"Xuất / giảm"| C3 --> C4
+        C4 -->|"Có"| C5
+        C4 -->|"Không"| C6
+        C6 -->|"Không"| C7
+        C6 -->|"Có"| C8
+        C2 -->|"Nhập / tăng"| C9
+        C2 -->|"Kiểm kê / điều chỉnh"| C10
+        C2 -->|"Vỏ rỗng"| C11
+    end
+
+    subgraph REF["Nguồn phát sinh nhật ký kho (ReferenceType)"]
+        R1["GOODS_RECEIPT - GRN confirm:<br/>IMPORT +goodQuantity"]
+        R2["CUSTOMER_ORDER - Hoàn thành đơn:<br/>EXPORT theo hàng giao; nếu thất bại<br/>EXPORT rồi RETURN_IN để ghi vết"]
+        R3["DELIVERY_REPORT - Báo cáo giao trực tiếp:<br/>EXPORT"]
+        R4["STOCKTAKE - Chốt kiểm kê:<br/>ADJUST fullQuantity (emptyQuantity cập nhật riêng)"]
+        R5["MANUAL / trả NCC / điều chỉnh khác:<br/>ADJUST"]
+        R1 --> C1
+        R2 --> C1
+        R3 --> C1
+        R4 --> C1
+        R5 --> C1
+    end
+
+    subgraph CHECK["Kiểm tra toàn vẹn & báo cáo"]
+        K1["verifyIntegrity(containerType):<br/>tính lại tồn từ before của giao dịch đầu + IN - OUT,<br/>so sánh fullQuantity hiện tại"]
+        K2["Nhật ký hiển thị:<br/>thời gian, loại bình, IN/OUT, số lượng,<br/>trước/sau, loại giao dịch, tham chiếu, người thực hiện, ghi chú"]
+        K1 --> K2
+    end

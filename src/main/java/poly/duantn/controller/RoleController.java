@@ -41,6 +41,7 @@ public class RoleController {
     private final UserRepository userRepository;
     private final AuthorizationService authorizationService;
     private final UserService userService;
+    private final poly.duantn.service.PermissionBroadcastService permissionBroadcastService;
 
     @GetMapping("/api/v1/permissions")
     @RequirePermission(PermissionCode.PERMISSION_CATALOG_VIEW)
@@ -125,7 +126,10 @@ public class RoleController {
                 .map(poly.duantn.entity.RolePermission::getPermissionCode)
                 .collect(Collectors.toSet());
 
-        log.info("Cập nhật vai trò {} ({})", saved.getCode(), saved.getName());
+        // Broadcast to all users with this role
+        permissionBroadcastService.broadcastPermissionUpdateToAll();
+
+        log.info("Cập nhật vai trò {} ({}) - Broadcasted to all users", saved.getCode(), saved.getName());
         return ResponseEntity.ok(ApiResponse.ok(RoleResponse.fromEntity(saved, perms), "Cập nhật vai trò thành công"));
     }
 
@@ -164,7 +168,11 @@ public class RoleController {
 
         authorizationService.invalidate(userId);
         userService.revokeSessions(userId);
-        log.info("Đã gán vai trò {} cho user {}", role.getCode(), targetUser.getUsername());
+        
+        // Broadcast permission update to this user
+        permissionBroadcastService.broadcastPermissionUpdate(userId);
+        
+        log.info("Đã gán vai trò {} cho user {} - Broadcasted update", role.getCode(), targetUser.getUsername());
         return ResponseEntity.ok(ApiResponse.ok(null, "Gán vai trò cho người dùng thành công"));
     }
 
@@ -201,7 +209,11 @@ public class RoleController {
 
         authorizationService.invalidate(userId);
         userService.revokeSessions(userId);
-        log.info("Đã thu hồi vai trò {} khỏi user {}", role.getCode(), userId);
+        
+        // Broadcast permission update to this user
+        permissionBroadcastService.broadcastPermissionUpdate(userId);
+        
+        log.info("Đã thu hồi vai trò {} khỏi user {} - Broadcasted update", role.getCode(), userId);
         return ResponseEntity.ok(ApiResponse.ok(null, "Thu hồi vai trò thành công"));
     }
 

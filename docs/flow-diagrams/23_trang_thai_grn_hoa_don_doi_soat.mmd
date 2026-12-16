@@ -1,0 +1,65 @@
+flowchart TD
+    subgraph GRN["1. Phiếu nhận hàng GRN"]
+        G1["DRAFT"]
+        G2["COUNTING"]
+        G3["INSPECTED<br/>snapshot Đạt/Hỏng/Sai YC/Trả lại + vỏ<br/>(API inspect lại được; UI sửa khi COUNTING)"]
+        G4["CONFIRMED<br/>Cộng tồn hàng tốt + xử lý vỏ - khóa"]
+        G5["CANCELLED"]
+        G1 -->|"count"| G2
+        G2 -->|"inspect"| G3
+        G3 -->|"confirm"| G4
+        G1 -->|"cancel + lý do"| G5
+        G2 -->|"cancel + lý do"| G5
+        G3 -->|"cancel + lý do"| G5
+        G4 -.->|"cộng goodQuantity\n− emptyExchanged\n+ emptyOwed"| G6["Inventory.fullQuantity<br/>Inventory.emptyQuantity<br/>Supplier.owedEmptyQty"]
+    end
+
+    subgraph DELIV["1b. Đợt giao NCC (DeliveryBatchStatus)"]
+        D1["PENDING<br/>NCC đã chia đợt"]
+        D2["RECEIVED<br/>GRN của đợt đã CONFIRMED"]
+        D1 -->|"GRN confirm"| D2
+    end
+
+    subgraph INV["2. Hóa đơn nhà cung cấp"]
+        I1["DRAFT"]
+        I2["RECORDED<br/>Công nợ phải trả"]
+        I3["PAID - khóa"]
+        I4["CANCELLED - khóa"]
+        I1 -->|"record (đối chiếu GRN)"| I2
+        I2 -->|"pay"| I3
+        I1 -->|"cancel + lý do"| I4
+        I2 -->|"cancel + lý do"| I4
+    end
+
+    subgraph COLLECT["3. Tiền COD shipper (PaymentCollectionStatus)"]
+        P1["COLLECTED_BY_SHIPPER<br/>Shipper đã thu"]
+        P2["SUBMITTED<br/>Đã nộp quỹ"]
+        P3["RECONCILED<br/>Đã đối soát"]
+        P4["DISCREPANCY<br/>Có chênh lệch"]
+        P1 -->|"submitToFund khớp tiền"| P2
+        P1 -->|"submitToFund lệch tiền"| P4
+        P1 -->|"phiếu đối soát CONFIRMED"| P3
+        P2 -->|"phiếu đối soát CONFIRMED"| P3
+    end
+
+    subgraph SETTLE["4. Phiếu đối soát ca (CashSettlement)"]
+        S1["OPEN<br/>Mới tạo, gắn Payment chưa đối soát"]
+        S2["PENDING_CONFIRM<br/>Đã nhập số tiền thực nộp"]
+        S3["CONFIRMED<br/>Payment liên quan → RECONCILED"]
+        S4["REJECTED<br/>Gỡ Payment để lập phiếu mới"]
+        S1 -->|"reconcile(actualAmount, reason)"| S2
+        S2 -->|"confirm"| S3
+        S2 -->|"reject + lý do"| S4
+    end
+
+    subgraph STK["5. Phiếu kiểm kê kho"]
+        K1["DRAFT"]
+        K2["IN_PROGRESS"]
+        K3["COMPLETED<br/>Áp dụng tồn thực tế - khóa"]
+        K4["CANCELLED<br/>Có thể xóa"]
+        K1 --> K2
+        K2 --> K3
+        K1 --> K3
+        K1 --> K4
+        K2 --> K4
+    end

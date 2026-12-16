@@ -71,6 +71,24 @@ public class CashSettlement {
     private Double submittedAmount = 0.0;
 
     /**
+     * Số đơn giao hàng trong ca (mới - cho shift closing)
+     */
+    @Column(name = "so_don_giao")
+    private Integer deliveryCount;
+
+    /**
+     * Tổng tiền thu được trong ca (mới - cho shift closing)
+     */
+    @Column(name = "tong_tien_thu")
+    private Double totalCollected;
+
+    /**
+     * Tổng chi phí phát sinh trong ca (mới - cho shift closing)
+     */
+    @Column(name = "tong_chi_phi")
+    private Double totalExpenses;
+
+    /**
      * Chênh lệch (submittedAmount - expectedAmount)
      * Dương: thừa, Âm: thiếu
      */

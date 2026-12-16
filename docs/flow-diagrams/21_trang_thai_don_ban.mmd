@@ -1,0 +1,38 @@
+stateDiagram-v2
+    [*] --> QUOTE_REQUESTED: Khách đặt online qua /shop/cart
+    [*] --> PENDING: Nhân viên tạo đơn tại quầy (có giá)
+    [*] --> ASSIGNED: Nhân viên tạo đơn + chọn sẵn shipper
+
+    QUOTE_REQUESTED --> QUOTED: Admin báo giá POST /{id}/quote
+    QUOTE_REQUESTED --> CANCELLED: Hủy (bắt buộc lý do)
+    QUOTED --> PENDING: Khách xác nhận báo giá\n(đủ tồn kho)
+    QUOTED --> REJECTED: Khách từ chối báo giá
+    QUOTED --> CANCELLED: Hủy (bắt buộc lý do)
+    CONFIRMED --> PENDING: Chuyển chờ xác nhận
+    CONFIRMED --> ASSIGNED: Phân công shipper
+    CONFIRMED --> CANCELLED: Hủy
+    PENDING --> ASSIGNED: Admin/Staff phân công shipper\n(PATCH /{id}/status)
+    PENDING --> CANCELLED: Hủy (bắt buộc lý do)
+    ASSIGNED --> ASSIGNED: Đổi shipper được phân công
+    ASSIGNED --> DELIVERING: Shipper nhận đơn PUT /{id}/accept
+    ASSIGNED --> CANCELLED: Hủy
+    DELIVERING --> COMPLETED: Shipper chốt DELIVERED\nPUT /{id}/complete
+    DELIVERING --> PARTIALLY_DELIVERED: Shipper chốt PARTIALLY_DELIVERED
+    DELIVERING --> FAILED: Shipper chốt FAILED / RETURNED
+    DELIVERING --> CANCELLED: Hủy
+    PARTIALLY_DELIVERED --> PARTIALLY_DELIVERED: Giao bù còn thiếu\nPUT /{id}/complete
+    PARTIALLY_DELIVERED --> COMPLETED: Giao bù đủ
+    PARTIALLY_DELIVERED --> FAILED: Lần giao bù thất bại
+    PARTIALLY_DELIVERED --> CANCELLED: Hủy
+    FAILED --> ASSIGNED: Điều phối lại
+    FAILED --> PENDING: Trả về chờ phân công
+    FAILED --> CANCELLED: Hủy
+    COMPLETED --> [*]
+    CANCELLED --> [*]
+    REJECTED --> [*]
+
+    note right of DELIVERING
+        PATCH /{id}/status KHÔNG được chuyển sang
+        COMPLETED / PARTIALLY_DELIVERED / FAILED.
+        Chỉ PUT /{id}/complete của shipper được chốt giao.
+    end note

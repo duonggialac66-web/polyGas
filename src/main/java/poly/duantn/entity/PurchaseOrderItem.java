@@ -46,6 +46,9 @@ public class PurchaseOrderItem {
     @Builder.Default
     private Integer emptyOwedQty = 0;
 
+    @Column(name = "don_gia_ban_dau")
+    private Double originalUnitPrice;
+
     @Column(name = "don_gia", nullable = false)
     @Builder.Default
     private Double unitPrice = 0.0;
@@ -74,6 +77,9 @@ public class PurchaseOrderItem {
         }
         if (this.unitPrice == null) {
             this.unitPrice = 0.0;
+        }
+        if (this.originalUnitPrice == null) {
+            this.originalUnitPrice = this.unitPrice;
         }
         calculateSubtotal();
     }
