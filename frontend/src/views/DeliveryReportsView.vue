@@ -14,6 +14,15 @@
       </div>
       <div class="flex items-center gap-2">
         <button
+          @click="openCloseShiftModal"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-lg transition-colors"
+        >
+          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <span>Kết ca</span>
+        </button>
+        <button
           @click="openCreateModal"
           class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg transition-colors"
         >
@@ -181,7 +190,7 @@
               <svg class="w-3.5 h-3.5 text-blue-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
               </svg>
-              <a :href="report.receiptUrl" target="_blank" class="text-xs text-blue-600 hover:underline font-semibold">
+              <a :href="resolveImageUrl(report.receiptUrl)" target="_blank" rel="noopener" class="text-xs text-blue-600 hover:underline font-semibold">
                 Xem biên lai chuyển khoản
               </a>
             </div>
@@ -234,9 +243,13 @@
             <input
               v-model="createModal.form.customerName"
               type="text"
-              class="w-full mt-2 px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-slate-800"
+              class="w-full mt-2 px-3 py-2 border rounded-lg text-sm focus:outline-none focus:border-slate-800"
+              :class="createModal.errors.customerName ? 'border-rose-400 bg-rose-50' : 'border-slate-300'"
               placeholder="Hoặc nhập tên khách hàng vãng lai..."
             />
+            <p v-if="createModal.errors.customerName" class="text-[11px] text-rose-600 mt-1 font-semibold">
+              {{ createModal.errors.customerName }}
+            </p>
           </div>
 
           <!-- Gas Type + Quantity -->
@@ -277,10 +290,15 @@
               <input
                 v-model.number="createModal.form.unitPrice"
                 type="number"
-                min="0"
-                class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono focus:outline-none focus:border-slate-800"
+                min="1000"
+                step="1000"
+                class="w-full px-3 py-2 border rounded-lg text-sm font-mono focus:outline-none focus:border-slate-800"
+                :class="createModal.errors.unitPrice ? 'border-rose-400 bg-rose-50' : 'border-slate-300'"
                 placeholder="0"
               />
+              <p v-if="createModal.errors.unitPrice" class="text-[11px] text-rose-600 mt-1 font-semibold">
+                {{ createModal.errors.unitPrice }}
+              </p>
             </div>
             <div>
               <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Thành tiền</label>
@@ -310,14 +328,19 @@
 
           <!-- Actual Received (only for PAID) -->
           <div v-if="createModal.form.paymentStatus === 'PAID'">
-            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Số tiền thực nhận</label>
+            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Số tiền thực nhận *</label>
             <input
               v-model.number="createModal.form.actualReceived"
+              @input="actualReceivedTouched = true"
               type="number"
               min="0"
-              class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono focus:outline-none focus:border-slate-800"
+              class="w-full px-3 py-2 border rounded-lg text-sm font-mono focus:outline-none focus:border-slate-800"
+              :class="createModal.errors.actualReceived ? 'border-rose-400 bg-rose-50' : 'border-slate-300'"
               placeholder="Nhập số tiền thu được"
             />
+            <p v-if="createModal.errors.actualReceived" class="text-[11px] text-rose-600 mt-1 font-semibold">
+              {{ createModal.errors.actualReceived }}
+            </p>
             <p class="text-[10px] text-slate-500 mt-1">
               Tổng đơn: {{ formatCurrency(computedTotal) }}
             </p>
@@ -333,15 +356,9 @@
             <p class="text-[10px] text-blue-600 mt-1">Thực nhận = 0 cho đến khi admin xác nhận chuyển khoản.</p>
           </div>
 
-          <!-- Receipt URL (for TRANSFER) -->
+          <!-- Biên lai chuyển khoản: upload ảnh hoặc chụp webcam -->
           <div v-if="createModal.form.paymentStatus === 'TRANSFER'">
-            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Biên lai chuyển khoản *</label>
-            <input
-              v-model="createModal.form.receiptUrl"
-              type="text"
-              class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-slate-800"
-              placeholder="Dán link ảnh biên lai hoặc URL..."
-            />
+            <ReceiptUpload v-model="createModal.form.receiptUrl" label="Biên lai chuyển khoản" />
           </div>
 
           <!-- Shell Collection -->
@@ -448,16 +465,190 @@
         </div>
       </div>
     </div>
+
+    <!-- ===== CLOSE SHIFT MODAL ===== -->
+    <div
+      v-if="closeShiftModal.isOpen"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      @click.self="closeShiftModal.isOpen = false"
+    >
+      <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+        <!-- Header -->
+        <div class="flex items-center justify-between p-4 border-b border-slate-200 sticky top-0 bg-white z-10">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900">Kết Ca &amp; Gửi Đối Soát</h3>
+            <p class="text-[11px] text-slate-500 mt-0.5">Tổng hợp đơn giao trong ca và gửi tiền COD cho admin đối soát</p>
+          </div>
+          <button @click="closeShiftModal.isOpen = false" class="text-slate-400 hover:text-slate-600">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- Body -->
+        <div class="p-4 space-y-4">
+          <!-- Date picker + load -->
+          <div class="flex flex-wrap items-end gap-2">
+            <label class="flex flex-col gap-1">
+              <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Ngày ca</span>
+              <input
+                v-model="closeShiftModal.settlementDate"
+                type="date"
+                class="px-2.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg font-mono focus:outline-none focus:border-slate-800"
+              />
+            </label>
+            <button
+              @click="loadShiftData"
+              :disabled="closeShiftModal.loading"
+              class="px-3.5 py-2 bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white text-xs font-semibold rounded-lg"
+            >
+              {{ closeShiftModal.loading ? 'Đang tải...' : 'Tải dữ liệu ca' }}
+            </button>
+          </div>
+
+          <!-- Loading -->
+          <div v-if="closeShiftModal.loading" class="text-center py-10">
+            <div class="inline-block w-6 h-6 border-2 border-slate-300 border-t-slate-900 rounded-full animate-spin"></div>
+            <p class="text-xs text-slate-500 mt-2">Đang tải dữ liệu ca...</p>
+          </div>
+
+          <!-- Shift data -->
+          <template v-else-if="closeShiftModal.shiftData">
+            <!-- Deliveries table -->
+            <div>
+              <div class="text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-2">Đơn giao trong ca</div>
+              <div v-if="!closeShiftModal.shiftData.deliveries?.length" class="text-xs text-slate-500 italic py-2 bg-slate-50 rounded-lg px-3">
+                Không có đơn giao nào trong ca này.
+              </div>
+              <div v-else class="border border-slate-200 rounded-lg overflow-hidden">
+                <div class="overflow-x-auto">
+                  <table class="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr class="bg-slate-50 border-b border-slate-200 text-[10px] font-semibold text-slate-600 uppercase tracking-wider">
+                        <th class="py-2 px-3">Loại bình</th>
+                        <th class="py-2 px-3 text-center">SL</th>
+                        <th class="py-2 px-3 text-right">Đơn giá</th>
+                        <th class="py-2 px-3 text-right">Thành tiền</th>
+                        <th class="py-2 px-3 text-right">Thực thu</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                      <tr v-for="(d, idx) in closeShiftModal.shiftData.deliveries" :key="d.deliveryReportId || idx" class="hover:bg-slate-50/70">
+                        <td class="py-2 px-3">
+                          <div class="font-semibold text-slate-800">{{ d.containerType || '—' }}</div>
+                          <div class="text-[10px] text-slate-400">{{ d.customerName || '' }}</div>
+                        </td>
+                        <td class="py-2 px-3 text-center font-mono">{{ d.quantity ?? 0 }}</td>
+                        <td class="py-2 px-3 text-right font-mono text-slate-600">{{ formatCurrency(d.unitPrice) }}</td>
+                        <td class="py-2 px-3 text-right font-mono font-semibold text-slate-900">{{ formatCurrency(d.total) }}</td>
+                        <td class="py-2 px-3 text-right font-mono text-emerald-700">{{ formatCurrency(d.amountCollected) }}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <!-- Expenses -->
+            <div v-if="closeShiftModal.shiftData.expenses?.length">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-2">Chi phí trong ca</div>
+              <div class="border border-slate-200 rounded-lg overflow-hidden">
+                <table class="w-full text-left border-collapse text-xs">
+                  <tbody class="divide-y divide-slate-100">
+                    <tr v-for="(e, idx) in closeShiftModal.shiftData.expenses" :key="e.expenseId || idx">
+                      <td class="py-2 px-3 text-slate-700">{{ e.description || e.expenseType || 'Chi phí' }}</td>
+                      <td class="py-2 px-3 text-right font-mono text-rose-600">{{ formatCurrency(e.amount) }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Totals -->
+            <div class="grid grid-cols-3 gap-3">
+              <div class="bg-emerald-50 border border-emerald-200 p-3 rounded-lg">
+                <div class="text-[10px] font-semibold uppercase tracking-wider text-emerald-700 mb-1">Tổng thu</div>
+                <div class="text-base font-bold font-mono text-emerald-700">{{ formatCurrency(closeShiftModal.shiftData.totalCollected) }}</div>
+              </div>
+              <div class="bg-rose-50 border border-rose-200 p-3 rounded-lg">
+                <div class="text-[10px] font-semibold uppercase tracking-wider text-rose-700 mb-1">Tổng chi</div>
+                <div class="text-base font-bold font-mono text-rose-700">{{ formatCurrency(closeShiftModal.shiftData.totalExpenses) }}</div>
+              </div>
+              <div class="bg-amber-50 border border-amber-200 p-3 rounded-lg">
+                <div class="text-[10px] font-semibold uppercase tracking-wider text-amber-700 mb-1">Phải nộp</div>
+                <div class="text-base font-bold font-mono text-amber-700">{{ formatCurrency(closeShiftModal.shiftData.expectedAmount) }}</div>
+              </div>
+            </div>
+
+            <!-- Submitted amount -->
+            <div>
+              <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Số tiền thực nộp *</label>
+              <input
+                v-model.number="closeShiftModal.submittedAmount"
+                type="number"
+                min="0"
+                step="1000"
+                class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono focus:outline-none focus:border-slate-800"
+                placeholder="Nhập số tiền thực nộp"
+              />
+              <p
+                v-if="closeShiftDifference < 0"
+                class="text-[11px] text-rose-600 mt-1 font-semibold"
+              >
+                Thiếu {{ formatCurrency(Math.abs(closeShiftDifference)) }} so với số phải nộp — sẽ bị khấu trừ vào lương khi admin xác nhận.
+              </p>
+            </div>
+
+            <!-- Notes -->
+            <div>
+              <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Ghi chú</label>
+              <textarea
+                v-model="closeShiftModal.notes"
+                rows="2"
+                class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-slate-800 resize-none"
+                placeholder="Ghi chú về ca làm việc..."
+              ></textarea>
+            </div>
+          </template>
+
+          <div v-else class="text-center py-10 bg-slate-50 rounded-lg border border-dashed border-slate-300">
+            <p class="text-xs text-slate-500">Chọn ngày ca và bấm "Tải dữ liệu ca" để tổng hợp đơn giao.</p>
+          </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="flex items-center justify-end gap-2 p-4 border-t border-slate-200 sticky bottom-0 bg-white">
+          <button
+            @click="closeShiftModal.isOpen = false"
+            class="px-4 py-2 bg-white border border-slate-300 text-slate-700 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-colors"
+          >
+            Hủy
+          </button>
+          <button
+            @click="submitCloseShift"
+            :disabled="closeShiftModal.submitting || !closeShiftModal.shiftData || closeShiftModal.submittedAmount == null"
+            class="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50"
+          >
+            {{ closeShiftModal.submitting ? 'Đang gửi...' : 'Gửi đối soát' }}
+          </button>
+        </div>
+      </div>
+    </div>
   </EmployeeLayout>
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted } from 'vue'
 import EmployeeLayout from '../components/layout/EmployeeLayout.vue'
+import ReceiptUpload from '../components/ReceiptUpload.vue'
 import deliveryReportService from '../services/deliveryReportService'
+import cashSettlementService from '../services/cashSettlementService'
 import { PAYMENT_STATUS_META } from '../services/customerOrderService'
 import customerService from '../services/customerService'
 import inventoryService from '../services/inventoryService'
+import { resolveImageUrl } from '../utils/shop.js'
+import { getUserId } from '../stores/auth.js'
 
 const loading = ref(false)
 const creating = ref(false)
@@ -483,7 +674,6 @@ const paymentOptions = [
 
 const DELIVERY_RESULT_META = {
   DELIVERED: { label: 'Giao đủ', badge: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  PARTIALLY_DELIVERED: { label: 'Giao một phần', badge: 'bg-amber-50 text-amber-700 border-amber-200' },
   FAILED: { label: 'Giao thất bại', badge: 'bg-rose-50 text-rose-700 border-rose-200' },
   RETURNED: { label: 'Hoàn hàng', badge: 'bg-slate-100 text-slate-700 border-slate-200' }
 }
@@ -497,6 +687,7 @@ function deliveryResultMeta(result) {
 
 const createModal = reactive({
   isOpen: false,
+  errors: {},
   form: {
     customerId: '',
     customerName: '',
@@ -515,6 +706,97 @@ const createModal = reactive({
 const computedTotal = computed(() => {
   return (createModal.form.quantity || 0) * (createModal.form.unitPrice || 0)
 })
+
+// Đánh dấu người dùng đã tự sửa ô "Thực nhận" để không ghi đè giá trị của họ
+const actualReceivedTouched = ref(false)
+
+// Khi thành tiền thay đổi (đổi số lượng / đơn giá), đồng bộ "Thực nhận" = thành tiền
+// để số tiền thu được luôn được ghi nhận đúng theo input của đơn.
+watch(computedTotal, (total) => {
+  if (createModal.form.paymentStatus === 'PAID' && !actualReceivedTouched.value) {
+    createModal.form.actualReceived = total
+  }
+})
+
+// ===== Close Shift (Kết ca) state =====
+const closeShiftModal = reactive({
+  isOpen: false,
+  loading: false,
+  submitting: false,
+  settlementDate: '',
+  shiftData: null,
+  submittedAmount: null,
+  notes: ''
+})
+
+const closeShiftDifference = computed(() => {
+  if (!closeShiftModal.shiftData || closeShiftModal.submittedAmount == null) return 0
+  const expected = Number(closeShiftModal.shiftData.expectedAmount) || 0
+  return (Number(closeShiftModal.submittedAmount) || 0) - expected
+})
+
+function openCloseShiftModal() {
+  closeShiftModal.settlementDate = new Date().toISOString().split('T')[0]
+  closeShiftModal.shiftData = null
+  closeShiftModal.submittedAmount = null
+  closeShiftModal.notes = ''
+  closeShiftModal.isOpen = true
+  loadShiftData()
+}
+
+async function loadShiftData() {
+  const employeeId = getUserId()
+  if (!employeeId) {
+    toast.message = 'Không xác định được nhân viên đăng nhập'
+    toast.type = 'error'
+    return
+  }
+  closeShiftModal.loading = true
+  closeShiftModal.shiftData = null
+  try {
+    const data = await cashSettlementService.getShiftData(employeeId, closeShiftModal.settlementDate)
+    closeShiftModal.shiftData = data || null
+    closeShiftModal.submittedAmount = data?.expectedAmount != null ? Number(data.expectedAmount) : 0
+  } catch (err) {
+    toast.message = 'Lỗi tải dữ liệu ca: ' + (err?.response?.data?.message || err.message)
+    toast.type = 'error'
+  } finally {
+    closeShiftModal.loading = false
+  }
+}
+
+async function submitCloseShift() {
+  const data = closeShiftModal.shiftData
+  if (!data) return
+  const employeeId = getUserId()
+  if (closeShiftModal.submittedAmount == null || closeShiftModal.submittedAmount < 0) {
+    toast.message = 'Số tiền thực nộp không hợp lệ'
+    toast.type = 'error'
+    return
+  }
+  closeShiftModal.submitting = true
+  try {
+    await cashSettlementService.closeShift({
+      employeeId,
+      settlementDate: closeShiftModal.settlementDate,
+      expectedAmount: Number(data.expectedAmount) || 0,
+      submittedAmount: Number(closeShiftModal.submittedAmount),
+      notes: closeShiftModal.notes?.trim() || null,
+      deliveryCount: data.deliveryCount ?? null,
+      totalCollected: Number(data.totalCollected) || 0,
+      totalExpenses: Number(data.totalExpenses) || 0
+    })
+    toast.message = 'Đã gửi đối soát, chờ admin xác nhận'
+    toast.type = 'success'
+    closeShiftModal.isOpen = false
+    await loadReports()
+  } catch (err) {
+    toast.message = 'Lỗi gửi đối soát: ' + (err?.response?.data?.message || err.message)
+    toast.type = 'error'
+  } finally {
+    closeShiftModal.submitting = false
+  }
+}
 
 const filteredReports = computed(() => {
   if (activeFilter.value === 'ALL') return reports.value
@@ -551,6 +833,7 @@ function formatDateTime(dateStr) {
 
 function selectPaymentStatus(status) {
   createModal.form.paymentStatus = status
+  actualReceivedTouched.value = false
   if (status === 'DEBT' || status === 'TRANSFER') {
     createModal.form.actualReceived = 0
   } else if (status === 'PAID') {
@@ -586,6 +869,8 @@ function removeShellReturn(idx) {
 
 function openCreateModal() {
   const today = new Date().toISOString().split('T')[0]
+  createModal.errors = {}
+  actualReceivedTouched.value = false
   createModal.form = {
     customerId: '',
     customerName: '',
@@ -604,6 +889,7 @@ function openCreateModal() {
 
 async function submitCreate() {
   const form = createModal.form
+  createModal.errors = {}
 
   // Validate
   if (!form.inventoryId) {
@@ -616,15 +902,32 @@ async function submitCreate() {
     toast.type = 'error'
     return
   }
-  if (!form.unitPrice || form.unitPrice <= 0) {
-    toast.message = 'Đơn giá phải > 0'
+  if (form.unitPrice == null || form.unitPrice < 1000) {
+    createModal.errors.unitPrice = 'Đơn giá phải từ 1.000đ trở lên'
+    toast.message = 'Đơn giá phải từ 1.000đ trở lên'
     toast.type = 'error'
     return
   }
   if (!form.customerId && !form.customerName?.trim()) {
+    createModal.errors.customerName = 'Chọn khách hàng có sẵn hoặc nhập tên khách vãng lai'
     toast.message = 'Vui lòng chọn hoặc nhập tên khách hàng'
     toast.type = 'error'
     return
+  }
+  if (form.paymentStatus === 'PAID') {
+    const received = Number(form.actualReceived)
+    if (form.actualReceived === '' || form.actualReceived == null || Number.isNaN(received) || received <= 0) {
+      createModal.errors.actualReceived = 'Vui lòng nhập số tiền thực nhận'
+      toast.message = 'Vui lòng nhập số tiền thực nhận'
+      toast.type = 'error'
+      return
+    }
+    if (received > computedTotal.value) {
+      createModal.errors.actualReceived = 'Số tiền thực nhận không được lớn hơn thành tiền'
+      toast.message = 'Số tiền thực nhận không được lớn hơn thành tiền'
+      toast.type = 'error'
+      return
+    }
   }
   if (form.paymentStatus === 'TRANSFER' && (!form.receiptUrl || !form.receiptUrl.trim())) {
     toast.message = 'Chuyển khoản bắt buộc phải có biên lai'
@@ -664,7 +967,10 @@ async function submitCreate() {
     createModal.isOpen = false
     await loadReports()
   } catch (err) {
-    toast.message = 'Lỗi tạo báo cáo: ' + (err?.response?.data?.message || err.message)
+    if (err?.fieldErrors && typeof err.fieldErrors === 'object') {
+      createModal.errors = { ...err.fieldErrors }
+    }
+    toast.message = 'Lỗi tạo báo cáo: ' + (err?.message || 'Không xác định')
     toast.type = 'error'
   } finally {
     creating.value = false

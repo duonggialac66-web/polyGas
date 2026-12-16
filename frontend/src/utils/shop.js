@@ -74,9 +74,9 @@ export function formatDateTime(value) {
  * Nhãn + tông màu cho từng trạng thái đơn đặt gas
  */
 export const ORDER_STATUS_META = {
-  QUOTE_REQUESTED: { label: 'Chờ báo giá', classes: 'bg-amber-50 text-amber-700 ring-amber-200' },
+  QUOTE_REQUESTED: { label: 'Chờ cập nhật giá', classes: 'bg-amber-50 text-amber-700 ring-amber-200' },
   QUOTED: { label: 'Đã báo giá', classes: 'bg-violet-50 text-violet-700 ring-violet-200' },
-  PENDING: { label: 'Chờ xác nhận', classes: 'bg-sky-50 text-sky-700 ring-sky-200' },
+  PENDING: { label: 'Chờ phân công', classes: 'bg-sky-50 text-sky-700 ring-sky-200' },
   ASSIGNED: { label: 'Đã phân công', classes: 'bg-indigo-50 text-indigo-700 ring-indigo-200' },
   DELIVERING: { label: 'Đang giao', classes: 'bg-blue-50 text-blue-700 ring-blue-200' },
   COMPLETED: { label: 'Hoàn thành', classes: 'bg-emerald-50 text-emerald-700 ring-emerald-200' },

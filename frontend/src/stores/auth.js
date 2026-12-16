@@ -1,6 +1,6 @@
 import { reactive } from 'vue'
 import apiClient from '../services/api.js'
-import { setUserPermissions } from '../composables/usePermissions.js'
+import { setUserPermissions, resetPermissions } from '../composables/usePermissions.js'
 import { connectWebSocket, disconnectWebSocket } from '../services/websocketService.js'
 
 /**
@@ -47,7 +47,8 @@ export function clearUser() {
   authState.user = null
   authState.permissions = []
   authState.initialized = true
-  setUserPermissions([])
+  // Đăng xuất → xoá quyền và đánh dấu "chưa nạp" để lần đăng nhập sau nạp lại
+  resetPermissions()
 }
 
 export function updateUserName(name) {
@@ -98,6 +99,8 @@ export async function loadUserPermissions() {
     return permissions
   } catch (error) {
     console.warn('Failed to load user permissions:', error)
+    // Nạp lỗi → coi như không có quyền (đánh dấu đã nạp để UI không kẹt trạng thái chờ)
+    setUserPermissions([])
     return []
   }
 }

@@ -393,6 +393,13 @@
           </template>
           <template v-else-if="actionModal.mode === 'confirm'">
             <p class="text-slate-600">Xác nhận số tiền shipper đã nộp quỹ là <strong class="font-mono text-slate-900">{{ formatCurrency(actionModal.settlement.submittedAmount ?? actionModal.settlement.actualAmount) }}</strong> và chốt phiếu đối soát?</p>
+            <div v-if="confirmShortfall > 0" class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-rose-700">
+              <p class="font-semibold">Thiếu {{ formatCurrency(confirmShortfall) }} so với số phải thu ({{ formatCurrency(actionModal.settlement.expectedAmount) }}).</p>
+              <p class="mt-1 text-[11px]">Khoản thiếu sẽ được <strong>khấu trừ vào lương</strong> tháng tương ứng của shipper khi xác nhận.</p>
+            </div>
+            <div v-else class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-emerald-700 text-[11px]">
+              Số tiền nộp đủ / thừa so với số phải thu. Không phát sinh khấu trừ lương.
+            </div>
           </template>
           <template v-else>
             <div>
@@ -497,6 +504,16 @@ const openDifference = computed(() =>
     .filter(s => ['OPEN', 'PENDING_CONFIRM'].includes(s.status) && s.submittedAmount != null)
     .reduce((sum, s) => sum + Math.abs(Number(s.difference) || 0), 0)
 )
+
+// Khoản thiếu của phiếu đang xác nhận (nếu < 0 nghĩa là thiếu tiền → khấu trừ lương)
+const confirmShortfall = computed(() => {
+  const s = actionModal.settlement
+  if (!s) return 0
+  const submitted = s.submittedAmount ?? s.actualAmount
+  if (submitted == null) return 0
+  const diff = (Number(submitted) || 0) - (Number(s.expectedAmount) || 0)
+  return diff < 0 ? Math.abs(diff) : 0
+})
 
 function showToast(message, type = 'success') {
   toast.message = message
@@ -750,8 +767,12 @@ async function submitCloseShift() {
     await cashSettlementService.closeShift({
       employeeId: shiftClosing.selectedEmployeeId,
       settlementDate: shiftClosing.settlementDate,
-      actualSubmittedAmount: Number(shiftClosing.actualSubmittedAmount),
-      note: shiftClosing.note?.trim() || null
+      expectedAmount: Number(shiftClosing.shiftData.expectedAmount) || 0,
+      submittedAmount: Number(shiftClosing.actualSubmittedAmount),
+      notes: shiftClosing.note?.trim() || null,
+      deliveryCount: shiftClosing.shiftData.deliveryCount ?? null,
+      totalCollected: Number(shiftClosing.shiftData.totalCollected) || 0,
+      totalExpenses: Number(shiftClosing.shiftData.totalExpenses) || 0
     })
     showToast('Chốt ca thành công!')
     resetShiftClosing()

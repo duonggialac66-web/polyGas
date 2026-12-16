@@ -9,12 +9,14 @@ import java.util.Set;
 public enum CustomerOrderStatus {
 
     /**
-     * Khách hàng vừa gửi yêu cầu đặt gas, chờ admin báo giá
+     * Khách hàng vừa gửi yêu cầu đặt gas, chờ admin gọi xác nhận và nhập giá.
+     * (Khách không cần xác nhận lại trên hệ thống — admin đã xác nhận qua điện thoại.)
      */
-    QUOTE_REQUESTED("Chờ báo giá"),
+    QUOTE_REQUESTED("Chờ cập nhật giá"),
 
     /**
-     * Admin đã báo giá, chờ khách hàng xác nhận hoặc từ chối
+     * Admin đã báo giá (trạng thái cũ, giữ lại cho dữ liệu lịch sử).
+     * Luồng mới: admin cập nhật giá → đơn chuyển thẳng sang PENDING.
      */
     QUOTED("Đã báo giá"),
 
@@ -42,11 +44,6 @@ public enum CustomerOrderStatus {
      * Giao hàng và thu vỏ/thanh toán hoàn tất
      */
     COMPLETED("Hoàn thành"),
-
-    /**
-     * Đã giao một phần, phần còn lại chờ giao bù (không phải trạng thái cuối)
-     */
-    PARTIALLY_DELIVERED("Giao một phần"),
 
     /**
      * Giao thất bại, chờ điều phối lại (không phải trạng thái cuối)
@@ -85,16 +82,12 @@ public enum CustomerOrderStatus {
      */
     public Set<CustomerOrderStatus> allowedNextStatuses() {
         return switch (this) {
-            case QUOTE_REQUESTED -> EnumSet.of(QUOTED, CANCELLED);
+            case QUOTE_REQUESTED -> EnumSet.of(QUOTED, PENDING, CANCELLED);
             case QUOTED -> EnumSet.of(CONFIRMED, PENDING, REJECTED, CANCELLED);
             case CONFIRMED -> EnumSet.of(PENDING, ASSIGNED, CANCELLED);
             case PENDING -> EnumSet.of(ASSIGNED, CANCELLED);
             case ASSIGNED -> EnumSet.of(ASSIGNED, DELIVERING, CANCELLED);
-            case DELIVERING -> EnumSet.of(
-                    COMPLETED, PARTIALLY_DELIVERED, FAILED, CANCELLED);
-            // P3-3: giao bù phần còn lại, hoặc đóng đơn sau khi đã giao đủ
-            case PARTIALLY_DELIVERED -> EnumSet.of(
-                    COMPLETED, PARTIALLY_DELIVERED, FAILED, CANCELLED);
+            case DELIVERING -> EnumSet.of(COMPLETED, FAILED, CANCELLED);
             // Giao thất bại có thể điều phối lại
             case FAILED -> EnumSet.of(ASSIGNED, PENDING, CANCELLED);
             case COMPLETED, CANCELLED, REJECTED -> EnumSet.noneOf(CustomerOrderStatus.class);

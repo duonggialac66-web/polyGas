@@ -5,7 +5,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import poly.duantn.dto.CompleteOrderRequest;
-import poly.duantn.dto.DeliveredItemRequest;
 import poly.duantn.dto.DeliveryReportResponse;
 import poly.duantn.dto.ShellReturnItem;
 import poly.duantn.entity.CustomerOrderEntity;
@@ -34,13 +33,10 @@ import poly.duantn.service.OrderCompletionService;
 import poly.duantn.service.PaymentService;
 
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -50,10 +46,13 @@ import java.util.UUID;
  * <ul>
  *   <li>trừ {@code Inventory.fullQuantity} khi giao hàng,</li>
  *   <li>cộng {@code Inventory.emptyQuantity} khi thu vỏ,</li>
- *   <li>đặt đơn sang {@link CustomerOrderStatus#COMPLETED} / {@link CustomerOrderStatus#PARTIALLY_DELIVERED}
- *       / {@link CustomerOrderStatus#FAILED},</li>
+ *   <li>đặt đơn sang {@link CustomerOrderStatus#COMPLETED} / {@link CustomerOrderStatus#FAILED},</li>
  *   <li>ghi nhận COD qua {@link PaymentService}.</li>
  * </ul>
+ *
+ * <p>Đơn khách giao theo nguyên tắc "giao đủ số lượng đặt" — không có giao một phần.
+ * Trạng thái thanh toán (PAID/DEBT) được hệ thống tự suy từ số tiền thực nhận;
+ * chỉ chuyển khoản (TRANSFER) mới giữ nguyên theo lựa chọn của shipper.</p>
  */
 @Service
 @RequiredArgsConstructor
@@ -79,11 +78,9 @@ public class OrderCompletionServiceImpl implements OrderCompletionService {
         CustomerOrderEntity order = customerOrderRepository.findById(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Đơn đặt hàng", "id", orderId));
 
-        // P3-3: cho phép giao bù khi đơn đang Giao một phần
-        if (order.getStatus() != CustomerOrderStatus.DELIVERING
-                && order.getStatus() != CustomerOrderStatus.PARTIALLY_DELIVERED) {
+        if (order.getStatus() != CustomerOrderStatus.DELIVERING) {
             throw new BadRequestException(
-                    "Chỉ có thể hoàn thành đơn khi đơn đang ở trạng thái Đang giao hàng hoặc Giao một phần");
+                    "Chỉ có thể hoàn thành đơn khi đơn đang ở trạng thái Đang giao hàng");
         }
 
         // Chỉ shipper được phân công mới được hoàn thành đơn
@@ -93,11 +90,11 @@ public class OrderCompletionServiceImpl implements OrderCompletionService {
             throw new BadRequestException("Bạn không phải là shipper được phân công cho đơn hàng này");
         }
 
-        PaymentStatus paymentStatus = request.getPaymentStatus();
-        if (paymentStatus == null) {
-            throw new BadRequestException("Vui lòng chọn trạng thái thanh toán");
+        PaymentStatus requestedPaymentStatus = request.getPaymentStatus();
+        if (requestedPaymentStatus == null) {
+            throw new BadRequestException("Vui lòng chọn hình thức thanh toán");
         }
-        if (paymentStatus == PaymentStatus.TRANSFER
+        if (requestedPaymentStatus == PaymentStatus.TRANSFER
                 && (request.getReceiptUrl() == null || request.getReceiptUrl().isBlank())) {
             throw new BadRequestException("Chuyển khoản bắt buộc phải upload biên lai chuyển khoản");
         }
@@ -107,64 +104,58 @@ public class OrderCompletionServiceImpl implements OrderCompletionService {
             throw new BadRequestException("Đơn hàng không có sản phẩm, không thể tạo báo cáo giao gas");
         }
 
-        boolean redelivery = order.getStatus() == CustomerOrderStatus.PARTIALLY_DELIVERED;
-        Map<UUID, Integer> deliveredQuantities = resolveDeliveredQuantities(items, request.getDeliveredItems());
-        // Báo giao thất bại thì không ghi nhận lượng đã giao, kể cả khi client gửi kèm danh sách
-        if (request.getDeliveryResult() != null && request.getDeliveryResult().isFailure()) {
-            deliveredQuantities.replaceAll((key, value) -> 0);
-        }
-        DeliveryResult deliveryResult = resolveDeliveryResult(order, items, deliveredQuantities, request, redelivery);
-
-        boolean failure = deliveryResult.isFailure();
+        // Kết quả giao: chỉ thành công (giao đủ) hoặc thất bại / hoàn hàng
+        boolean failure = request.getDeliveryResult() != null && request.getDeliveryResult().isFailure();
+        DeliveryResult deliveryResult = failure ? request.getDeliveryResult() : DeliveryResult.DELIVERED;
         if (failure && (request.getFailureReason() == null || request.getFailureReason().isBlank())) {
             throw new BadRequestException("Vui lòng nhập lý do giao thất bại / hoàn hàng");
         }
 
-        // ===== P0-1: xử lý vỏ thu về CHỈ MỘT LẦN, ngoài vòng lặp dòng hàng =====
+        // Vỏ thu về chỉ xử lý khi giao thành công, gộp một lần ngoài vòng lặp dòng hàng
         ShellAggregate shells = failure ? new ShellAggregate() : aggregateShellReturns(request.getShellReturns());
         if (!failure) {
             buildShellReturnEntities(shells);
         }
 
-        // Tổng tiền hàng thực giao (không dùng tổng đơn để tránh thu tiền phần chưa giao)
+        // Tổng tiền hàng giao (luôn giao đủ số lượng đặt)
         double deliveredGoodsTotal = 0.0;
         for (CustomerOrderItemEntity item : items) {
-            int quantity = deliveredQuantities.getOrDefault(item.getId(), 0);
+            int quantity = item.getQuantity() != null ? item.getQuantity() : 0;
             double unitPrice = item.getUnitPrice() != null ? item.getUnitPrice() : 0.0;
             deliveredGoodsTotal += quantity * unitPrice;
         }
 
-        double baseActualReceived = 0.0;
-        if (paymentStatus == PaymentStatus.PAID || paymentStatus == PaymentStatus.TRANSFER) {
-            baseActualReceived = request.getActualReceived() != null && request.getActualReceived() > 0
-                    ? request.getActualReceived()
-                    : deliveredGoodsTotal;
-        }
+        double foreignExtraAmount = shells.foreignExtraAmount;
+        double received = request.getActualReceived() != null ? request.getActualReceived() : 0.0;
         // Tiền bù vỏ lạ là tiền mặt thực thu, cộng một lần và phân bổ cùng doanh thu
-        double totalActualReceived = baseActualReceived + shells.foreignExtraAmount;
+        double totalActualReceived = received + foreignExtraAmount;
+
+        // Tự suy trạng thái thanh toán từ số thực nhận; chuyển khoản giữ nguyên.
+        PaymentStatus paymentStatus;
+        if (requestedPaymentStatus == PaymentStatus.TRANSFER) {
+            paymentStatus = PaymentStatus.TRANSFER;
+        } else {
+            paymentStatus = totalActualReceived >= deliveredGoodsTotal ? PaymentStatus.PAID : PaymentStatus.DEBT;
+        }
 
         DeliveryReport lastReport = null;
         boolean shellsAttached = false;
-        String orderKeySuffix = redelivery
-                ? ":R" + (deliveryReportRepository.countByCustomerOrderId(orderId) + 1)
-                : "";
+        String referenceId = order.getId() != null ? order.getId().toString() : null;
 
         if (failure) {
             // Giao thất bại: hàng ra khỏi kho rồi hoàn lại ngay, ghi đủ 2 bút toán để có vết.
-            String referenceId = order.getId() != null ? order.getId().toString() : null;
             for (CustomerOrderItemEntity item : items) {
                 int quantity = item.getQuantity() != null ? item.getQuantity() : 0;
                 if (quantity <= 0 || item.getInventory() == null || item.getInventory().getContainerType() == null) {
                     continue;
                 }
                 String containerType = item.getInventory().getContainerType();
-                String suffix = orderKeySuffix;
                 inventoryService.decreaseStock(
                         containerType, quantity,
                         InventoryTransactionType.EXPORT,
                         InventoryReferenceType.CUSTOMER_ORDER,
                         referenceId,
-                        "ORDER_COMPLETE:" + referenceId + ":" + item.getInventory().getId() + suffix,
+                        "ORDER_COMPLETE:" + referenceId + ":" + item.getInventory().getId(),
                         "Giao thất bại đơn " + order.getOrderCode(),
                         shipper.getId());
                 inventoryService.increaseStock(
@@ -172,15 +163,15 @@ public class OrderCompletionServiceImpl implements OrderCompletionService {
                         InventoryTransactionType.RETURN_IN,
                         InventoryReferenceType.CUSTOMER_ORDER,
                         referenceId,
-                        "ORDER_RETURN:" + referenceId + ":" + item.getInventory().getId() + suffix,
+                        "ORDER_RETURN:" + referenceId + ":" + item.getInventory().getId(),
                         "Hoàn hàng về kho đơn " + order.getOrderCode(),
                         shipper.getId());
             }
         } else {
-            double[] allocations = allocateActualReceived(totalActualReceived, items, deliveredQuantities);
+            double[] allocations = allocateActualReceived(totalActualReceived, items);
             for (int i = 0; i < items.size(); i++) {
                 CustomerOrderItemEntity orderItem = items.get(i);
-                int quantity = deliveredQuantities.getOrDefault(orderItem.getId(), 0);
+                int quantity = orderItem.getQuantity() != null ? orderItem.getQuantity() : 0;
                 if (quantity <= 0) {
                     continue;
                 }
@@ -191,10 +182,8 @@ public class OrderCompletionServiceImpl implements OrderCompletionService {
 
                 // P1-3: Mọi thay đổi tồn bình đầy phải đi qua InventoryService (lock + ledger + idempotency).
                 String containerType = orderItem.getInventory().getContainerType();
-                String referenceId = order.getId() != null ? order.getId().toString() : null;
-                String suffix = orderKeySuffix;
-                String idempotencyKey = String.format("ORDER_COMPLETE:%s:%s%s",
-                        referenceId, orderItem.getInventory().getId(), suffix);
+                String idempotencyKey = String.format("ORDER_COMPLETE:%s:%s",
+                        referenceId, orderItem.getInventory().getId());
                 inventoryService.decreaseStock(
                         containerType,
                         quantity,
@@ -252,14 +241,11 @@ public class OrderCompletionServiceImpl implements OrderCompletionService {
             throw new BadRequestException("Đơn hàng không có dòng sản phẩm hợp lệ để hoàn thành");
         }
 
-        // Cập nhật trạng thái đơn
-        switch (deliveryResult) {
-            case DELIVERED -> order.setStatus(CustomerOrderStatus.COMPLETED);
-            case PARTIALLY_DELIVERED -> order.setStatus(CustomerOrderStatus.PARTIALLY_DELIVERED);
-            case FAILED, RETURNED -> {
-                order.setStatus(CustomerOrderStatus.FAILED);
-                order.setNotes(appendNote(order.getNotes(), "Giao thất bại: " + request.getFailureReason().trim()));
-            }
+        if (failure) {
+            order.setStatus(CustomerOrderStatus.FAILED);
+            order.setNotes(appendNote(order.getNotes(), "Giao thất bại: " + request.getFailureReason().trim()));
+        } else {
+            order.setStatus(CustomerOrderStatus.COMPLETED);
         }
         customerOrderRepository.save(order);
 
@@ -280,8 +266,7 @@ public class OrderCompletionServiceImpl implements OrderCompletionService {
 
         // P4-3: ghi sổ vỏ bình (giao ra + thu về) để tính công nợ vỏ theo từng loại.
         if (!failure) {
-            recordCylinderMovements(order, items, deliveredQuantities, shells,
-                    currentUsername, orderKeySuffix);
+            recordCylinderMovements(order, items, shells, currentUsername);
         }
 
         log.info("Đơn {} đã chuyển sang {} qua OrderCompletionService", order.getOrderCode(), order.getStatus());
@@ -290,104 +275,6 @@ public class OrderCompletionServiceImpl implements OrderCompletionService {
         }
 
         return DeliveryReportResponse.fromEntity(lastReport);
-    }
-
-    /**
-     * Lấy số lượng thực giao theo từng dòng. Nếu client không gửi thì mặc định giao đủ.
-     */
-    private Map<UUID, Integer> resolveDeliveredQuantities(List<CustomerOrderItemEntity> items,
-                                                          List<DeliveredItemRequest> deliveredItems) {
-        Map<UUID, Integer> result = new LinkedHashMap<>();
-        boolean explicit = deliveredItems != null && !deliveredItems.isEmpty();
-
-        if (!explicit) {
-            for (CustomerOrderItemEntity item : items) {
-                int ordered = item.getQuantity() != null ? item.getQuantity() : 0;
-                result.put(item.getId(), Math.max(ordered, 0));
-            }
-            return result;
-        }
-
-        Map<UUID, Integer> requested = new LinkedHashMap<>();
-        Set<UUID> itemIds = new HashSet<>();
-        for (CustomerOrderItemEntity item : items) {
-            itemIds.add(item.getId());
-        }
-        for (DeliveredItemRequest line : deliveredItems) {
-            if (line == null || line.getOrderItemId() == null) {
-                throw new BadRequestException("Dòng xác nhận giao thiếu id dòng hàng");
-            }
-            if (!itemIds.contains(line.getOrderItemId())) {
-                throw new BadRequestException("Dòng hàng '" + line.getOrderItemId() + "' không thuộc đơn này");
-            }
-            int quantity = line.getDeliveredQuantity() != null ? line.getDeliveredQuantity() : 0;
-            if (quantity < 0) {
-                throw new BadRequestException("Số lượng thực giao không được là số âm");
-            }
-            requested.merge(line.getOrderItemId(), quantity, Integer::sum);
-        }
-
-        for (CustomerOrderItemEntity item : items) {
-            int ordered = item.getQuantity() != null ? item.getQuantity() : 0;
-            int delivered = requested.getOrDefault(item.getId(), 0);
-            if (delivered > ordered) {
-                throw new BadRequestException(
-                        "Số lượng thực giao (" + delivered + ") vượt số lượng đặt (" + ordered + ")");
-            }
-            result.put(item.getId(), delivered);
-        }
-        return result;
-    }
-
-    /**
-     * Xác định kết quả giao, tự suy ra nếu client không truyền.
-     */
-    private DeliveryResult resolveDeliveryResult(CustomerOrderEntity order,
-                                                 List<CustomerOrderItemEntity> items,
-                                                 Map<UUID, Integer> deliveredQuantities,
-                                                 CompleteOrderRequest request,
-                                                 boolean redelivery) {
-        int totalOrdered = 0;
-        int totalDelivered = 0;
-        for (CustomerOrderItemEntity item : items) {
-            int ordered = item.getQuantity() != null ? item.getQuantity() : 0;
-            totalOrdered += Math.max(ordered, 0);
-            totalDelivered += deliveredQuantities.getOrDefault(item.getId(), 0);
-        }
-
-        DeliveryResult explicit = request.getDeliveryResult();
-        if (explicit != null && explicit.isFailure()) {
-            if (totalDelivered > 0) {
-                throw new BadRequestException("Không thể vừa ghi nhận giao hàng vừa báo giao thất bại");
-            }
-            return explicit;
-        }
-
-        if (totalDelivered <= 0) {
-            return DeliveryResult.FAILED;
-        }
-
-        // Giao bù sau khi đã giao một phần: lượng gửi lên là phần còn lại,
-        // nên mặc định coi lần này giao đủ (trừ khi client báo còn thiếu).
-        if (redelivery) {
-            return explicit != null ? explicit : DeliveryResult.DELIVERED;
-        }
-
-        DeliveryResult inferred = totalDelivered < totalOrdered
-                ? DeliveryResult.PARTIALLY_DELIVERED
-                : DeliveryResult.DELIVERED;
-
-        if (explicit == null) {
-            return inferred;
-        }
-        // Không cho khai "giao đủ" khi thực tế còn thiếu
-        if (explicit == DeliveryResult.DELIVERED && inferred != DeliveryResult.DELIVERED) {
-            return inferred;
-        }
-        if (explicit == DeliveryResult.PARTIALLY_DELIVERED && inferred == DeliveryResult.DELIVERED) {
-            return DeliveryResult.DELIVERED;
-        }
-        return explicit;
     }
 
     /**
@@ -468,10 +355,8 @@ public class OrderCompletionServiceImpl implements OrderCompletionService {
      */
     private void recordCylinderMovements(CustomerOrderEntity order,
                                          List<CustomerOrderItemEntity> items,
-                                         Map<UUID, Integer> deliveredQuantities,
                                          ShellAggregate shells,
-                                         String username,
-                                         String orderKeySuffix) {
+                                         String username) {
         if (order.getCustomer() == null || order.getCustomer().getId() == null) {
             return;
         }
@@ -479,12 +364,12 @@ public class OrderCompletionServiceImpl implements OrderCompletionService {
         String reference = order.getId() != null ? order.getId().toString() : "NA";
 
         for (CustomerOrderItemEntity item : items) {
-            int quantity = deliveredQuantities.getOrDefault(item.getId(), 0);
+            int quantity = item.getQuantity() != null ? item.getQuantity() : 0;
             if (quantity <= 0 || item.getInventory() == null || item.getInventory().getId() == null) {
                 continue;
             }
-            String key = String.format("CYLINDER:%s:%s:GIVE_OUT%s",
-                    reference, item.getInventory().getId(), orderKeySuffix);
+            String key = String.format("CYLINDER:%s:%s:GIVE_OUT",
+                    reference, item.getInventory().getId());
             cylinderService.recordGiveOut(
                     customerId, order.getId(), item.getInventory().getId(),
                     item.getInventory().getContainerType(), quantity, 0.0, username, key);
@@ -499,8 +384,8 @@ public class OrderCompletionServiceImpl implements OrderCompletionService {
             if (inventory == null) {
                 continue;
             }
-            String key = String.format("CYLINDER:%s:%s:RETURN_IN:GOOD%s",
-                    reference, entry.getKey(), orderKeySuffix);
+            String key = String.format("CYLINDER:%s:%s:RETURN_IN:GOOD",
+                    reference, entry.getKey());
             cylinderService.recordReturn(
                     customerId, order.getId(), entry.getKey(), inventory.getContainerType(),
                     CylinderCondition.GOOD, quantity, 0.0, username, key);
@@ -515,8 +400,8 @@ public class OrderCompletionServiceImpl implements OrderCompletionService {
             if (inventory == null) {
                 continue;
             }
-            String key = String.format("CYLINDER:%s:%s:RETURN_IN:DAMAGED%s",
-                    reference, entry.getKey(), orderKeySuffix);
+            String key = String.format("CYLINDER:%s:%s:RETURN_IN:DAMAGED",
+                    reference, entry.getKey());
             cylinderService.recordReturn(
                     customerId, order.getId(), entry.getKey(), inventory.getContainerType(),
                     CylinderCondition.DAMAGED, quantity, 0.0, username, key);
@@ -529,8 +414,8 @@ public class OrderCompletionServiceImpl implements OrderCompletionService {
                 continue;
             }
             foreignIndex++;
-            String key = String.format("CYLINDER:%s:FOREIGN:%d%s",
-                    reference, foreignIndex, orderKeySuffix);
+            String key = String.format("CYLINDER:%s:FOREIGN:%d",
+                    reference, foreignIndex);
             cylinderService.recordReturn(
                     customerId, order.getId(), null, null,
                     CylinderCondition.FOREIGN, quantity, foreign.extraAmount(), username, key);
@@ -538,38 +423,34 @@ public class OrderCompletionServiceImpl implements OrderCompletionService {
     }
 
     /**
-     * Phân bổ tiền thực thu theo giá trị hàng thực giao của từng dòng.
+     * Phân bổ tiền thực thu theo giá trị hàng của từng dòng.
      * Dòng hợp lệ cuối cùng nhận phần dư để tổng luôn khớp tuyệt đối.
      */
-    private double[] allocateActualReceived(
-            double totalAmount,
-            List<CustomerOrderItemEntity> items,
-            Map<UUID, Integer> deliveredQuantities
-    ) {
+    private double[] allocateActualReceived(double totalAmount, List<CustomerOrderItemEntity> items) {
         double[] result = new double[items.size()];
         if (totalAmount == 0.0) {
             return result;
         }
 
-        double deliveredGoodsTotal = 0.0;
+        double goodsTotal = 0.0;
         for (CustomerOrderItemEntity item : items) {
-            int quantity = deliveredQuantities.getOrDefault(item.getId(), 0);
+            int quantity = item.getQuantity() != null ? item.getQuantity() : 0;
             double unitPrice = item.getUnitPrice() != null ? item.getUnitPrice() : 0.0;
-            deliveredGoodsTotal += quantity * unitPrice;
+            goodsTotal += quantity * unitPrice;
         }
 
         int lastValidIndex = -1;
         double allocated = 0.0;
 
-        if (deliveredGoodsTotal > 0) {
+        if (goodsTotal > 0) {
             for (int i = 0; i < items.size(); i++) {
-                int quantity = deliveredQuantities.getOrDefault(items.get(i).getId(), 0);
+                int quantity = items.get(i).getQuantity() != null ? items.get(i).getQuantity() : 0;
                 if (quantity <= 0) {
                     continue;
                 }
                 double unitPrice = items.get(i).getUnitPrice() != null ? items.get(i).getUnitPrice() : 0.0;
                 double lineTotal = quantity * unitPrice;
-                result[i] = (lineTotal / deliveredGoodsTotal) * totalAmount;
+                result[i] = (lineTotal / goodsTotal) * totalAmount;
                 allocated += result[i];
                 lastValidIndex = i;
             }
@@ -578,7 +459,7 @@ public class OrderCompletionServiceImpl implements OrderCompletionService {
             }
         } else {
             for (int i = 0; i < items.size(); i++) {
-                int quantity = deliveredQuantities.getOrDefault(items.get(i).getId(), 0);
+                int quantity = items.get(i).getQuantity() != null ? items.get(i).getQuantity() : 0;
                 if (quantity > 0) {
                     result[i] = totalAmount;
                     break;

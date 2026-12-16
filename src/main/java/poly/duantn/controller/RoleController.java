@@ -6,6 +6,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import poly.duantn.dto.*;
 import poly.duantn.aspect.Audit;
@@ -21,6 +22,7 @@ import poly.duantn.service.AuthorizationService;
 import poly.duantn.service.UserService;
 
 import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -45,8 +47,11 @@ public class RoleController {
 
     @GetMapping("/api/v1/permissions")
     @RequirePermission(PermissionCode.PERMISSION_CATALOG_VIEW)
-    public ResponseEntity<ApiResponse<PermissionCode[]>> getPermissionCatalog() {
-        return ResponseEntity.ok(ApiResponse.ok(PermissionCode.values(), "Lấy danh mục quyền thành công"));
+    public ResponseEntity<ApiResponse<List<PermissionCatalogItem>>> getPermissionCatalog() {
+        List<PermissionCatalogItem> catalog = Arrays.stream(PermissionCode.values())
+                .map(PermissionCatalogItem::fromEnum)
+                .collect(Collectors.toList());
+        return ResponseEntity.ok(ApiResponse.ok(catalog, "Lấy danh mục quyền thành công"));
     }
 
     @GetMapping("/api/v1/roles")
@@ -96,6 +101,7 @@ public class RoleController {
     @PutMapping("/api/v1/roles/{id}")
     @RequirePermission(PermissionCode.ROLE_UPDATE)
     @Audit(action = "ROLE_UPDATE", entity = "RoleDefinition")
+    @Transactional
     public ResponseEntity<ApiResponse<RoleResponse>> updateRole(
             @PathVariable UUID id,
             @Valid @RequestBody RoleRequest request

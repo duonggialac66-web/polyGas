@@ -6,6 +6,7 @@ import poly.duantn.dto.CustomerOrderResponse;
 import poly.duantn.dto.CustomerOrderStatusRequest;
 import poly.duantn.dto.DeliveryReportResponse;
 import poly.duantn.dto.QuoteRequest;
+import poly.duantn.dto.UserResponse;
 import poly.duantn.entity.enums.CustomerOrderStatus;
 
 import java.util.List;
@@ -26,15 +27,11 @@ public interface CustomerOrderService {
     void deleteOrder(UUID id, String currentUsername, boolean isStaff);
 
     /**
-     * Admin báo giá cho đơn hàng đang ở trạng thái QUOTE_REQUESTED.
-     * Chuyển trạng thái sang QUOTED và gửi thông báo cho khách hàng.
+     * Admin cập nhật giá cho đơn hàng (đang chờ cập nhật giá hoặc chờ phân công).
+     * Đơn giá tối thiểu 1.000 ₫. Sau khi cập nhật, đơn tự động chuyển sang PENDING
+     * (khách đã xác nhận qua điện thoại, không cần xác nhận lại trên hệ thống).
      */
     CustomerOrderResponse submitQuote(UUID orderId, QuoteRequest request);
-
-    /**
-     * Khách hàng xác nhận báo giá (accepted=true → PENDING, accepted=false → REJECTED).
-     */
-    CustomerOrderResponse confirmOrRejectQuote(UUID orderId, String currentUsername, boolean accepted);
 
     /**
      * Shipper nhận đơn hàng (ASSIGNED → DELIVERING).
@@ -53,4 +50,10 @@ public interface CustomerOrderService {
      * Chỉ hiển thị đơn có assignedEmployee = shipper đăng nhập.
      */
     List<CustomerOrderResponse> getShipperOrders(CustomerOrderStatus status, String currentUsername);
+
+    /**
+     * Danh sách nhân viên có thể được phân công giao hàng: tài khoản đang hoạt động
+     * (không phải CUSTOMER) và vai trò có quyền {@code DRIVER_OWN_DELIVERIES_VIEW}.
+     */
+    List<UserResponse> getAssignableShippers();
 }

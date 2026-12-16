@@ -211,7 +211,10 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
 
     @Override
     @Transactional
-    public GoodsReceiptNote inspect(UUID receiptId, Map<UUID, Map<String, Integer>> inspectionData, String username) {
+    public GoodsReceiptNote inspect(UUID receiptId,
+                                    Map<UUID, Map<String, Integer>> inspectionData,
+                                    Map<UUID, String> shortageReasons,
+                                    String username) {
         GoodsReceiptNote grn = grnRepo.findById(receiptId)
             .orElseThrow(() -> new ResourceNotFoundException("Phiếu nhận hàng", "id", receiptId));
 
@@ -224,6 +227,8 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
 
         boolean allowEmptyDebt = grn.getPurchaseOrder() != null
             && Boolean.TRUE.equals(grn.getPurchaseOrder().getAllowEmptyDebt());
+
+        Map<UUID, String> reasons = shortageReasons != null ? shortageReasons : Map.of();
 
         // Phân loại đạt chuẩn / hỏng / sai yêu cầu và vỏ đổi / vỏ nợ cho từng dòng
         for (GoodsReceiptItem item : grn.getItems()) {
@@ -271,10 +276,24 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
             item.setEmptyExchangedQuantity(emptyExchanged);
             item.setEmptyOwedQuantity(emptyOwed);
 
+            // Lý do NCC giao thiếu (tuỳ chọn): chỉ giữ khi dòng thực sự thiếu
+            int shortQty = item.getShortQuantity() != null ? item.getShortQuantity() : 0;
+            String shortageReason = reasons.get(item.getId());
+            if (shortageReason != null) {
+                shortageReason = shortageReason.trim();
+                if (shortageReason.isEmpty()) {
+                    shortageReason = null;
+                }
+            }
+            if (shortQty <= 0) {
+                shortageReason = null;
+            }
+            item.setShortageReason(shortageReason);
+
             // Note cho item nếu có vấn đề hoặc vỏ đổi/nợ
             List<String> notes = new ArrayList<>();
-            if (item.getShortQuantity() > 0) {
-                notes.add("Thiếu " + item.getShortQuantity());
+            if (shortQty > 0) {
+                notes.add("Thiếu " + shortQty + (shortageReason != null ? " (" + shortageReason + ")" : ""));
             }
             if (item.getExtraQuantity() > 0) {
                 notes.add("Thừa " + item.getExtraQuantity());
@@ -490,7 +509,16 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
     }
 
     /**
-     * Cập nhật trạng thái PO sau khi nhận hàng
+     * Cập nhật trạng thái PO sau khi nhận hàng.
+     *
+     * <p>Quy tắc:</p>
+     * <ul>
+     *   <li>NCC giao thiếu (có {@code shortQuantity > 0}) và không còn đợt giao nào đang chờ
+     *       ⇒ tự động đóng đơn ({@link PurchaseOrderStatus#CLOSED}), vì phần thiếu đã được
+     *       ghi nhận và không nhận nốt.</li>
+     *   <li>Nhận đủ ⇒ {@link PurchaseOrderStatus#RECEIVED}.</li>
+     *   <li>Còn lại ⇒ {@link PurchaseOrderStatus#PARTIALLY_RECEIVED}.</li>
+     * </ul>
      */
     private void updatePurchaseOrderStatus(PurchaseOrder po) {
         if (po == null) return;
@@ -507,6 +535,8 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
         // Tính tổng đã nhận vs đã đặt
         Map<UUID, Integer> ordered = new HashMap<>();
         Map<UUID, Integer> received = new HashMap<>();
+        int totalShort = 0;
+        boolean hasShortageReason = false;
 
         for (PurchaseOrderItem poItem : po.getItems()) {
             if (poItem.getInventory() != null) {
@@ -521,6 +551,10 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
                 UUID invId = item.getInventory().getId();
                 int good = item.getGoodQuantity() != null ? item.getGoodQuantity() : 0;
                 received.merge(invId, good, Integer::sum);
+                totalShort += item.getShortQuantity() != null ? item.getShortQuantity() : 0;
+                if (item.getShortageReason() != null && !item.getShortageReason().isBlank()) {
+                    hasShortageReason = true;
+                }
             }
         }
 
@@ -531,6 +565,22 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
                 fullyReceived = false;
                 break;
             }
+        }
+
+        // Còn đợt giao NCC nào đang chờ thì chưa đóng vội (vẫn có thể nhận nốt phần thiếu)
+        boolean hasPendingDelivery = deliveryRepo != null
+            && deliveryRepo.findByPurchaseOrderIdOrderByBatchNoAsc(po.getId()).stream()
+                .anyMatch(d -> d.getStatus() == DeliveryBatchStatus.PENDING);
+
+        // NCC giao thiếu ⇒ ghi nhận và tự động đóng đơn
+        if (totalShort > 0 && !hasPendingDelivery) {
+            if (po.getStatus() != PurchaseOrderStatus.CLOSED) {
+                po.setStatus(PurchaseOrderStatus.CLOSED);
+                poRepo.save(po);
+                log.info("[GRN] PO {} giao thiếu {} (lý do: {}) → tự động CLOSED",
+                    po.getOrderCode(), totalShort, hasShortageReason ? "có" : "chưa ghi");
+            }
+            return;
         }
 
         if (fullyReceived) {

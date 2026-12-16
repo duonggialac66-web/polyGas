@@ -150,13 +150,13 @@
               {{ processingId === order.id ? 'Đang xử lý...' : 'Nhận đơn' }}
             </button>
 
-            <!-- DELIVERING / PARTIALLY_DELIVERED: Hoàn thành hoặc giao bù -->
+            <!-- DELIVERING: Hoàn thành đơn -->
             <button
-              v-if="order.status === 'DELIVERING' || order.status === 'PARTIALLY_DELIVERED'"
+              v-if="order.status === 'DELIVERING'"
               @click="openCompleteModal(order)"
               class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg transition-colors"
             >
-              {{ order.status === 'PARTIALLY_DELIVERED' ? 'Giao bù / Hoàn thành' : 'Hoàn thành đơn' }}
+              Hoàn thành đơn
             </button>
 
             <!-- COMPLETED badge -->
@@ -204,9 +204,6 @@
             <div class="mt-2 text-xs font-bold text-slate-900">
               Tổng: {{ formatCurrency(completeModal.order.totalAmount) }}
             </div>
-            <div v-if="completeModal.form.redelivery" class="mt-1.5 text-[10px] text-amber-700 font-semibold">
-              Đơn đang ở trạng thái giao một phần — nhập số lượng giao bù lần này.
-            </div>
           </div>
 
           <!-- Delivery Result -->
@@ -228,39 +225,6 @@
             </div>
           </div>
 
-          <!-- Delivered quantities -->
-          <div v-if="!isFailureResult">
-            <div class="flex items-center justify-between mb-1.5">
-              <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500">Số lượng thực giao</label>
-              <span v-if="completeModal.loadingRemaining" class="text-[10px] text-slate-400">Đang tải phần còn lại...</span>
-            </div>
-            <div class="rounded-lg border border-slate-200 divide-y divide-slate-100">
-              <div
-                v-for="line in completeModal.form.deliveredItems"
-                :key="line.orderItemId"
-                class="flex items-center justify-between gap-3 px-3 py-2 text-xs"
-              >
-                <div class="min-w-0">
-                  <div class="font-semibold text-slate-800">{{ line.containerType }}</div>
-                  <div class="text-[10px] text-slate-500">
-                    Đặt {{ line.orderedQuantity }} bình · {{ formatCurrency(line.unitPrice) }}/bình
-                  </div>
-                </div>
-                <input
-                  v-model.number="line.deliveredQuantity"
-                  type="number"
-                  min="0"
-                  :max="line.orderedQuantity"
-                  class="w-20 px-2 py-1.5 border border-slate-300 rounded-lg text-xs text-center font-mono focus:outline-none focus:border-slate-800"
-                />
-              </div>
-            </div>
-            <p class="text-[10px] text-slate-500 mt-1">
-              Tổng hàng giao lần này: <span class="font-mono font-semibold text-slate-700">{{ formatCurrency(tripDeliveredTotal) }}</span>
-              · Nếu giao thiếu, hệ thống tự ghi nhận đơn ở trạng thái "Giao một phần".
-            </p>
-          </div>
-
           <!-- Failure / Return Reason -->
           <div v-if="isFailureResult">
             <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
@@ -274,9 +238,10 @@
             ></textarea>
           </div>
 
-          <!-- Payment Status -->
+          <!-- Payment Method -->
           <div v-if="!isFailureResult">
-            <div class="grid grid-cols-3 gap-2">
+            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Hình thức thanh toán</label>
+            <div class="grid grid-cols-2 gap-2">
               <button
                 v-for="ps in paymentOptions"
                 :key="ps.value"
@@ -291,7 +256,7 @@
             </div>
           </div>
 
-          <!-- Actual Received (only for PAID) -->
+          <!-- Actual Received (thu tiền mặt) -->
           <div v-if="completeModal.form.paymentStatus === 'PAID' && !isFailureResult">
             <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Số tiền thực nhận</label>
             <input
@@ -303,28 +268,19 @@
             />
             <p class="text-[10px] text-slate-500 mt-1">
               Tổng đơn: {{ formatCurrency(completeModal.order.totalAmount) }}
+              · Thu đủ → Đã thu tiền, thu thiếu → tự ghi nợ.
             </p>
           </div>
 
-          <!-- Info for DEBT/TRANSFER -->
-          <div v-if="completeModal.form.paymentStatus === 'DEBT' && !isFailureResult" class="bg-rose-50 border border-rose-200 rounded-lg p-3">
-            <p class="text-xs text-rose-700 font-semibold">Ghi nợ: Khách chưa thanh toán. Thực nhận = 0.</p>
-            <p class="text-[10px] text-rose-600 mt-1">Khoản nợ sẽ được ghi vào sổ công nợ để thu hồi sau.</p>
-          </div>
+          <!-- Info for TRANSFER -->
           <div v-if="completeModal.form.paymentStatus === 'TRANSFER' && !isFailureResult" class="bg-blue-50 border border-blue-200 rounded-lg p-3">
             <p class="text-xs text-blue-700 font-semibold">Chuyển khoản: Yêu cầu upload biên lai để admin đối soát.</p>
             <p class="text-[10px] text-blue-600 mt-1">Thực nhận = 0 cho đến khi admin xác nhận chuyển khoản.</p>
           </div>
 
-          <!-- Receipt URL (for TRANSFER) -->
+          <!-- Biên lai chuyển khoản: upload ảnh hoặc chụp webcam -->
           <div v-if="completeModal.form.paymentStatus === 'TRANSFER' && !isFailureResult">
-            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Biên lai chuyển khoản *</label>
-            <input
-              v-model="completeModal.form.receiptUrl"
-              type="text"
-              class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-slate-800"
-              placeholder="Dán link ảnh biên lai hoặc URL..."
-            />
+            <ReceiptUpload v-model="completeModal.form.receiptUrl" label="Biên lai chuyển khoản" />
           </div>
 
           <!-- Shell Collection - Theo từng loại vỏ -->
@@ -449,9 +405,9 @@
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
 import EmployeeLayout from '../../components/layout/EmployeeLayout.vue'
-import { customerOrderService, CUSTOMER_ORDER_STATUS_META, PAYMENT_STATUS_META } from '../../services/customerOrderService'
+import ReceiptUpload from '../../components/ReceiptUpload.vue'
+import { customerOrderService, CUSTOMER_ORDER_STATUS_META } from '../../services/customerOrderService'
 import inventoryService from '../../services/inventoryService'
-import deliveryReportService from '../../services/deliveryReportService'
 
 const loading = ref(false)
 const completing = ref(false)
@@ -466,20 +422,17 @@ const tabs = [
   { value: 'ALL', label: 'Tất cả' },
   { value: 'ASSIGNED', label: 'Chờ nhận' },
   { value: 'DELIVERING', label: 'Đang giao' },
-  { value: 'PARTIALLY_DELIVERED', label: 'Giao một phần' },
   { value: 'COMPLETED', label: 'Hoàn thành' },
   { value: 'FAILED', label: 'Thất bại' }
 ]
 
 const paymentOptions = [
-  { value: 'PAID', label: 'Đã thu tiền', activeClass: 'bg-emerald-600 border-emerald-600 text-white' },
-  { value: 'DEBT', label: 'Ghi nợ', activeClass: 'bg-rose-600 border-rose-600 text-white' },
+  { value: 'PAID', label: 'Tiền mặt', activeClass: 'bg-emerald-600 border-emerald-600 text-white' },
   { value: 'TRANSFER', label: 'Chuyển khoản', activeClass: 'bg-blue-600 border-blue-600 text-white' }
 ]
 
 const deliveryResultOptions = [
   { value: 'DELIVERED', label: 'Giao đủ', activeClass: 'bg-emerald-600 border-emerald-600 text-white' },
-  { value: 'PARTIALLY_DELIVERED', label: 'Giao một phần', activeClass: 'bg-amber-500 border-amber-500 text-white' },
   { value: 'FAILED', label: 'Thất bại', activeClass: 'bg-rose-600 border-rose-600 text-white' },
   { value: 'RETURNED', label: 'Hoàn hàng', activeClass: 'bg-slate-700 border-slate-700 text-white' }
 ]
@@ -487,7 +440,6 @@ const deliveryResultOptions = [
 const completeModal = reactive({
   isOpen: false,
   order: null,
-  loadingRemaining: false,
   form: {
     paymentStatus: 'PAID',
     actualReceived: 0,
@@ -495,9 +447,7 @@ const completeModal = reactive({
     shellReturns: [],
     notes: '',
     deliveryResult: 'DELIVERED',
-    failureReason: '',
-    deliveredItems: [],
-    redelivery: false
+    failureReason: ''
   }
 })
 
@@ -519,13 +469,6 @@ const hasForeignShell = computed(() => {
 const isFailureResult = computed(() => {
   const result = completeModal.form.deliveryResult
   return result === 'FAILED' || result === 'RETURNED'
-})
-
-const tripDeliveredTotal = computed(() => {
-  return completeModal.form.deliveredItems.reduce(
-    (total, line) => total + (Number(line.deliveredQuantity) || 0) * (Number(line.unitPrice) || 0),
-    0
-  )
 })
 
 function countByStatus(status) {
@@ -552,10 +495,10 @@ function formatDate(dateStr) {
 
 function selectPaymentStatus(status) {
   completeModal.form.paymentStatus = status
-  if (status === 'DEBT' || status === 'TRANSFER') {
+  if (status === 'TRANSFER') {
     completeModal.form.actualReceived = 0
-  } else if (status === 'PAID') {
-    completeModal.form.actualReceived = tripDeliveredTotal.value || completeModal.order?.totalAmount || 0
+  } else {
+    completeModal.form.actualReceived = completeModal.order?.totalAmount || 0
   }
 }
 
@@ -564,7 +507,7 @@ function selectDeliveryResult(result) {
   if (result === 'FAILED' || result === 'RETURNED') {
     completeModal.form.actualReceived = 0
   } else if (completeModal.form.paymentStatus === 'PAID') {
-    completeModal.form.actualReceived = tripDeliveredTotal.value
+    completeModal.form.actualReceived = completeModal.order?.totalAmount || 0
   }
 }
 
@@ -595,18 +538,8 @@ async function acceptOrder(order) {
   }
 }
 
-async function openCompleteModal(order) {
-  const redelivery = order.status === 'PARTIALLY_DELIVERED'
-  const lines = (order.items || []).map(item => ({
-    orderItemId: item.id,
-    inventoryId: item.inventoryId,
-    containerType: item.containerType || '—',
-    orderedQuantity: Number(item.quantity) || 0,
-    deliveredQuantity: Number(item.quantity) || 0,
-    unitPrice: Number(item.unitPrice) || 0
-  }))
+function openCompleteModal(order) {
   completeModal.order = order
-  completeModal.loadingRemaining = false
   completeModal.form = {
     paymentStatus: 'PAID',
     actualReceived: order.totalAmount || 0,
@@ -614,40 +547,9 @@ async function openCompleteModal(order) {
     shellReturns: [],
     notes: '',
     deliveryResult: 'DELIVERED',
-    failureReason: '',
-    deliveredItems: lines,
-    redelivery
+    failureReason: ''
   }
   completeModal.isOpen = true
-
-  if (redelivery) {
-    completeModal.loadingRemaining = true
-    try {
-      const res = await deliveryReportService.getMyReports()
-      const reports = (Array.isArray(res) ? res : (res?.data || [])).filter(r =>
-        r.customerOrderId === order.id && r.deliveryResult !== 'FAILED' && r.deliveryResult !== 'RETURNED'
-      )
-      const deliveredByInventory = {}
-      reports.forEach(r => {
-        const key = r.inventoryId || '__none__'
-        deliveredByInventory[key] = (deliveredByInventory[key] || 0) + (Number(r.quantity) || 0)
-      })
-      completeModal.form.deliveredItems = lines.map(line => {
-        const delivered = deliveredByInventory[line.inventoryId] || 0
-        return {
-          ...line,
-          deliveredQuantity: Math.max(0, line.orderedQuantity - delivered)
-        }
-      })
-      if (completeModal.form.paymentStatus === 'PAID') {
-        completeModal.form.actualReceived = tripDeliveredTotal.value
-      }
-    } catch (err) {
-      console.warn('Không tải được phiếu giao trước đó:', err)
-    } finally {
-      completeModal.loadingRemaining = false
-    }
-  }
 }
 
 function addShellReturn() {
@@ -685,27 +587,6 @@ async function submitComplete() {
       return
     }
   } else {
-    const deliveredLines = form.deliveredItems || []
-    if (deliveredLines.length === 0) {
-      toast.message = 'Đơn hàng không có dòng sản phẩm để giao'
-      toast.type = 'error'
-      return
-    }
-    const invalidLine = deliveredLines.find(line => {
-      const qty = Number(line.deliveredQuantity)
-      return Number.isNaN(qty) || qty < 0 || qty > Number(line.orderedQuantity)
-    })
-    if (invalidLine) {
-      toast.message = `Số lượng thực giao của ${invalidLine.containerType} phải từ 0 đến ${invalidLine.orderedQuantity}`
-      toast.type = 'error'
-      return
-    }
-    const totalDeliveredQty = deliveredLines.reduce((sum, line) => sum + (Number(line.deliveredQuantity) || 0), 0)
-    if (totalDeliveredQty <= 0) {
-      toast.message = 'Tổng số lượng giao phải lớn hơn 0. Nếu không giao được, chọn kết quả Thất bại.'
-      toast.type = 'error'
-      return
-    }
     if (form.paymentStatus === 'TRANSFER' && (!form.receiptUrl || !form.receiptUrl.trim())) {
       toast.message = 'Chuyển khoản bắt buộc phải có biên lai'
       toast.type = 'error'
@@ -726,13 +607,6 @@ async function submitComplete() {
         damagedQty: s.damagedQty || 0
       }))
 
-  const deliveredItems = isFailureResult.value
-    ? []
-    : (form.deliveredItems || []).map(line => ({
-      orderItemId: line.orderItemId,
-      deliveredQuantity: Number(line.deliveredQuantity) || 0
-    }))
-
   completing.value = true
   try {
     await customerOrderService.completeOrder(completeModal.order.id, {
@@ -740,7 +614,6 @@ async function submitComplete() {
       actualReceived: (!isFailureResult.value && form.paymentStatus === 'PAID') ? (Number(form.actualReceived) || 0) : 0,
       receiptUrl: (!isFailureResult.value && form.paymentStatus === 'TRANSFER') ? form.receiptUrl.trim() : null,
       shellReturns: validShellReturns,
-      deliveredItems,
       deliveryResult: form.deliveryResult,
       failureReason: isFailureResult.value ? form.failureReason.trim() : null,
       notes: form.notes || null

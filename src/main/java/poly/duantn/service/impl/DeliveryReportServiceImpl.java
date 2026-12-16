@@ -13,6 +13,7 @@ import poly.duantn.entity.User;
 import poly.duantn.entity.enums.InventoryReferenceType;
 import poly.duantn.entity.enums.InventoryTransactionType;
 import poly.duantn.entity.enums.PaymentStatus;
+import poly.duantn.exception.BadRequestException;
 import poly.duantn.exception.ResourceNotFoundException;
 import poly.duantn.repository.CustomerRepository;
 import poly.duantn.repository.DeliveryReportRepository;
@@ -42,8 +43,19 @@ public class DeliveryReportServiceImpl implements DeliveryReportService {
         User employee = userRepository.findByUsername(employeeUsername)
                 .orElseThrow(() -> new ResourceNotFoundException("Nhân viên không tồn tại: " + employeeUsername));
 
-        Customer customer = customerRepository.findById(request.getCustomerId())
-                .orElseThrow(() -> new ResourceNotFoundException("Khách hàng không tồn tại"));
+        // Khách hàng có thể chọn từ hệ thống hoặc là khách vãng lai (nhập tay tên)
+        Customer customer = null;
+        if (request.getCustomerId() != null) {
+            customer = customerRepository.findById(request.getCustomerId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Khách hàng không tồn tại"));
+        }
+
+        String customerDisplayName = request.getCustomerName() != null && !request.getCustomerName().isBlank()
+                ? request.getCustomerName().trim()
+                : (customer != null ? customer.getName() : null);
+        if (customerDisplayName == null) {
+            throw new BadRequestException("Vui lòng chọn khách hàng hoặc nhập tên khách vãng lai");
+        }
 
         Inventory inventory = inventoryRepository.findById(request.getInventoryId())
                 .orElseThrow(() -> new ResourceNotFoundException("Loại bình không tồn tại"));
@@ -67,25 +79,29 @@ public class DeliveryReportServiceImpl implements DeliveryReportService {
             InventoryReferenceType.DELIVERY_REPORT,
             reportId.toString(),
             idempotencyKey,
-            "Giao hàng cho khách: " + customer.getName(),
+            "Giao hàng cho khách: " + customerDisplayName,
             employee.getId()
         );
         
         // Cộng vỏ rỗng thu về (nếu có) - Phase 4: đi qua InventoryService (lock tập trung)
         if (emptyReturned > 0) {
             inventoryService.increaseEmptyQuantity(
-                    containerType, emptyReturned, "Thu vỏ từ khách: " + customer.getName());
+                    containerType, emptyReturned, "Thu vỏ từ khách: " + customerDisplayName);
             log.info("[DeliveryReport] Cộng vỏ rỗng: {} +{}", containerType, emptyReturned);
         }
 
         double total = request.getTotal() != null ? request.getTotal() : (request.getQuantity() * request.getUnitPrice());
         double actualReceived = request.getActualReceived() != null ? request.getActualReceived() : 0.0;
 
+        if (actualReceived > total) {
+            throw new BadRequestException("Số tiền thực nhận không được lớn hơn thành tiền");
+        }
+
         DeliveryReport report = DeliveryReport.builder()
                 .id(reportId)
                 .employee(employee)
                 .customer(customer)
-                .customerName(request.getCustomerName() != null ? request.getCustomerName() : customer.getName())
+                .customerName(customerDisplayName)
                 .inventory(inventory)
                 .quantity(request.getQuantity())
                 .emptyReturnedQty(emptyReturned)
@@ -100,7 +116,7 @@ public class DeliveryReportServiceImpl implements DeliveryReportService {
 
         DeliveryReport saved = deliveryReportRepository.save(report);
         log.info("Shipper {} tạo báo cáo giao gas cho khách {}: {} bình {} (tồn đã trừ)", 
-            employeeUsername, customer.getName(), request.getQuantity(), containerType);
+            employeeUsername, customerDisplayName, request.getQuantity(), containerType);
 
         return DeliveryReportResponse.fromEntity(saved);
     }

@@ -9,7 +9,7 @@ function unwrap(res) {
  * Backend: /api/v1/roles, /api/v1/permissions, /api/v1/users/{userId}/roles
  */
 export const roleService = {
-  /** GET /api/v1/permissions — Trả về mảng PermissionCode[] */
+  /** GET /api/v1/permissions — Trả về mảng catalog [{ code, module, description }] */
   async getPermissions() {
     const res = await apiClient.get('/permissions')
     const data = unwrap(res)

@@ -31,7 +31,9 @@ public class SalaryMonthlyPayrollResponse {
     private Double totalBaseSalary;
     private Double totalCommission;
     private Double totalBonus;
+    private Double totalDeduction;
     private Double totalPayroll;
+    private Double totalNetPayroll;
 
     private List<SalaryBreakdownResponse> employees;
 }

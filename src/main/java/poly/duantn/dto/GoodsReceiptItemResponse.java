@@ -31,6 +31,8 @@ public class GoodsReceiptItemResponse {
     private Double unitPrice;
     private Double goodAmount;
     private String note;
+    /** Lý do NCC giao thiếu (nếu có) */
+    private String shortageReason;
 
     public static GoodsReceiptItemResponse fromEntity(GoodsReceiptItem item) {
         if (item == null) {
@@ -58,6 +60,7 @@ public class GoodsReceiptItemResponse {
                 .unitPrice(unitPrice)
                 .goodAmount(good * unitPrice)
                 .note(item.getNote())
+                .shortageReason(item.getShortageReason())
                 .build();
     }
 }

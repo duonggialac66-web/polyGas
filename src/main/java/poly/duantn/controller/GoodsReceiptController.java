@@ -87,7 +87,11 @@ public class GoodsReceiptController {
                     }
                     return m;
                 }));
-        GoodsReceiptNote note = goodsReceiptService.inspect(id, inspectionData, username);
+        Map<UUID, String> shortageReasons = request.getItems().stream()
+                .filter(i -> i.getShortageReason() != null && !i.getShortageReason().isBlank())
+                .collect(Collectors.toMap(GoodsReceiptInspectRequest.Item::getItemId,
+                        GoodsReceiptInspectRequest.Item::getShortageReason, (a, b) -> a));
+        GoodsReceiptNote note = goodsReceiptService.inspect(id, inspectionData, shortageReasons, username);
         return ResponseEntity.ok(ApiResponse.ok(GoodsReceiptResponse.fromEntity(note), "Cập nhật kiểm tra chất lượng thành công"));
     }
 

@@ -110,6 +110,8 @@ ELSE
 BEGIN
     IF COL_LENGTH('bang_luong_thang', 'tong_hoa_hong') IS NULL
         ALTER TABLE bang_luong_thang ADD tong_hoa_hong FLOAT NOT NULL DEFAULT 0;
+    IF COL_LENGTH('bang_luong_thang', 'khau_tru') IS NULL
+        ALTER TABLE bang_luong_thang ADD khau_tru FLOAT NOT NULL DEFAULT 0;
     IF COL_LENGTH('bang_luong_thang', 'da_chot') IS NULL
         ALTER TABLE bang_luong_thang ADD da_chot BIT NOT NULL DEFAULT 0;
     IF COL_LENGTH('bang_luong_thang', 'thoi_gian_chot') IS NULL
@@ -164,6 +166,7 @@ BEGIN
         he_so_tang_ca FLOAT NOT NULL DEFAULT 1.0,
         thuong FLOAT NOT NULL DEFAULT 0,
         tong_hoa_hong FLOAT NOT NULL DEFAULT 0,
+        khau_tru FLOAT NOT NULL DEFAULT 0,
         luong_tinh FLOAT NOT NULL DEFAULT 0,
         da_chot BIT NOT NULL DEFAULT 0,
         thoi_gian_chot DATETIME2 NULL,

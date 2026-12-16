@@ -48,6 +48,14 @@ public class MonthlySalaryInput {
     @Builder.Default
     private Double bonus = 0.0;
 
+    /**
+     * Tổng tiền khấu trừ trong tháng (ví dụ: bù tiền COD thiếu khi đối soát ca).
+     * Được trừ ra khỏi lương thực lĩnh: Thực lĩnh = Lương tính - Khấu trừ.
+     */
+    @Column(name = "khau_tru", nullable = false, columnDefinition = "float default 0")
+    @Builder.Default
+    private Double deduction = 0.0;
+
     @Column(name = "tong_hoa_hong", nullable = false)
     @Builder.Default
     private Double commissionTotal = 0.0;
@@ -80,6 +88,9 @@ public class MonthlySalaryInput {
         }
         if (this.bonus == null) {
             this.bonus = 0.0;
+        }
+        if (this.deduction == null) {
+            this.deduction = 0.0;
         }
         if (this.commissionTotal == null) {
             this.commissionTotal = 0.0;

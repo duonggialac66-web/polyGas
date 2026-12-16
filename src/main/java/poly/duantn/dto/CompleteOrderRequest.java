@@ -50,15 +50,8 @@ public class CompleteOrderRequest {
     private List<ShellReturnItem> shellReturns = new ArrayList<>();
 
     /**
-     * Phase 3 - P3-3/P3-4: Số lượng thực giao theo từng dòng hàng.
-     * Nếu null hoặc rỗng → coi như giao đủ toàn bộ đơn (tương thích frontend cũ).
-     */
-    @Builder.Default
-    private List<DeliveredItemRequest> deliveredItems = new ArrayList<>();
-
-    /**
-     * Phase 3 - P3-3: Kết quả giao. Nếu null sẽ tự suy ra từ deliveredItems:
-     * đủ → DELIVERED, một phần → PARTIALLY_DELIVERED, không giao được → FAILED.
+     * Kết quả giao. Nếu null → coi như giao đủ (DELIVERED).
+     * Chỉ hỗ trợ DELIVERED (giao đủ) hoặc FAILED/RETURNED (giao thất bại / hoàn hàng).
      */
     private DeliveryResult deliveryResult;
 

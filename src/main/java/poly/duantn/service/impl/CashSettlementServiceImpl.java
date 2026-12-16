@@ -9,6 +9,7 @@ import poly.duantn.dto.ShiftDataResponse;
 import poly.duantn.entity.CashSettlement;
 import poly.duantn.entity.DeliveryReport;
 import poly.duantn.entity.Expense;
+import poly.duantn.entity.MonthlySalaryInput;
 import poly.duantn.entity.Payment;
 import poly.duantn.entity.User;
 import poly.duantn.entity.enums.PaymentCollectionStatus;
@@ -18,6 +19,7 @@ import poly.duantn.exception.ResourceNotFoundException;
 import poly.duantn.repository.CashSettlementRepository;
 import poly.duantn.repository.DeliveryReportRepository;
 import poly.duantn.repository.ExpenseRepository;
+import poly.duantn.repository.MonthlySalaryInputRepository;
 import poly.duantn.repository.PaymentRepository;
 import poly.duantn.repository.UserRepository;
 import poly.duantn.service.CashSettlementService;
@@ -26,6 +28,7 @@ import poly.duantn.service.RevenueSummaryService;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.util.List;
 import java.util.UUID;
 
@@ -46,6 +49,7 @@ public class CashSettlementServiceImpl implements CashSettlementService {
     private final UserRepository userRepository;
     private final DeliveryReportRepository deliveryReportRepository;
     private final ExpenseRepository expenseRepository;
+    private final MonthlySalaryInputRepository monthlySalaryInputRepository;
     private final RevenueSummaryService revenueSummaryService;
 
     @Override
@@ -141,6 +145,25 @@ public class CashSettlementServiceImpl implements CashSettlementService {
             paymentRepository.save(payment);
         }
 
+        // Thiếu tiền (nộp < phải nộp) → khấu trừ phần thiếu vào lương tháng tương ứng của nhân viên
+        Double diff = saved.getDifference();
+        if (diff != null && diff < 0 && saved.getShipper() != null && saved.getSettlementDate() != null) {
+            double shortfall = Math.abs(diff);
+            String month = YearMonth.from(saved.getSettlementDate()).toString();
+            User employee = saved.getShipper();
+            MonthlySalaryInput input = monthlySalaryInputRepository
+                    .findByEmployeeIdAndMonth(employee.getId(), month)
+                    .orElseGet(() -> MonthlySalaryInput.builder()
+                            .employee(employee)
+                            .month(month)
+                            .build());
+            double current = input.getDeduction() != null ? input.getDeduction() : 0.0;
+            input.setDeduction(current + shortfall);
+            monthlySalaryInputRepository.save(input);
+            log.info("[Settlement] Phiếu {} thiếu {} đ → khấu trừ vào lương tháng {} của {} (tổng khấu trừ: {} đ)",
+                    settlementId, shortfall, month, employee.getUsername(), input.getDeduction());
+        }
+
         log.info("[Settlement] Xác nhận phiếu {} bởi {}, {} giao dịch đã đối soát",
                 settlementId, username, payments.size());
         return saved;
@@ -234,15 +257,42 @@ public class CashSettlementServiceImpl implements CashSettlementService {
                 .sum());
         BigDecimal expectedAmount = totalCollected.subtract(totalExpenses);
 
+        List<ShiftDataResponse.DeliveryItem> deliveryItems = deliveries.stream()
+                .map(d -> ShiftDataResponse.DeliveryItem.builder()
+                        .deliveryReportId(d.getId())
+                        .containerType(d.getInventory() != null ? d.getInventory().getContainerType() : null)
+                        .quantity(d.getQuantity())
+                        .unitPrice(toMoney(d.getUnitPrice()))
+                        .total(toMoney(d.getTotal()))
+                        .amountCollected(toMoney(d.getActualReceived()))
+                        .customerName(d.getCustomerName())
+                        .build())
+                .toList();
+
+        List<ShiftDataResponse.ExpenseItem> expenseItems = expenses.stream()
+                .map(e -> ShiftDataResponse.ExpenseItem.builder()
+                        .expenseId(e.getId())
+                        .description(e.getDescription())
+                        .amount(toMoney(e.getAmount()))
+                        .build())
+                .toList();
+
         return ShiftDataResponse.builder()
                 .employeeId(employeeId)
                 .employeeName(employee.getName())
+                .employeeUsername(employee.getUsername())
                 .settlementDate(date)
                 .deliveryCount(deliveryCount)
                 .totalCollected(totalCollected)
+                .deliveries(deliveryItems)
                 .totalExpenses(totalExpenses)
+                .expenses(expenseItems)
                 .expectedAmount(expectedAmount)
                 .build();
+    }
+
+    private BigDecimal toMoney(Double value) {
+        return BigDecimal.valueOf(value != null ? value : 0.0);
     }
 
     @Override
@@ -283,10 +333,8 @@ public class CashSettlementServiceImpl implements CashSettlementService {
                 .expectedAmount(expAmt.doubleValue())
                 .submittedAmount(subAmt.doubleValue())
                 .difference(subAmt.subtract(expAmt).doubleValue())
-                .status(SettlementStatus.CONFIRMED) // Auto-confirm shift closing
+                .status(SettlementStatus.PENDING_CONFIRM) // Chờ admin/kế toán kiểm đếm & xác nhận
                 .note(request.getNotes())
-                .confirmedBy(resolveUser(username))
-                .confirmedAt(LocalDateTime.now())
                 .build();
 
         CashSettlement saved = cashSettlementRepository.save(settlement);

@@ -62,7 +62,7 @@ export const goodsReceiptService = {
 
   /**
    * PUT /api/v1/goods-receipts/{id}/inspect — Kiểm tra chất lượng
-   * @param {Array<{itemId: string, good: number, damaged: number, wrongType: number, returned: number, emptyExchanged: number, emptyOwed: number}>} items
+   * @param {Array<{itemId: string, good: number, damaged: number, wrongType: number, returned: number, emptyExchanged: number, emptyOwed: number, shortageReason?: string}>} items
    */
   async inspect(id, items) {
     const res = await apiClient.put(`/goods-receipts/${id}/inspect`, { items })

@@ -89,6 +89,10 @@
         <div class="text-[10px] text-slate-400 mt-1">
           {{ payroll.isFinalized ? `Đã chốt bởi ${payroll.finalizedBy || 'admin'}` : 'Số liệu tạm tính theo tháng' }}
         </div>
+        <div v-if="payroll.totalDeduction > 0" class="text-[10px] text-rose-300 mt-1">
+          Khấu trừ COD: <span class="font-mono">{{ formatCurrency(payroll.totalDeduction) }}</span>
+          · Thực chi: <span class="font-mono font-semibold text-emerald-300">{{ formatCurrency(payroll.totalNetPayroll) }}</span>
+        </div>
       </div>
 
       <div class="bg-white border border-slate-200 p-4 rounded-xl shadow-2xs">
@@ -177,6 +181,7 @@
               <th class="py-2.5 px-3 text-center">Hệ Số TC</th>
               <th class="py-2.5 px-3 text-right">Thưởng / PC</th>
               <th class="py-2.5 px-3 text-right">Hoa Hồng (SL)</th>
+              <th class="py-2.5 px-3 text-right">Khấu Trừ</th>
               <th class="py-2.5 px-3 text-right">Thực Lĩnh</th>
               <th class="py-2.5 px-3 text-center">Trạng Thái</th>
               <th class="py-2.5 px-3 text-right print:hidden">Thao Tác</th>
@@ -241,8 +246,25 @@
                 <div class="text-[10px] text-slate-500">{{ emp.totalCylindersDelivered || 0 }} bình</div>
               </td>
 
-              <td class="py-3 px-3 text-right font-mono font-bold text-slate-900 text-sm">
-                {{ formatCurrency(emp.calculatedSalary) }}
+              <td class="py-3 px-3 text-right">
+                <input
+                  v-model.number="emp.deduction"
+                  type="number"
+                  min="0"
+                  step="1000"
+                  :disabled="payroll.isFinalized"
+                  class="w-28 px-2 py-1 text-right font-mono bg-rose-50 border border-rose-200 text-rose-700 rounded focus:bg-white focus:outline-none focus:border-rose-500 disabled:bg-slate-100 disabled:text-slate-500"
+                  title="Khấu trừ COD thiếu / truy thu — tự động cộng khi admin xác nhận phiếu đối soát"
+                />
+              </td>
+
+              <td class="py-3 px-3 text-right">
+                <div class="font-mono font-bold text-slate-900 text-sm">
+                  {{ formatCurrency(emp.netSalary != null ? emp.netSalary : (emp.calculatedSalary - (emp.deduction || 0))) }}
+                </div>
+                <div v-if="(emp.deduction || 0) > 0" class="text-[10px] text-slate-400 font-mono">
+                  Gross: {{ formatCurrency(emp.calculatedSalary) }}
+                </div>
               </td>
 
               <td class="py-3 px-3 text-center">
@@ -509,6 +531,14 @@
             <span class="text-slate-500">Tổng hoa hồng ({{ payslipModal.data.totalCylindersDelivered || 0 }} bình):</span>
             <div class="font-mono font-bold text-emerald-700">{{ formatCurrency(payslipModal.data.commissionTotal) }}</div>
           </div>
+          <div>
+            <span class="text-slate-500">Khấu trừ (COD thiếu / truy thu):</span>
+            <div class="font-mono font-bold text-rose-600">-{{ formatCurrency(payslipModal.data.deduction) }}</div>
+          </div>
+          <div>
+            <span class="text-slate-500">Lương gross (theo công thức):</span>
+            <div class="font-mono font-bold text-slate-900">{{ formatCurrency(payslipModal.data.calculatedSalary) }}</div>
+          </div>
         </div>
 
         <div class="mb-4">
@@ -542,13 +572,13 @@
 
         <div class="flex items-center justify-between p-4 rounded-xl bg-slate-900 text-white mb-4">
           <div>
-            <div class="text-[10px] uppercase tracking-wider text-slate-300">Tổng Thực Lĩnh</div>
+            <div class="text-[10px] uppercase tracking-wider text-slate-300">Thực Lĩnh (Sau Khấu Trừ)</div>
             <div class="text-[11px] text-slate-400 mt-0.5">
               {{ payslipModal.data.isFinalized ? 'Đã chốt chính thức' : 'Bảng tạm tính' }}
             </div>
           </div>
           <div class="text-2xl font-bold font-mono text-emerald-400">
-            {{ formatCurrency(payslipModal.data.calculatedSalary) }}
+            {{ formatCurrency(payslipModal.data.netSalary != null ? payslipModal.data.netSalary : (payslipModal.data.calculatedSalary - (payslipModal.data.deduction || 0))) }}
           </div>
         </div>
 
@@ -607,7 +637,9 @@ const payroll = reactive({
   totalBaseSalary: 0,
   totalCommission: 0,
   totalBonus: 0,
+  totalDeduction: 0,
   totalPayroll: 0,
+  totalNetPayroll: 0,
   employees: []
 })
 
@@ -642,7 +674,9 @@ function applyPayrollData(data) {
   payroll.totalBaseSalary = data.totalBaseSalary || 0
   payroll.totalCommission = data.totalCommission || 0
   payroll.totalBonus = data.totalBonus || 0
+  payroll.totalDeduction = data.totalDeduction || 0
   payroll.totalPayroll = data.totalPayroll || 0
+  payroll.totalNetPayroll = data.totalNetPayroll != null ? data.totalNetPayroll : (data.totalPayroll || 0)
   payroll.employees = Array.isArray(data.employees) ? data.employees : []
 }
 
@@ -689,7 +723,8 @@ async function saveRowInput(emp) {
       month: selectedMonth.value,
       workDays: Number(emp.workDays) || 0,
       overtime: Number(emp.overtime) || 0,
-      bonus: Number(emp.bonus) || 0
+      bonus: Number(emp.bonus) || 0,
+      deduction: Number(emp.deduction) || 0
     })
     await loadPayroll()
     showToast(`Đã lưu ngày công & tính lại lương cho ${emp.employeeName}`)
@@ -806,7 +841,7 @@ function printPage() {
 }
 
 function exportPayrollCsv() {
-  const headers = ['Nhan vien', 'Username', 'Vai tro', 'Thang', 'Luong co ban', 'Ngay cong', 'He so TC', 'Thuong', 'So binh', 'Hoa hong', 'Thuc linh', 'Trang thai']
+  const headers = ['Nhan vien', 'Username', 'Vai tro', 'Thang', 'Luong co ban', 'Ngay cong', 'He so TC', 'Thuong', 'So binh', 'Hoa hong', 'Khau tru', 'Thuc linh', 'Trang thai']
   const rows = payroll.employees.map(e => [
     `"${(e.employeeName || '').replaceAll('"', '""')}"`,
     e.employeeUsername || '',
@@ -818,7 +853,8 @@ function exportPayrollCsv() {
     e.bonus || 0,
     e.totalCylindersDelivered || 0,
     e.commissionTotal || 0,
-    e.calculatedSalary || 0,
+    e.deduction || 0,
+    e.netSalary != null ? e.netSalary : (Number(e.calculatedSalary) || 0) - (Number(e.deduction) || 0),
     e.isFinalized ? 'Da chot' : 'Tam tinh'
   ])
   const csv = '\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n')

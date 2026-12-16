@@ -96,7 +96,7 @@ class GoodsReceiptControllerTest {
         UUID receiptId = UUID.randomUUID();
         UUID itemId = UUID.randomUUID();
         GoodsReceiptNote note = sampleGrn(GoodsReceiptStatus.INSPECTED, 100, 60, 55);
-        when(goodsReceiptService.inspect(eq(receiptId), any(), eq("keeper"))).thenReturn(note);
+        when(goodsReceiptService.inspect(eq(receiptId), any(), any(), eq("keeper"))).thenReturn(note);
 
         GoodsReceiptInspectRequest request = GoodsReceiptInspectRequest.builder()
                 .items(List.of(GoodsReceiptInspectRequest.Item.builder()
@@ -107,7 +107,7 @@ class GoodsReceiptControllerTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<UUID, Map<String, Integer>>> captor = ArgumentCaptor.forClass(Map.class);
-        verify(goodsReceiptService).inspect(eq(receiptId), captor.capture(), eq("keeper"));
+        verify(goodsReceiptService).inspect(eq(receiptId), captor.capture(), any(), eq("keeper"));
         Map<String, Integer> row = captor.getValue().get(itemId);
         assertEquals(55, row.get("good"));
         assertEquals(3, row.get("damaged"));

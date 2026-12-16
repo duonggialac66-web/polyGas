@@ -32,7 +32,9 @@ public class SalaryMyCommissionResponse {
     private Double workDays;
     private Double overtime;
     private Double bonus;
+    private Double deduction;
     private Double estimatedSalary;
+    private Double netSalary;
     private String formulaExpression;
 
     private List<SalaryCommissionItemResponse> items;

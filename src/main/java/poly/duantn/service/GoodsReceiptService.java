@@ -61,7 +61,24 @@ public interface GoodsReceiptService {
      * @param username người kiểm tra
      * @return GRN đã cập nhật
      */
-    GoodsReceiptNote inspect(UUID receiptId, Map<UUID, Map<String, Integer>> inspectionData, String username);
+    default GoodsReceiptNote inspect(UUID receiptId, Map<UUID, Map<String, Integer>> inspectionData, String username) {
+        return inspect(receiptId, inspectionData, Map.of(), username);
+    }
+
+    /**
+     * Kiểm tra chất lượng kèm lý do NCC giao thiếu theo từng dòng.
+     * COUNTING → INSPECTED. Khi có lý do thiếu, sau xác nhận nhập kho đơn đặt hàng tự động đóng.
+     *
+     * @param receiptId ID phiếu nhận hàng
+     * @param inspectionData Map<itemId, {good, damaged, wrongType, returned, emptyExchanged, emptyOwed}>
+     * @param shortageReasons Map<itemId, lý do thiếu> (tuỳ chọn)
+     * @param username người kiểm tra
+     * @return GRN đã cập nhật
+     */
+    GoodsReceiptNote inspect(UUID receiptId,
+                             Map<UUID, Map<String, Integer>> inspectionData,
+                             Map<UUID, String> shortageReasons,
+                             String username);
 
     /**
      * Xác nhận nhận hàng: CHỈ BƯỚC NÀY cộng tồn kho
