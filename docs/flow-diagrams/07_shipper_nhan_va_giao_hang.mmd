@@ -1,0 +1,56 @@
+flowchart TD
+    subgraph SH["Shipper - màn hình /shipper/orders"]
+        S1["Tải đơn được phân công<br/>GET /customer-orders/shipper/orders"]
+        S2["Lọc tab: ALL · ASSIGNED · DELIVERING ·<br/>PARTIALLY_DELIVERED · COMPLETED · FAILED"]
+        S3{"Đơn ở trạng thái?"}
+        S4["Bấm Nhận đơn"]
+        S5["Nhập form Hoàn thành / Giao bù<br/>- Kết quả giao: DELIVERED, PARTIALLY_DELIVERED,<br/>FAILED, RETURNED<br/>- Số lượng thực giao từng dòng (deliveredItems)<br/>- Lý do nếu FAILED/RETURNED (failureReason)<br/>- paymentStatus: PAID/DEBT/TRANSFER<br/>- actualReceived, receiptUrl nếu TRANSFER<br/>- Thu vỏ: shellReturns (tốt/hỏng/vỏ lạ)<br/>- Ghi chú"]
+        S6["Nút Hoàn thành đơn / Giao bù<br/>ở DELIVERING và PARTIALLY_DELIVERED"]
+        S7["Hiển thị lỗi validate từ server"]
+
+        S1 --> S2 --> S3
+        S3 -->|"ASSIGNED"| S4
+        S3 -->|"DELIVERING / PARTIALLY_DELIVERED"| S6
+        S6 --> S5
+    end
+
+    subgraph ACCEPT["Nhận đơn"]
+        A1["PUT /customer-orders/{id}/accept"]
+        A2{"Đơn đang ASSIGNED?<br/>Đúng shipper được phân công?"}
+        A3["status = DELIVERING<br/>notify admin shipper đã nhận đơn"]
+        A4["Lỗi 400"]
+
+        S4 --> A1 --> A2
+        A2 -->|"Có"| A3 --> S1
+        A2 -->|"Không"| A4 --> S7
+    end
+
+    subgraph COMPLETE["Backend OrderCompletionServiceImpl.complete"]
+        C1["PUT /customer-orders/{id}/complete<br/>CompleteOrderRequest"]
+        C2{"Đơn DELIVERING hoặc PARTIALLY_DELIVERED?<br/>Đúng shipper được gán?<br/>paymentStatus != null?<br/>TRANSFER có receiptUrl?"}
+        C3{"deliveryResult là FAILED/RETURNED?"}
+        C4["Bắt buộc failureReason<br/>Bỏ qua deliveredItems (đặt 0)"]
+        C5["Tính số thực giao từng dòng:<br/>mặc định = ordered; nếu gửi deliveredItems thì<br/>validate thuộc đơn, 0 <= qty <= ordered"]
+        C6["Suy ra kết quả thực tế:<br/>tổng giao <= 0 → FAILED<br/>giao bù → mặc định DELIVERED<br/>lần đầu: thiếu → PARTIALLY_DELIVERED"]
+        C7["Tính tiền hàng thực giao<br/>actualReceived + tiền bù vỏ lạ"]
+        C8{"failure?"}
+        C9["Với từng dòng hàng:<br/>decreaseStock(EXPORT) rồi increaseStock(RETURN_IN)<br/>để ghi vết; KHÔNG tạo report, không thu tiền/vỏ"]
+        C10["Với từng dòng giao > 0:<br/>decreaseStock fullQuantity (EXPORT + ledger)<br/>tạo DeliveryReport dòng tiền<br/>gắn vỏ vào report đầu tiên"]
+        C11["Cập nhật trạng thái đơn:<br/>DELIVERED → COMPLETED<br/>PARTIALLY_DELIVERED → PARTIALLY_DELIVERED<br/>FAILED/RETURNED → FAILED + note lý do"]
+        C12["Nếu totalActualReceived > 0:<br/>PaymentService.recordCollection<br/>(CASH/TRANSFER, idempotency key)"]
+        C13["Nếu không failure:<br/>Ghi sổ vỏ khách GIVE_OUT/RETURN_IN<br/>theo số giao và vỏ thu"]
+        C14["Nếu COMPLETED: thông báo khách hoàn tất<br/>Trả DeliveryReportResponse"]
+        C15["Trả lỗi 400/403, không đổi dữ liệu"]
+
+        C1 --> C2
+        C2 -->|"Không"| C15
+        C2 -->|"Có"| C3
+        C3 -->|"Có"| C4 --> C8
+        C3 -->|"Không"| C5 --> C6 --> C7 --> C8
+        C8 -->|"Có"| C9 --> C11
+        C8 -->|"Không"| C10 --> C11
+        C11 --> C12 --> C13 --> C14
+    end
+
+    S5 --> C1
+    S7 --> S5

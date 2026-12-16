@@ -40,8 +40,11 @@ public class GoodsReceiptController {
             @Valid @RequestBody GoodsReceiptCreateRequest request,
             Authentication authentication) {
         String username = authentication != null ? authentication.getName() : null;
-        log.info("API POST /api/v1/goods-receipts from PO {}", request.getPurchaseOrderId());
-        GoodsReceiptNote note = goodsReceiptService.createFromPurchaseOrder(request.getPurchaseOrderId(), username);
+        log.info("API POST /api/v1/goods-receipts from PO {}, deliveryId={}",
+                request.getPurchaseOrderId(), request.getDeliveryId());
+        GoodsReceiptNote note = request.getDeliveryId() != null
+                ? goodsReceiptService.createFromPurchaseOrder(request.getPurchaseOrderId(), request.getDeliveryId(), username)
+                : goodsReceiptService.createFromPurchaseOrder(request.getPurchaseOrderId(), username);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.ok(GoodsReceiptResponse.fromEntity(note), "Tạo phiếu nhận hàng thành công"));
     }
@@ -74,7 +77,14 @@ public class GoodsReceiptController {
                     Map<String, Integer> m = new java.util.HashMap<>();
                     m.put("good", item.getGood());
                     m.put("damaged", item.getDamaged());
+                    m.put("wrongType", item.getWrongType() != null ? item.getWrongType() : 0);
                     m.put("returned", item.getReturned());
+                    if (item.getEmptyExchanged() != null) {
+                        m.put("emptyExchanged", item.getEmptyExchanged());
+                    }
+                    if (item.getEmptyOwed() != null) {
+                        m.put("emptyOwed", item.getEmptyOwed());
+                    }
                     return m;
                 }));
         GoodsReceiptNote note = goodsReceiptService.inspect(id, inspectionData, username);

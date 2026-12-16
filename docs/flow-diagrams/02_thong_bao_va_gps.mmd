@@ -1,0 +1,37 @@
+flowchart TD
+    subgraph NOTI["1. Trung tâm thông báo"]
+        N1["Sự kiện nghiệp vụ phát sinh:<br/>đơn mới, báo giá, xác nhận/từ chối, phân công,<br/>shipper nhận đơn, hoàn thành đơn"]
+        N2["NotificationService.notifyUser / notifyRole<br/>ghi bảng thong_bao"]
+        N3["Người dùng mở /notifications"]
+        N4["GET /api/v1/notifications?page=&size="]
+        N5["GET /api/v1/notifications/unread-count<br/>hiển thị badge chuông"]
+        N6{"Thao tác?"}
+        N7["PUT /api/v1/notifications/{id}/read<br/>đánh dấu đã đọc 1 thông báo"]
+        N8["PUT /api/v1/notifications/read-all<br/>đánh dấu tất cả đã đọc"]
+        N9["Cập nhật danh sách + số chưa đọc"]
+
+        N1 --> N2 --> N3
+        N3 --> N4 --> N9
+        N3 --> N5
+        N4 --> N6
+        N6 -->|"Đọc 1 mục"| N7 --> N9
+        N6 -->|"Đọc tất cả"| N8 --> N9
+    end
+
+    subgraph GPS["2. GPS Shipper & giám sát trực tuyến"]
+        G1["Shipper ở /shipper/orders<br/>trình duyệt lấy geolocation"]
+        G2["POST /api/v1/employee/location<br/>{latitude, longitude, availabilityStatus,<br/>activeOrdersCount, employeeId}"]
+        G3{"Dữ liệu tọa độ hợp lệ?<br/>đúng nhân viên?"}
+        G4["Lưu vị trí hiện tại + trạng thái sẵn sàng/bận"]
+        G5["Trả lỗi 400/403"]
+        G6["Admin/Nhân viên mở /locations"]
+        G7["GET /api/v1/admin/locations/live<br/>(lọc status nếu có)"]
+        G8["Hiển thị bản đồ vị trí shipper,<br/>trạng thái, số đơn đang giao"]
+        G9["Làm mới định kỳ / thủ công"]
+
+        G1 --> G2 --> G3
+        G3 -->|"Không"| G5
+        G3 -->|"Có"| G4
+        G6 --> G7 --> G8
+        G8 --> G9 --> G7
+    end

@@ -1,0 +1,65 @@
+flowchart TD
+    subgraph DANGKY["1. Đăng ký tài khoản khách hàng"]
+        DK1["Guest mở /shop/register<br/>nhập họ tên, username, mật khẩu, SĐT, địa chỉ"]
+        DK2["POST /api/v1/auth/register-customer<br/>hoặc /api/v1/public/customers/register"]
+        DK3{"@Valid dữ liệu hợp lệ?<br/>username chưa tồn tại?"}
+        DK4["Mã hóa BCrypt<br/>Tạo User (role CUSTOMER) + Customer liên kết"]
+        DK5["Cấp JWT Cookie HttpOnly<br/>trả về /shop"]
+        DK6["Trả lỗi 400/409<br/>hiển thị thông báo"]
+
+        DK1 --> DK2 --> DK3
+        DK3 -->|"Không"| DK6
+        DK3 -->|"Có"| DK4 --> DK5
+    end
+
+    subgraph DANGNHAP["2. Đăng nhập / Đăng xuất / Khôi phục phiên"]
+        DN1["Người dùng nhập username, mật khẩu tại /login"]
+        DN2["POST /api/v1/auth/login"]
+        DN3{"Xác thực thành công?<br/>tài khoản đang ACTIVE?"}
+        DN4["JWT lưu Cookie HttpOnly<br/>Frontend lưu {username, name, role}"]
+        DN5["Điều hướng homeForRole<br/>ADMIN → /dashboard<br/>EMPLOYEE → /shipper/orders<br/>CUSTOMER → /shop"]
+        DN6["Báo lỗi đăng nhập"]
+        DN7["Mở lại ứng dụng: gọi GET /api/v1/auth/me<br/>khôi phục authState"]
+        DN8["POST /api/v1/auth/logout<br/>xóa cookie, chuyển /login"]
+
+        DN1 --> DN2 --> DN3
+        DN3 -->|"Không"| DN6
+        DN3 -->|"Có"| DN4 --> DN5
+        DN7 --> DN3
+        DN8 --> DN1
+    end
+
+    subgraph HOSO["3. Hồ sơ cá nhân & đổi mật khẩu"]
+        HS1["Người dùng mở /profile (nội bộ)<br/>hoặc /shop/profile (khách)"]
+        HS2["GET /api/v1/auth/me<br/>và GET /api/v1/customers/me (khách)"]
+        HS3{"Loại cập nhật?"}
+        HS4["PUT /api/v1/auth/me<br/>cập nhật họ tên, SĐT, ảnh đại diện"]
+        HS5["PUT /api/v1/customers/me<br/>cập nhật địa chỉ, tọa độ GPS khách"]
+        HS6["POST /api/v1/auth/change-password<br/>kiểm tra mật khẩu cũ, xác nhận mật khẩu mới"]
+        HS7["Hiển thị thành công / lỗi validate"]
+
+        HS1 --> HS2 --> HS3
+        HS3 -->|"Tài khoản nội bộ"| HS4 --> HS7
+        HS3 -->|"Hồ sơ khách hàng"| HS5 --> HS7
+        HS3 -->|"Đổi mật khẩu"| HS6 --> HS7
+    end
+
+    subgraph GUARD["4. Router Guard & phân quyền route"]
+        RG1["Route có requiresAuth?"]
+        RG2{"isLoggedIn()?"}
+        RG3["Chuyển về /login"]
+        RG4{"requiresGuest và đã đăng nhập?"}
+        RG5["Chuyển về homeForRole()"]
+        RG6{"meta.roles chứa role hiện tại?"}
+        RG7["Cho phép vào trang"]
+        RG8["Chuyển về homeForRole()"]
+
+        RG1 -->|"Có"| RG2
+        RG2 -->|"Không"| RG3
+        RG2 -->|"Có"| RG4
+        RG1 -->|"Không"| RG4
+        RG4 -->|"Có"| RG5
+        RG4 -->|"Không"| RG6
+        RG6 -->|"Có"| RG7
+        RG6 -->|"Không"| RG8
+    end

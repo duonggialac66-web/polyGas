@@ -24,6 +24,8 @@ public class PurchaseOrderItemResponse {
     private Integer quantity;
     private Integer emptyExchangedQty;
     private Integer emptyOwedQty;
+    /** Giá ban đầu khi lập đơn (snapshot trước khi NCC báo giá lại) */
+    private Double originalUnitPrice;
     private Double unitPrice;
     private Double subtotal;
 
@@ -49,6 +51,8 @@ public class PurchaseOrderItemResponse {
                 .quantity(item.getQuantity())
                 .emptyExchangedQty(item.getEmptyExchangedQty())
                 .emptyOwedQty(item.getEmptyOwedQty())
+                .originalUnitPrice(item.getOriginalUnitPrice() != null
+                        ? item.getOriginalUnitPrice() : item.getUnitPrice())
                 .unitPrice(item.getUnitPrice())
                 .subtotal(item.getSubtotal())
                 .build();

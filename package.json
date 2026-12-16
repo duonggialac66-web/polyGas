@@ -1,0 +1,25 @@
+{
+  "name": "duantn",
+  "version": "1.0.0",
+  "description": "Dự án Đồ án Tốt nghiệp được xây dựng theo **Kiến trúc Tách biệt Frontend – Backend (Decoupled Architecture / SPA + RESTful Web API)**.",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs",
+    "test": "test"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/duonggialac66-web/polyGas.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/duonggialac66-web/polyGas/issues"
+  },
+  "homepage": "https://github.com/duonggialac66-web/polyGas#readme"
+}

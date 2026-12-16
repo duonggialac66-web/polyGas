@@ -21,10 +21,12 @@ public enum Role {
     ADMIN,
 
     /**
-     * Nhân viên giao hàng (Employee / Shipper):
-     * - Thao tác trên thiết bị di động.
-     * - Lập báo cáo giao gas, quản lý thông tin khách hàng, ghim tọa độ GPS,
-     *   cập nhật thu hồi nợ và ghi nhận các chi phí phát sinh hàng ngày.
+     * Nhân viên (Employee):
+     * - Bao gồm: nhân viên giao hàng (Shipper), nhân viên bán hàng, thủ kho, kế toán, v.v.
+     * - Phân quyền chi tiết dựa trên RoleDefinition và UserRole (RBAC).
+     * - Thao tác trên thiết bị di động hoặc web tùy quyền được cấp.
+     * 
+     * Note: UI hiển thị là "NHÂN VIÊN" thay vì "SHIPPER"
      */
     EMPLOYEE,
 
@@ -32,6 +34,11 @@ public enum Role {
      * Khách hàng (Customer):
      * - Đặt gas trực tuyến qua cổng khách hàng, theo dõi trạng thái đơn hàng,
      *   xem lịch sử mua hàng và số vỏ đang nợ.
+     * - KHÔNG thuộc hệ thống phân quyền RBAC nội bộ.
+     * - Được quản lý riêng qua CustomersView với nghiệp vụ riêng.
+     * 
+     * @deprecated Sử dụng Customer entity riêng, không dùng User.role = CUSTOMER trong bảng users
      */
+    @Deprecated
     CUSTOMER
 }

@@ -1,0 +1,35 @@
+stateDiagram-v2
+    [*] --> DRAFT: Tạo PO
+    DRAFT --> SUBMITTED: submit()\nTrình duyệt nội bộ
+    SUBMITTED --> AWAITING_SUPPLIER: approve() trong ngưỡng\nhoặc đã có Approval APPROVED đủ giá trị
+    SUBMITTED --> SUBMITTED: approve() vượt ngưỡng\n(tạo/cập nhật Approval PENDING, vẫn chặn)
+    AWAITING_SUPPLIER --> CONFIRMED: NCC CONFIRM\n(kèm ngày giao / chia đợt)
+    AWAITING_SUPPLIER --> REJECTED: NCC REJECT + lý do
+    AWAITING_SUPPLIER --> SUBMITTED: NCC QUOTE làm tổng vượt ngưỡng\n(duyệt lại)
+    AWAITING_SUPPLIER --> AWAITING_SUPPLIER: NCC QUOTE trong ngưỡng\n(cập nhật giá, giữ chờ NCC)
+    CONFIRMED --> PARTIALLY_RECEIVED: GRN CONFIRMED nhận một phần
+    CONFIRMED --> RECEIVED: GRN CONFIRMED nhận đủ
+    PARTIALLY_RECEIVED --> RECEIVED: Tổng GRN CONFIRMED đủ số đặt
+    PARTIALLY_RECEIVED --> CLOSED: Đóng phần còn lại
+    DRAFT --> CANCELLED: cancel + lý do
+    SUBMITTED --> CANCELLED: cancel + lý do
+    AWAITING_SUPPLIER --> CANCELLED: cancel + lý do
+    CONFIRMED --> CANCELLED: cancel + lý do
+    PARTIALLY_RECEIVED --> CANCELLED: cancel + lý do
+    RECEIVED --> [*]
+    CLOSED --> [*]
+    REJECTED --> [*]
+    CANCELLED --> [*]
+
+    note right of CONFIRMED
+        PATCH /{id}/status bị chặn chuyển trực tiếp
+        sang RECEIVED / PARTIALLY_RECEIVED / CONFIRMED / REJECTED.
+        Nhập kho chỉ qua GRN CONFIRMED.
+        Xác nhận / từ chối / báo giá chỉ qua
+        POST /{id}/supplier-response.
+    end note
+
+    note right of CLOSED
+        Hủy PO hoặc đóng sớm sẽ chuyển các đợt giao
+        còn PENDING sang CANCELLED để không treo "Chờ giao".
+    end note

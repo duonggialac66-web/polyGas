@@ -124,6 +124,13 @@
               >
                 Cần đối soát
               </span>
+              <span
+                v-if="report.deliveryResult"
+                class="px-1.5 py-0.5 rounded text-[10px] font-bold border"
+                :class="deliveryResultMeta(report.deliveryResult).badge"
+              >
+                {{ report.deliveryResultLabel || deliveryResultMeta(report.deliveryResult).label }}
+              </span>
             </div>
 
             <!-- Details grid -->
@@ -158,6 +165,11 @@
                 </span>
               </div>
             </div>
+
+            <!-- Failure reason -->
+            <p v-if="report.failureReason" class="text-xs text-rose-700 mt-2 border-t border-rose-100 pt-2">
+              <span class="font-semibold">Lý do giao thất bại / hoàn hàng:</span> {{ report.failureReason }}
+            </p>
 
             <!-- Notes -->
             <p v-if="report.notes" class="text-xs text-slate-500 mt-2 italic border-t border-slate-100 pt-2">
@@ -468,6 +480,20 @@ const paymentOptions = [
   { value: 'DEBT', label: 'Ghi nợ', activeClass: 'bg-rose-600 border-rose-600 text-white' },
   { value: 'TRANSFER', label: 'Chuyển khoản', activeClass: 'bg-blue-600 border-blue-600 text-white' }
 ]
+
+const DELIVERY_RESULT_META = {
+  DELIVERED: { label: 'Giao đủ', badge: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  PARTIALLY_DELIVERED: { label: 'Giao một phần', badge: 'bg-amber-50 text-amber-700 border-amber-200' },
+  FAILED: { label: 'Giao thất bại', badge: 'bg-rose-50 text-rose-700 border-rose-200' },
+  RETURNED: { label: 'Hoàn hàng', badge: 'bg-slate-100 text-slate-700 border-slate-200' }
+}
+
+function deliveryResultMeta(result) {
+  return DELIVERY_RESULT_META[result] || {
+    label: result || '—',
+    badge: 'bg-slate-100 text-slate-600 border-slate-200'
+  }
+}
 
 const createModal = reactive({
   isOpen: false,

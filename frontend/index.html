@@ -5,6 +5,14 @@
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23f37021'><path d='M12 2L4 6.5v11L12 22l8-4.5v-11L12 2zm0 4.2l4 2.3v5L12 16l-4-2.5v-5L12 6.2z'/></svg>" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>PolyGas — Giao Gas Chính Hãng Chuẩn Công Nghiệp</title>
+    <script>
+      // Fix for WebSocket libraries (SockJS/Stomp) that expect 'global' in browser
+      window.global = window;
+      window.process = window.process || { env: { NODE_ENV: 'production' } };
+      if (typeof Buffer === 'undefined') {
+        window.Buffer = { isBuffer: () => false };
+      }
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">

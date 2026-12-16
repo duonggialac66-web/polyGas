@@ -1,0 +1,66 @@
+flowchart TD
+    subgraph VIEW["Màn hình /cylinder-debts - Công nợ vỏ bình khách"]
+        V1["Mở trang Công nợ vỏ<br/>GET /api/v1/cylinders/debts?customerId="]
+        V2["Chọn khách hàng<br/>GET /api/v1/cylinders/transactions?customerId=&type="]
+        V3["Hiển thị số dư nợ vỏ theo loại bình<br/>và lịch sử giao dịch"]
+        V4{"Thao tác"}
+        V5["Ghi giao dịch vỏ GIVE_OUT / RETURN_IN"]
+        V6["Đối chiếu công nợ vỏ thực tế"]
+    end
+
+    subgraph RECORD["Backend CylinderServiceImpl.record"]
+        R1["POST /api/v1/cylinders/transactions<br/>{customerId, type, orderId?, inventoryId?, cylinderType,<br/>condition?, quantity, amount, idempotencyKey?, note?}"]
+        R2{"type hợp lệ?<br/>GIVE_OUT hoặc RETURN_IN<br/>(loại khác báo lỗi)"}
+        R3{"Có idempotencyKey trùng?"}
+        R4["Trả giao dịch cũ"]
+        R5["Kiểm tra customerId, quantity > 0<br/>RETURN_IN bắt buộc condition"]
+        R6["Xác định cylinderType từ inventory<br/>Nếu condition = FOREIGN → ép VO_TAP"]
+        R7["Lưu CylinderTransaction<br/>GIVE_OUT / RETURN_IN / condition / quantity / amount"]
+        R8{"RETURN_IN + condition GOOD<br/>và có inventory?"}
+        R9["InventoryService.increaseEmptyQuantity<br/>cộng tồn vỏ rỗng theo loại bình"]
+        R10{"Loại giao dịch ảnh hưởng công nợ?<br/>GIVE_OUT, ADJUST, hoặc condition != FOREIGN"}
+        R11["syncDebt(customer, cylinderType):<br/>tính lại tổng từ lịch sử và lưu CylinderDebt"]
+        R12["Trả CylinderTransactionResponse"]
+
+        R1 --> R2
+        R2 -->|"Không"| V4
+        R2 -->|"Có"| R3
+        R3 -->|"Có"| R4
+        R3 -->|"Không"| R5 --> R6 --> R7
+        R7 --> R8
+        R8 -->|"Có"| R9 --> R10
+        R8 -->|"Không"| R10
+        R10 -->|"Có"| R11 --> R12
+        R10 -->|"Không"| R12
+    end
+
+    subgraph RECON["Backend đối chiếu công nợ vỏ"]
+        C1["POST /api/v1/cylinders/reconcile<br/>{customerId, cylinderType, actualQuantity, reason}"]
+        C2{"actualQuantity >= 0?<br/>reason không rỗng?<br/>cylinderType hợp lệ?"}
+        C3["Báo lỗi 400"]
+        C4["current = calculateDebt(customer, cylinderType)<br/>delta = actualQuantity - current"]
+        C5{"delta != 0?"}
+        C6["recordAdjustment(type=ADJUST, quantity=delta,<br/>note = Đối chiếu công nợ vỏ: reason)"]
+        C7["Không tạo bút toán"]
+        C8["syncDebt → trả CylinderDebtResponse"]
+
+        C1 --> C2
+        C2 -->|"Không"| C3
+        C2 -->|"Có"| C4 --> C5
+        C5 -->|"Có"| C6 --> C8
+        C5 -->|"Không"| C7 --> C8
+    end
+
+    subgraph FORMULA["Công thức số dư & tác động"]
+        F1["calculateDebt theo lịch sử giao dịch của<br/>(customerId, cylinderType):<br/>+ GIVE_OUT · + ADJUST · − RETURN_IN nếu condition != FOREIGN"]
+        F2["condition GOOD / DAMAGED: giảm nợ khi thu về<br/>condition FOREIGN: về VO_TAP, không giảm nợ loại chuẩn"]
+        F3["Khi hoàn thành đơn: OrderCompletionServiceImpl<br/>ghi GIVE_OUT theo hàng giao, RETURN_IN theo vỏ thu"]
+        F4["Tồn kho vỏ rỗng chỉ tăng khi thu vỏ tốt (GOOD)"]
+        F1 --> F2
+        F3 --> F4
+    end
+
+    V5 --> R1
+    V6 --> C1
+    R12 --> V3
+    C8 --> V3

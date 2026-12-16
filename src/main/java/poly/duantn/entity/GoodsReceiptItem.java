@@ -65,6 +65,13 @@ public class GoodsReceiptItem {
     private Integer damagedQuantity = 0;
 
     /**
+     * Số lượng sai yêu cầu (sai loại bình / sai chủng loại)
+     */
+    @Column(name = "so_luong_sai_yeu_cau")
+    @Builder.Default
+    private Integer wrongTypeQuantity = 0;
+
+    /**
      * Số lượng thiếu (ordered - actual nếu actual < ordered)
      */
     @Column(name = "so_luong_thieu", nullable = false)
@@ -79,11 +86,25 @@ public class GoodsReceiptItem {
     private Integer extraQuantity = 0;
 
     /**
-     * Số lượng trả lại NCC (hỏng không nhận)
+     * Số lượng trả lại NCC (hướng xử lý của hàng hỏng / sai yêu cầu, không cộng song song vào thực giao)
      */
     @Column(name = "so_luong_tra_lai", nullable = false)
     @Builder.Default
     private Integer returnedQuantity = 0;
+
+    /**
+     * Số vỏ đổi trả thực tế cho NCC (hàng vỏ rỗng kho trả lại, trừ tồn vỏ rỗng)
+     */
+    @Column(name = "vo_doi_tra")
+    @Builder.Default
+    private Integer emptyExchangedQuantity = 0;
+
+    /**
+     * Số vỏ nợ phát sinh với NCC theo loại bình này
+     */
+    @Column(name = "vo_no")
+    @Builder.Default
+    private Integer emptyOwedQuantity = 0;
 
     /**
      * Đơn giá nhập
@@ -100,12 +121,21 @@ public class GoodsReceiptItem {
 
     /**
      * Tính thiếu/thừa so với số đặt.
-     * Ràng buộc actual = good + damaged + returned được GoodsReceiptService kiểm tra ở bước inspect
-     * (không chặn ở bước count vì lúc đó good/damaged/returned còn bằng 0).
+     * Ràng buộc actual = good + damaged + wrongType được GoodsReceiptService kiểm tra ở bước inspect
+     * (returned là hướng xử lý, không cộng vào thực giao; không chặn ở bước count vì lúc đó các số còn 0).
      */
     @PrePersist
     @PreUpdate
     protected void validate() {
+        if (wrongTypeQuantity == null) {
+            wrongTypeQuantity = 0;
+        }
+        if (emptyExchangedQuantity == null) {
+            emptyExchangedQuantity = 0;
+        }
+        if (emptyOwedQuantity == null) {
+            emptyOwedQuantity = 0;
+        }
         int actual = actualQuantity != null ? actualQuantity : 0;
         // Tính thiếu/thừa
         int ordered = orderedQuantity != null ? orderedQuantity : 0;

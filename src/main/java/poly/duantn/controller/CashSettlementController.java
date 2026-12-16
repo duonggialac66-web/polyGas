@@ -8,11 +8,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import poly.duantn.aspect.Audit;
 import poly.duantn.dto.ApiResponse;
 import poly.duantn.dto.CashSettlementRequest;
 import poly.duantn.dto.CashSettlementResponse;
+import poly.duantn.dto.CloseShiftRequest;
 import poly.duantn.dto.SettlementReconcileRequest;
-import poly.duantn.aspect.Audit;
+import poly.duantn.dto.ShiftDataResponse;
 import poly.duantn.entity.CashSettlement;
 import poly.duantn.entity.enums.PermissionCode;
 import poly.duantn.entity.enums.SettlementStatus;
@@ -139,5 +141,40 @@ public class CashSettlementController {
         return ResponseEntity.ok(ApiResponse.ok(
                 CashSettlementResponse.fromEntity(cashSettlementService.getById(id)),
                 "Lấy phiếu đối soát thành công"));
+    }
+
+    // ============= Chốt ca nhân viên mới =============
+
+    /**
+     * Lấy dữ liệu ca làm việc của nhân viên (số đơn giao, tổng thu, tổng chi).
+     * GET /api/v1/cash-settlements/shift-data?employeeId=&settlementDate=
+     */
+    @GetMapping("/shift-data")
+    @RequirePermission(PermissionCode.COD_VIEW)
+    public ResponseEntity<ApiResponse<ShiftDataResponse>> getShiftData(
+            @RequestParam UUID employeeId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate settlementDate
+    ) {
+        ShiftDataResponse data = cashSettlementService.getShiftData(employeeId, settlementDate);
+        return ResponseEntity.ok(ApiResponse.ok(data, "Lấy dữ liệu ca làm việc thành công"));
+    }
+
+    /**
+     * Chốt ca nhân viên: lưu số tiền thực nộp, tính chênh lệch, ghi nhận vào doanh thu.
+     * POST /api/v1/cash-settlements/close-shift
+     */
+    @PostMapping("/close-shift")
+    @RequirePermission(PermissionCode.COD_RECONCILE)
+    @Audit(action = "SHIFT_CLOSE", entity = "CashSettlement")
+    public ResponseEntity<ApiResponse<CashSettlementResponse>> closeShift(
+            @Valid @RequestBody CloseShiftRequest request,
+            Authentication authentication
+    ) {
+        String username = authentication != null ? authentication.getName() : null;
+        log.info("API POST /api/v1/cash-settlements/close-shift - employee: {}, date: {}",
+                request.getEmployeeId(), request.getSettlementDate());
+        CashSettlement settlement = cashSettlementService.closeShift(request, username);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.ok(CashSettlementResponse.fromEntity(settlement), "Chốt ca thành công"));
     }
 }

@@ -1,0 +1,76 @@
+flowchart TD
+    subgraph EXP["1. Chi phí vận hành (/expenses)"]
+        E1["Nhân viên mở /expenses"]
+        E2["Chọn ngày, xem chi phí trong ngày<br/>GET /api/v1/expenses/daily?employeeId=&date=<br/>hoặc GET /api/v1/expenses?date="]
+        E3["Bấm Ghi chi phí"]
+        E4["Nhập mô tả, số tiền, ngày, ghi chú"]
+        E5["POST /api/v1/expenses<br/>{employeeId, expenseDate, description, amount, notes}"]
+        E6{"Validate: employeeId không rỗng?<br/>amount > 0? description không rỗng?"}
+        E7{"Nhân viên tồn tại?"}
+        E8["Lưu Expense<br/>Trả ExpenseResponse"]
+        E9["Báo lỗi 400/404"]
+        E10["Làm mới danh sách chi phí"]
+
+        E1 --> E2
+        E1 --> E3 --> E4 --> E5 --> E6
+        E6 -->|"Không"| E9
+        E6 -->|"Có"| E7
+        E7 -->|"Không"| E9
+        E7 -->|"Có"| E8 --> E10 --> E2
+    end
+
+    subgraph CFG["2. Cấu hình hoa hồng & công thức lương (ADMIN - /salary)"]
+        C1["Mở tab Cấu hình hoa hồng<br/>GET /salary/configs"]
+        C2["Nhập hoa hồng / thưởng theo loại bình<br/>PUT /salary/configs (upsert theo inventoryId)"]
+        C3["Mở tab Công thức lương<br/>GET /salary/formulas"]
+        C4["Nhập tên, biểu thức SpEL, isActive<br/>PUT /salary/formulas"]
+        C5{"Biểu thức SpEL hợp lệ và<br/>đánh giá thử được?"}
+        C6["Lưu cấu hình / công thức<br/>kích hoạt công thức đang chọn"]
+        C7["Báo lỗi validate công thức"]
+        C1 --> C2 --> C6
+        C3 --> C4 --> C5
+        C5 -->|"Có"| C6
+        C5 -->|"Không"| C7
+    end
+
+    subgraph PAY["3. Nhập công & tính / chốt bảng lương tháng (ADMIN)"]
+        P1["Chọn tháng YYYY-MM<br/>GET /salary/payroll?month="]
+        P2["Nhập ngày công, tăng ca, thưởng cho nhân viên<br/>POST /salary/inputs {employeeId, month, workDays,<br/>overtime, bonus}"]
+        P3{"Tháng đã chốt?<br/>Nhân viên không phải CUSTOMER?<br/>Input chưa chốt?"}
+        P4["Lấy DeliveryReport của nhân viên trong tháng<br/>+ SalaryConfig → tính commissionTotal<br/>lấy baseSalary của User<br/>đánh giá SpEL với #baseSalary, #workDays,<br/>#commissionTotal, #overtime, #bonus<br/>lưu MonthlySalaryInput"]
+        P5["Báo lỗi 400/404"]
+        P6["Bấm Tính lương<br/>POST /salary/calculate {month, formulaId}"]
+        P7{"Kỳ lương đã chốt?"}
+        P8["Tính lại toàn bộ nhân viên theo công thức<br/>trả SalaryMonthlyPayrollResponse"]
+        P9["Bấm Chốt bảng lương<br/>POST /salary/finalize {month, formulaId}"]
+        P10{"Kỳ lương đã chốt?"}
+        P11["Tính lương lần cuối + đánh dấu đã chốt<br/>lưu người chốt/thời gian; khóa sửa input/tháng"]
+        P12["Báo lỗi không thể chốt lại"]
+
+        P1 --> P2 --> P3
+        P3 -->|"Không"| P5
+        P3 -->|"Có"| P4 --> P1
+        P1 --> P6 --> P7
+        P7 -->|"Rồi"| P5
+        P7 -->|"Chưa"| P8 --> P1
+        P1 --> P9 --> P10
+        P10 -->|"Rồi"| P12
+        P10 -->|"Chưa"| P11 --> P1
+    end
+
+    subgraph COMM["4. Hoa hồng cá nhân (Nhân viên/Shipper)"]
+        M1["Mở /profile hoặc /salary<br/>GET /salary/my-commission?month="]
+        M2["Xác thực user hiện tại theo username<br/>lấy DeliveryReport của chính mình trong tháng"]
+        M3["Tính commissionTotal theo SalaryConfig"]
+        M4{"Tháng đã chốt và có input?"}
+        M5["Dùng commissionTotal & calculatedSalary đã chốt"]
+        M6["Tính theo công thức hiện hành +<br/>workDays/overtime/bonus mặc định/đã nhập"]
+        M7["Trả SalaryMyCommissionResponse"]
+
+        M1 --> M2 --> M3 --> M4
+        M4 -->|"Có"| M5 --> M7
+        M4 -->|"Không"| M6 --> M7
+    end
+
+    CFG --> PAY
+    PAY --> COMM

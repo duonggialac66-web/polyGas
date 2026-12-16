@@ -1,0 +1,63 @@
+flowchart LR
+    subgraph EVENTS["Sự kiện nghiệp vụ"]
+        E1["Xác nhận GRN<br/>GoodsReceiptServiceImpl.confirm<br/>(cộng hàng tốt + vỏ đổi/nợ)"]
+        E2["Hoàn thành đơn hàng<br/>DELIVERED / PARTIALLY / FAILED"]
+        E3["Tạo báo cáo giao gas trực tiếp<br/>DeliveryReportServiceImpl.createReport"]
+        E4["Chốt phiếu kiểm kê<br/>StocktakeServiceImpl.complete"]
+        E5["Thu nợ khách<br/>DebtServiceImpl.payDebt"]
+        E6["Nộp quỹ / Đối soát ca<br/>PaymentService + CashSettlementService"]
+        E7["Ghi giao dịch vỏ khách<br/>CylinderServiceImpl.record / reconcile"]
+        E8["Ghi sổ vỏ NCC / cập nhật NCC<br/>SupplierCylinderServiceImpl / SupplierServiceImpl"]
+        E9["Ghi nhận / Thanh toán hóa đơn NCC<br/>SupplierInvoiceServiceImpl"]
+        E10["NCC phản hồi đơn đặt hàng<br/>PurchaseOrderServiceImpl.recordSupplierResponse<br/>CONFIRM / REJECT / QUOTE"]
+    end
+
+    subgraph EFFECTS["Tác động lên sổ & trạng thái"]
+        T1["Tồn bình đầy<br/>Inventory.fullQuantity"]
+        T2["Tồn vỏ rỗng<br/>Inventory.emptyQuantity"]
+        T3["Nhật ký kho<br/>InventoryTransaction"]
+        T4["Phiếu giao gas<br/>DeliveryReport + DeliveryReportShellReturn"]
+        T5["Trạng thái đơn khách<br/>CustomerOrderStatus"]
+        T6["Trạng thái PO<br/>PurchaseOrderStatus"]
+        T7["Payment COD<br/>PaymentCollectionStatus"]
+        T8["Công nợ vỏ khách<br/>CylinderDebt + CylinderTransaction"]
+        T9["Công nợ vỏ NCC<br/>Supplier.owedEmptyQty + SupplierCylinderTransaction"]
+        T10["Công nợ phải trả NCC<br/>SupplierInvoice RECORDED"]
+        T11["Công nợ khách<br/>DeliveryReport PAYMENT DEBT/PAID"]
+        T12["Thông báo<br/>Notification"]
+        T13["Giá NCC gần nhất<br/>SupplierItem.unitPrice + lastPriceUpdatedAt<br/>SupplierPriceHistory"]
+        T14["Yêu cầu phê duyệt<br/>ApprovalRequest PENDING / APPROVED"]
+        T15["Đợt giao NCC<br/>PurchaseOrderDelivery.status"]
+    end
+
+    E1 -->|"+ goodQuantity"| T1
+    E1 -->|"− emptyExchanged\n+ emptyOwed"| T2
+    E1 -->|"IMPORT + ledger"| T3
+    E1 -->|"Tính lại trạng thái"| T6
+    E1 -->|"Trả nợ vỏ cũ / ghi nợ vỏ mới"| T9
+    E1 -->|"GRN CONFIRMED → đợt RECEIVED"| T15
+    E2 -->|"− số lượng giao\n(nếu thất bại: − rồi + hoàn)"| T1
+    E2 -->|"+ vỏ tốt thu về\n(qua Cylinder/inventory)"| T2
+    E2 -->|"EXPORT / RETURN_IN"| T3
+    E2 -->|"Tạo report từng dòng giao"| T4
+    E2 -->|"COMPLETED / PARTIALLY_DELIVERED / FAILED"| T5
+    E2 -->|"Tạo Payment nếu có thực thu"| T7
+    E2 -->|"GIVE_OUT / RETURN_IN"| T8
+    E2 -->|"Thông báo hoàn tất"| T12
+    E3 -->|"− quantity"| T1
+    E3 -->|"+ emptyReturnedQty"| T2
+    E3 -->|"EXPORT + ledger"| T3
+    E3 -->|"Tạo report trực tiếp"| T4
+    E4 -->|"ADJUST full = actual"| T1
+    E4 -->|"Gán empty = actual"| T2
+    E4 -->|"ADJUST ledger (full)"| T3
+    E5 -->|"Cộng actualReceived,\nđủ thì PAID"| T11
+    E6 -->|"COLLECTED_BY_SHIPPER → SUBMITTED /\nDISCREPANCY → RECONCILED"| T7
+    E7 -->|"+ vỏ tốt về kho"| T2
+    E7 -->|"Tính lại nợ vỏ khách"| T8
+    E8 -->|"Ghi lịch sử & balanceAfter"| T9
+    E9 -->|"DRAFT → RECORDED (payable) → PAID"| T10
+    E10 -->|"AWAITING_SUPPLIER → CONFIRMED /\nREJECTED / SUBMITTED"| T6
+    E10 -->|"Giá gần nhất + lịch sử giá"| T13
+    E10 -->|"QUOTE vượt ngưỡng → duyệt lại"| T14
+    E10 -->|"CONFIRM chia đợt giao"| T15

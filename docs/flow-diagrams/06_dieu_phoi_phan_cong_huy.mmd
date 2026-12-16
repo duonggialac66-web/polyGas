@@ -1,0 +1,62 @@
+flowchart TD
+    subgraph VIEW["Màn hình Điều phối đơn (/orders)"]
+        V1["Tải danh sách đơn + thống kê theo trạng thái<br/>GET /api/v1/customer-orders"]
+        V2["Lọc tab: ALL · QUOTE_REQUESTED · QUOTED ·<br/>CONFIRMED · PENDING · ASSIGNED · DELIVERING ·<br/>PARTIALLY_DELIVERED · COMPLETED · FAILED ·<br/>REJECTED · CANCELLED"]
+        V3{"Chọn thao tác trên đơn"}
+        V4["Báo giá đơn QUOTE_REQUESTED"]
+        V5["Phân công / đổi shipper"]
+        V6["Hủy đơn (bắt buộc lý do)"]
+        V7["Xóa đơn"]
+        V8["Xem chi tiết đơn, dòng hàng, giao một phần/thất bại"]
+
+        V1 --> V2 --> V3
+        V3 --> V4
+        V3 --> V5
+        V3 --> V6
+        V3 --> V7
+        V3 --> V8
+    end
+
+    subgraph ASSIGN["Luồng phân công shipper"]
+        P1["Chọn đơn PENDING / CONFIRMED / FAILED<br/>(hoặc ASSIGNED để đổi shipper)"]
+        P2["Chọn nhân viên giao hàng + ghi chú"]
+        P3["PATCH /customer-orders/{id}/status<br/>{status: ASSIGNED, assignedEmployeeId}"]
+        P4["Backend kiểm tra data scope<br/>validate nhân viên nhận việc"]
+        P5{"Chuyển trạng thái hợp lệ?"}
+        P6["Lưu assignedEmployee, status = ASSIGNED<br/>notify shipper + khách"]
+        P7["Trả lỗi 400/403"]
+
+        P1 --> P2 --> P3 --> P4 --> P5
+        P5 -->|"Có"| P6
+        P5 -->|"Không"| P7
+        P6 --> V1
+    end
+
+    subgraph CANCEL["Luồng hủy / xóa đơn"]
+        C1["Nhập cancelReason bắt buộc"]
+        C2["PATCH /customer-orders/{id}/status<br/>{status: CANCELLED, cancelReason}"]
+        C3{"allowedNextStatuses có CANCELLED?"}
+        C4["Lưu cancelReason, status = CANCELLED<br/>notifyStatusChange"]
+        C5["Khách hàng chỉ được hủy khi đơn<br/>QUOTE_REQUESTED hoặc PENDING"]
+        C6["Xóa đơn: DELETE /customer-orders/{id}"]
+        C7{"Trạng thái thuộc QUOTE_REQUESTED, PENDING,<br/>CANCELLED, REJECTED?"}
+        C8["Xóa bản ghi đơn"]
+        C9["Báo lỗi 400"]
+
+        C1 --> C2 --> C3
+        C2 --> C5 --> C3
+        C3 -->|"Có"| C4
+        C3 -->|"Không"| C9
+        C6 --> C7
+        C7 -->|"Có"| C8
+        C7 -->|"Không"| C9
+        C4 --> V1
+        C8 --> V1
+    end
+
+    subgraph LOCK["Ràng buộc quan trọng"]
+        L1["PATCH /status KHÔNG được chuyển sang<br/>COMPLETED / PARTIALLY_DELIVERED / FAILED"]
+        L2["Chốt giao hàng chỉ qua<br/>PUT /customer-orders/{id}/complete của shipper"]
+        L3["Trạng thái cuối: COMPLETED, CANCELLED, REJECTED<br/>không thể chuyển tiếp hoặc sửa"]
+        L1 --> L2
+    end

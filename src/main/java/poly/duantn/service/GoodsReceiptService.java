@@ -14,8 +14,8 @@ import java.util.UUID;
  * Quy trình: DRAFT → COUNTING → INSPECTED → CONFIRMED
  * - createFromPurchaseOrder: Tạo phiếu từ PO
  * - count: Nhập số lượng thực nhận
- * - inspect: Phân loại good/damaged/returned
- * - confirm: Cộng tồn qua InventoryService (idempotent)
+ * - inspect: Phân loại good/damaged/wrongType/returned + vỏ đổi trả/vỏ nợ
+ * - confirm: Cộng tồn hàng tốt qua InventoryService (idempotent), xử lý vỏ NCC
  * - cancel: Hủy phiếu
  */
 public interface GoodsReceiptService {
@@ -31,6 +31,17 @@ public interface GoodsReceiptService {
     GoodsReceiptNote createFromPurchaseOrder(UUID purchaseOrderId, String username);
 
     /**
+     * Tạo phiếu nhận hàng từ Đơn đặt hàng NCC, gắn với một đợt giao NCC (nếu có chia đợt).
+     * Khi deliveryId != null, số lượng đặt trên phiếu lấy theo đợt giao tương ứng.
+     *
+     * @param purchaseOrderId ID đơn đặt hàng
+     * @param deliveryId ID đợt giao NCC (nullable)
+     * @param username người tạo
+     * @return GRN mới
+     */
+    GoodsReceiptNote createFromPurchaseOrder(UUID purchaseOrderId, UUID deliveryId, String username);
+
+    /**
      * Nhập số lượng thực nhận (kiểm đếm)
      * DRAFT → COUNTING
      * 
@@ -42,11 +53,11 @@ public interface GoodsReceiptService {
     GoodsReceiptNote count(UUID receiptId, Map<UUID, Integer> countData, String username);
 
     /**
-     * Kiểm tra chất lượng: phân loại good/damaged/returned
+     * Kiểm tra chất lượng: phân loại good/damaged/wrongType/returned + emptyExchanged/emptyOwed
      * COUNTING → INSPECTED
      * 
      * @param receiptId ID phiếu nhận hàng
-     * @param inspectionData Map<itemId, {good, damaged, returned}>
+     * @param inspectionData Map<itemId, {good, damaged, wrongType, returned, emptyExchanged, emptyOwed}>
      * @param username người kiểm tra
      * @return GRN đã cập nhật
      */

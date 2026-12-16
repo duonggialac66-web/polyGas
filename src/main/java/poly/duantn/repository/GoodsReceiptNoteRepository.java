@@ -1,6 +1,8 @@
 package poly.duantn.repository;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -17,6 +19,13 @@ import java.util.UUID;
  */
 @Repository
 public interface GoodsReceiptNoteRepository extends JpaRepository<GoodsReceiptNote, UUID> {
+
+    /**
+     * Khóa bi quan dòng GRN khi xác nhận để tránh cộng tồn/ghi vỏ 2 lần khi request đồng thời.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT g FROM GoodsReceiptNote g WHERE g.id = :id")
+    Optional<GoodsReceiptNote> findByIdForUpdate(@Param("id") UUID id);
 
     /**
      * Tìm phiếu nhận hàng theo mã phiếu

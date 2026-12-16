@@ -22,9 +22,12 @@ public class GoodsReceiptItemResponse {
     private Integer actualQuantity;
     private Integer goodQuantity;
     private Integer damagedQuantity;
+    private Integer wrongTypeQuantity;
     private Integer shortQuantity;
     private Integer extraQuantity;
     private Integer returnedQuantity;
+    private Integer emptyExchangedQuantity;
+    private Integer emptyOwedQuantity;
     private Double unitPrice;
     private Double goodAmount;
     private String note;
@@ -46,9 +49,12 @@ public class GoodsReceiptItemResponse {
                 .actualQuantity(actual)
                 .goodQuantity(good)
                 .damagedQuantity(item.getDamagedQuantity() != null ? item.getDamagedQuantity() : 0)
+                .wrongTypeQuantity(item.getWrongTypeQuantity() != null ? item.getWrongTypeQuantity() : 0)
                 .shortQuantity(Math.max(ordered - actual, 0))
                 .extraQuantity(Math.max(actual - ordered, 0))
                 .returnedQuantity(item.getReturnedQuantity() != null ? item.getReturnedQuantity() : 0)
+                .emptyExchangedQuantity(item.getEmptyExchangedQuantity() != null ? item.getEmptyExchangedQuantity() : 0)
+                .emptyOwedQuantity(item.getEmptyOwedQuantity() != null ? item.getEmptyOwedQuantity() : 0)
                 .unitPrice(unitPrice)
                 .goodAmount(good * unitPrice)
                 .note(item.getNote())

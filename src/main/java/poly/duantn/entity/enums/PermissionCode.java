@@ -54,7 +54,7 @@ public enum PermissionCode {
     PURCHASE_ORDER_VIEW("Mua hàng", "Xem đơn đặt hàng nhà cung cấp"),
     PURCHASE_ORDER_CREATE("Mua hàng", "Tạo đơn đặt hàng nhà cung cấp"),
     PURCHASE_ORDER_UPDATE("Mua hàng", "Cập nhật đơn đặt hàng nhà cung cấp"),
-    PURCHASE_ORDER_SUBMIT("Mua hàng", "Gửi đơn đặt hàng nhà cung cấp"),
+    PURCHASE_ORDER_SUBMIT("Mua hàng", "Trình duyệt đơn đặt hàng nhà cung cấp"),
     PURCHASE_ORDER_APPROVE("Mua hàng", "Duyệt đơn đặt hàng nhà cung cấp"),
     PURCHASE_ORDER_CANCEL("Mua hàng", "Hủy đơn đặt hàng nhà cung cấp"),
     DELIVERY_SCHEDULE_MANAGE("Mua hàng", "Quản lý lịch giao nhà cung cấp"),
@@ -144,7 +144,7 @@ public enum PermissionCode {
     DELIVERY_REPORT_VIEW("Báo cáo", "Xem báo cáo giao hàng"),
     FINANCE_REPORT_VIEW("Báo cáo", "Xem báo cáo tài chính"),
 
-    // ===== Audit =====
+    // ===== Audit (REMOVED - Use for future reference only) =====
     AUDIT_LOG_VIEW("Kiểm toán", "Xem nhật ký kiểm toán"),
     AUDIT_LOG_EXPORT("Kiểm toán", "Xuất nhật ký kiểm toán"),
 

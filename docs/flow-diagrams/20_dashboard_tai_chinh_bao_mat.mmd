@@ -1,0 +1,50 @@
+flowchart TD
+    subgraph UI["Màn hình Dashboard điều hành (/dashboard - ADMIN)"]
+        D1["Mở /dashboard hoặc bấm làm mới"]
+        D2["loadAllData() gọi song song:<br/>inventories, expenses hôm nay, customer-orders,<br/>debts, customers, dashboard summary, dashboard financial"]
+        D3["Hiển thị KPI vận hành hiện có:<br/>tồn kho, đơn, công nợ, chi phí, khách hàng"]
+        D4["Khối Tổng hợp doanh nghiệp:<br/>totalOrders, totalRevenue, activeCustomers,<br/>lowStockItems, pendingApprovals, period"]
+        D5["Khối Tài chính:<br/>revenue, cogs, operatingExpense, netProfit,<br/>cashBalance, accountsReceivable, accountsPayable"]
+        D6["Khối chi phí & lợi nhuận gộp:<br/>kiểm tra maskedCost / maskedProfit"]
+        D7["Cập nhật lastUpdatedAt, hiển thị lỗi từng khối nếu API lỗi"]
+        D1 --> D2 --> D3
+        D2 --> D4 --> D7
+        D2 --> D5 --> D7
+        D2 --> D6 --> D7
+    end
+
+    subgraph BE["Backend DashboardController (/api/v1/dashboard)"]
+        B1["GET /dashboard/summary?startDate=&endDate=<br/>@RequirePermission(DASHBOARD_VIEW)"]
+        B2["Kiểm tra permission DASHBOARD_VIEW"]
+        B3{"Có quyền?"}
+        B4["Trả 403 Forbidden<br/>UI hiển thị thông báo thiếu quyền"]
+        B5["Tạo summary:<br/>totalOrders, totalRevenue, activeCustomers,<br/>lowStockItems, pendingApprovals, period"]
+        B6["SensitiveDataMasker.currentUserHas(COST_VIEW)<br/>→ totalCost hoặc null; maskedCost = !canViewCost"]
+        B7["SensitiveDataMasker.currentUserHas(PROFIT_VIEW)<br/>→ grossProfit hoặc null; maskedProfit = !canViewProfit"]
+        B8["Trả ApiResponse summary"]
+        B9["GET /dashboard/financial?startDate=&endDate=<br/>@RequirePermission(FINANCIAL_DASHBOARD_VIEW)"]
+        B10{"Có quyền FINANCIAL_DASHBOARD_VIEW?"}
+        B11["Trả 403 Forbidden"]
+        B12["Tính các chỉ tiêu tài chính:<br/>revenue, cogs, operatingExpense, netProfit,<br/>cashBalance, accountsReceivable, accountsPayable"]
+        B13["Trả ApiResponse financial"]
+
+        B1 --> B2 --> B3
+        B3 -->|"Không"| B4
+        B3 -->|"Có"| B5 --> B6 --> B7 --> B8
+        B9 --> B10
+        B10 -->|"Không"| B11
+        B10 -->|"Có"| B12 --> B13
+    end
+
+    subgraph MASK["Nguyên tắc bảo mật dữ liệu"]
+        K1["Dữ liệu chi phí, giá vốn, lợi nhuận được che (mask)<br/>khi người dùng thiếu quyền COST_VIEW / PROFIT_VIEW"]
+        K2["UI không tự tính lại số bị ẩn;<br/>chỉ hiển thị dấu *** và gợi ý quyền cần có"]
+        K3["Lưu ý hiện trạng: DashboardController trả bộ số liệu<br/>tổng hợp mẫu; kiểm soát quyền & masking đã hoạt động"]
+        K1 --> K2
+    end
+
+    D2 --> B1
+    D2 --> B9
+    B4 --> D7
+    B11 --> D7
+    MASK --> BE

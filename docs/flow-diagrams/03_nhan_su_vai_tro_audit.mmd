@@ -1,0 +1,68 @@
+flowchart TD
+    subgraph NS["1. Quản lý nhân sự nội bộ (ADMIN)"]
+        U1["Mở /users<br/>GET /api/v1/users"]
+        U2{"Thao tác"}
+        U3["Tạo nhân sự: POST /api/v1/users<br/>hoặc POST /api/v1/auth/register"]
+        U4["Sửa thông tin: PUT /api/v1/users/{id}"]
+        U5["Khóa / mở khóa: PATCH /api/v1/users/{id}/toggle-status"]
+        U6["Xóa nhân sự: DELETE /api/v1/users/{id}"]
+        U7{"Validate thành công?<br/>không thao tác sai chính mình"}
+        U8["Lưu User + gán role mặc định"]
+        U9["Trả lỗi 400/404/409"]
+
+        U1 --> U2
+        U2 --> U3 --> U7
+        U2 --> U4 --> U7
+        U2 --> U5 --> U7
+        U2 --> U6 --> U7
+        U7 -->|"Có"| U8
+        U7 -->|"Không"| U9
+    end
+
+    subgraph RBAC["2. Vai trò & danh mục quyền (RBAC linh hoạt - Phase 6)"]
+        R1["Mở /roles<br/>GET /api/v1/roles và GET /api/v1/permissions"]
+        R2["Tạo vai trò: POST /api/v1/roles<br/>chọn danh sách PermissionCode"]
+        R3["Sửa vai trò: PUT /api/v1/roles/{id}<br/>cập nhật tên, mô tả, permissions"]
+        R4["Gán vai trò cho nhân viên:<br/>POST /api/v1/users/{userId}/roles"]
+        R5["Thu hồi vai trò:<br/>DELETE /api/v1/users/{userId}/roles/{roleId}"]
+        R6{"Quyền & dữ liệu hợp lệ?"}
+        R7["Lưu cấu hình vai trò / phân quyền"]
+        R8["Báo lỗi 400/404/409"]
+
+        R1 --> R2 --> R6
+        R1 --> R3 --> R6
+        R1 --> R4 --> R6
+        R1 --> R5 --> R6
+        R6 -->|"Có"| R7
+        R6 -->|"Không"| R8
+    end
+
+    subgraph AUTHZ["3. Kiểm soát truy cập & phạm vi dữ liệu runtime"]
+        Z1["Mọi request API đến Controller"]
+        Z2["@RequirePermission(PermissionCode.X)<br/>AuthorizationService kiểm tra role → permission"]
+        Z3{"Có quyền?"}
+        Z4["DataScopeService lọc dữ liệu theo<br/>vai_tro_quyen_pham_vi (CUSTOMER/EMPLOYEE/ALL)"]
+        Z5["Xử lý nghiệp vụ bình thường"]
+        Z6["Trả 403 Forbidden"]
+        Z7["SensitiveDataMasker che trường nhạy cảm<br/>(costPrice, profit, CDK...) nếu thiếu quyền"]
+
+        Z1 --> Z2 --> Z3
+        Z3 -->|"Không"| Z6
+        Z3 -->|"Có"| Z4 --> Z5 --> Z7
+    end
+
+    subgraph AUDIT["4. Nhật ký kiểm toán (Audit Log)"]
+        A1["Các thao tác nhạy cảm/ghi dữ liệu<br/>gọi AuditLogService.log(...)"]
+        A2["Lưu actorUserId, action, entityType,<br/>entityId, oldValue, newValue, ip, thời gian"]
+        A3["ADMIN mở /audit-logs"]
+        A4["GET /api/v1/audit-logs<br/>lọc theo action/entity/actor/khoảng ngày"]
+        A5["Hiển thị bảng nhật ký kiểm toán"]
+
+        A1 --> A2
+        A3 --> A4 --> A5
+        A2 --> A4
+    end
+
+    NS --> A2
+    RBAC --> Z2
+    Z2 --> AUDIT

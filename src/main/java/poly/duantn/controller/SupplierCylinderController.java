@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import poly.duantn.dto.ApiResponse;
+import poly.duantn.dto.SupplierCylinderBalanceResponse;
 import poly.duantn.dto.SupplierCylinderSummaryResponse;
 import poly.duantn.dto.SupplierCylinderTransactionRequest;
 import poly.duantn.dto.SupplierCylinderTransactionResponse;
@@ -55,6 +56,21 @@ public class SupplierCylinderController {
         return ResponseEntity.ok(ApiResponse.ok(
                 supplierCylinderService.getHistory(supplierId),
                 "Lấy lịch sử vỏ nhà cung cấp thành công"
+        ));
+    }
+
+    /**
+     * Số dư công nợ vỏ theo từng loại bình của một NCC
+     * GET /api/v1/suppliers/{supplierId}/cylinders/balances
+     */
+    @GetMapping("/{supplierId}/cylinders/balances")
+    @RequirePermission(PermissionCode.CYLINDER_MOVEMENT_VIEW)
+    public ResponseEntity<ApiResponse<List<SupplierCylinderBalanceResponse>>> getBalances(
+            @PathVariable UUID supplierId
+    ) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                supplierCylinderService.getBalances(supplierId),
+                "Lấy số dư công nợ vỏ theo loại bình thành công"
         ));
     }
 

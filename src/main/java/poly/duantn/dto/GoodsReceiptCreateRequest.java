@@ -19,4 +19,7 @@ public class GoodsReceiptCreateRequest implements Serializable {
 
     @NotNull(message = "Đơn đặt hàng NCC không được để trống")
     private UUID purchaseOrderId;
+
+    /** Đợt giao NCC tương ứng (tuỳ chọn — dùng khi NCC chia đợt giao) */
+    private UUID deliveryId;
 }

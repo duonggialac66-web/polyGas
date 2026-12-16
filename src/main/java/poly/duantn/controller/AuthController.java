@@ -300,6 +300,26 @@ public class AuthController {
         }
 
         /**
+         * Lấy danh sách permissions của user hiện tại
+         * GET /api/v1/auth/me/permissions
+         */
+        @GetMapping("/me/permissions")
+        public ResponseEntity<ApiResponse<java.util.Set<PermissionCode>>> getMyPermissions(
+                        Authentication authentication) {
+                User user = currentUser(authentication);
+                if (user == null) {
+                        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                                        .body(ApiResponse.error("Phiên đăng nhập không hợp lệ hoặc đã hết hạn"));
+                }
+
+                // Get user's permissions from AuthorizationService
+                java.util.Set<PermissionCode> permissions = authorizationService.getPermissions(user.getId());
+                
+                log.debug("User {} has {} permissions", user.getUsername(), permissions.size());
+                return ResponseEntity.ok(ApiResponse.ok(permissions, "OK"));
+        }
+
+        /**
          * Lấy User đang đăng nhập từ SecurityContext (JwtAuthenticationFilter gắn sau khi xác thực JWT)
          */
         private User currentUser(Authentication authentication) {

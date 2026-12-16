@@ -19,6 +19,7 @@ import poly.duantn.service.ApprovalService;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -47,22 +48,38 @@ public class ApprovalServiceImpl implements ApprovalService {
             return false; // Dưới hoặc bằng ngưỡng, không cần phê duyệt
         }
 
-        // Đã có yêu cầu được duyệt cho đúng đối tượng → cho phép thực thi.
-        if (entityId != null
-                && approvalRequestRepository
-                .findFirstByEntityTypeAndEntityIdAndApprovalTypeAndStatusOrderByRequestedAtDesc(
-                        entityType, entityId, type, ApprovalStatus.APPROVED)
-                .isPresent()) {
-            return false;
+        // Đã có yêu cầu được duyệt cho đúng đối tượng với hạn mức >= tổng tiền hiện tại → cho phép thực thi.
+        // Nếu báo giá NCC làm tổng tiền tăng vượt mức đã duyệt trước đó thì buộc phải duyệt lại.
+        if (entityId != null) {
+            Optional<ApprovalRequest> approvedOpt = approvalRequestRepository
+                    .findFirstByEntityTypeAndEntityIdAndApprovalTypeAndStatusOrderByRequestedAtDesc(
+                            entityType, entityId, type, ApprovalStatus.APPROVED);
+            if (approvedOpt.isPresent()) {
+                Double approvedAmount = approvedOpt.get().getAmount();
+                if (approvedAmount == null || currentAmount <= approvedAmount + 0.01) {
+                    return false;
+                }
+                log.info("Số tiền {} {} đã tăng vượt mức duyệt cũ ({} > {}), yêu cầu phê duyệt lại.",
+                        entityType, entityId, currentAmount, approvedAmount);
+            }
         }
 
-        // Đang có yêu cầu chờ duyệt → không tạo trùng, vẫn chặn thực thi.
-        if (entityId != null
-                && approvalRequestRepository
-                .findFirstByEntityTypeAndEntityIdAndApprovalTypeAndStatusOrderByRequestedAtDesc(
-                        entityType, entityId, type, ApprovalStatus.PENDING)
-                .isPresent()) {
-            return true;
+        // Đang có yêu cầu chờ duyệt → cập nhật số tiền nếu thay đổi, vẫn chặn thực thi.
+        if (entityId != null) {
+            Optional<ApprovalRequest> pendingOpt = approvalRequestRepository
+                    .findFirstByEntityTypeAndEntityIdAndApprovalTypeAndStatusOrderByRequestedAtDesc(
+                            entityType, entityId, type, ApprovalStatus.PENDING);
+            if (pendingOpt.isPresent()) {
+                ApprovalRequest pendingReq = pendingOpt.get();
+                if (pendingReq.getAmount() != null && Math.abs(pendingReq.getAmount() - currentAmount) > 0.01) {
+                    pendingReq.setAmount(currentAmount);
+                    if (reason != null && !reason.isBlank()) {
+                        pendingReq.setRequestReason(reason);
+                    }
+                    approvalRequestRepository.save(pendingReq);
+                }
+                return true;
+            }
         }
 
         User requester = userRepository.findByUsername(username).orElse(null);

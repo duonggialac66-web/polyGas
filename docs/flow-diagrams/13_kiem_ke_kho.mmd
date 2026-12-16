@@ -1,0 +1,64 @@
+flowchart TD
+    subgraph UI["Màn hình Phiếu kiểm kê (/stocktakes)"]
+        S1["Mở /stocktakes<br/>GET /api/v1/stocktakes?status=&fromDate=&toDate=&keyword="]
+        S2["Xem danh sách phiếu: mã, ngày, người tạo,<br/>trạng thái, ghi chú"]
+        S3{"Thao tác"}
+        S4["Lập phiếu kiểm kê mới"]
+        S5["Chọn nhiều loại bình (Không trùng loại),<br/>nhập tồn đầy thực tế & vỏ rỗng thực tế"]
+        S6["POST /api/v1/stocktakes<br/>item: inventoryId, actualFullQty, actualEmptyQty, notes"]
+        S7["Xem chi tiết phiếu<br/>GET /api/v1/stocktakes/{id}"]
+        S8["Sửa phiếu chưa kết thúc<br/>PUT /api/v1/stocktakes/{id}"]
+        S9["Hoàn thành phiếu<br/>PATCH /api/v1/stocktakes/{id}/complete"]
+        S10["Hủy phiếu + nhập lý do<br/>PATCH /api/v1/stocktakes/{id}/cancel"]
+        S11["Xóa phiếu chưa COMPLETED<br/>DELETE /api/v1/stocktakes/{id}"]
+
+        S1 --> S2 --> S3
+        S3 --> S4 --> S5 --> S6 --> S7
+        S3 --> S8
+        S3 --> S9
+        S3 --> S10
+        S3 --> S11
+    end
+
+    subgraph BE["Backend StocktakeServiceImpl"]
+        B1["Tạo phiếu:<br/>resolve người tạo, kiểm tra mã trùng,<br/>chặn tạo status CANCELLED"]
+        B2["buildItems: snapshot systemFullQty/systemEmptyQty<br/>từ Inventory hiện tại (hoặc giữ snapshot cũ khi sửa)<br/>actualFullQty, actualEmptyQty → calculateDifferences"]
+        B3{"Trạng thái khởi tạo / đích = COMPLETED?"}
+        B4["applyInventoryAdjustment(snapshot)"]
+        B5["Lưu phiếu, trả StocktakeResponse"]
+        B6["Sửa phiếu: chặn nếu trạng thái terminal<br/>giữ snapshot tồn hệ thống theo loại đã có<br/>cập nhật item/notes/date/code<br/>CANCELLED yêu cầu reason"]
+        B7["Hoàn thành: chặn terminal, chặn phiếu không có item<br/>status = COMPLETED, gọi applyInventoryAdjustment"]
+        B8["Hủy: chặn terminal, bắt buộc reason,<br/>status = CANCELLED"]
+        B9["Xóa: chặn nếu COMPLETED, xóa bản ghi"]
+
+        B4 --> D1["Với từng item:<br/>khóa Inventory theo containerType"]
+        D1 --> D2["fullBefore = inventory.fullQuantity<br/>fullAfter = item.actualFullQty"]
+        D2 --> D3{"fullAfter != fullBefore?"}
+        D3 -->|"Có"| D4["inventoryService.adjust(containerType, fullAfter,<br/>lý do Kiểm kê + mã phiếu, key STOCKTAKE:{id}:{invId}, actor)<br/>→ ghi nhật ký kho ADJUST"]
+        D3 -->|"Không"| D5["Không tạo bút toán đầy"]
+        D4 --> D6["Cập nhật emptyQuantity = actualEmptyQty<br/>lưu Inventory"]
+        D5 --> D6
+    end
+
+    subgraph STATE["Vòng đời phiếu kiểm kê"]
+        ST1["DRAFT (Bản nháp)"]
+        ST2["IN_PROGRESS (Đang kiểm kê)"]
+        ST3["COMPLETED (Hoàn thành) - khóa sửa/xóa"]
+        ST4["CANCELLED (Đã hủy) - khóa sửa, có thể xóa"]
+        ST1 --> ST2
+        ST2 --> ST3
+        ST1 --> ST3
+        ST1 --> ST4
+        ST2 --> ST4
+    end
+
+    S6 --> B1 --> B2 --> B3
+    B3 -->|"COMPLETED"| B4
+    B3 -->|"Không"| B5
+    B4 --> B5
+    S8 --> B6
+    S9 --> B7
+    S10 --> B8
+    S11 --> B9
+    B6 --> B3
+    B7 --> B3

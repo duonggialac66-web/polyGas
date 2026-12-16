@@ -24,6 +24,7 @@ public class SupplierItemResponse {
     private Boolean isPreferred;
     private Boolean isActive;
     private String notes;
+    private LocalDateTime lastPriceUpdatedAt;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
@@ -38,6 +39,7 @@ public class SupplierItemResponse {
                 .isPreferred(entity.getIsPreferred())
                 .isActive(entity.getIsActive())
                 .notes(entity.getNotes())
+                .lastPriceUpdatedAt(entity.getLastPriceUpdatedAt())
                 .createdAt(entity.getCreatedAt())
                 .updatedAt(entity.getUpdatedAt())
                 .build();

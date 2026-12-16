@@ -1,9 +1,10 @@
 <template>
   <nav class="fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 z-40 py-1.5 px-4 shadow-sm md:hidden">
-    <!-- MENU DÀNH CHO ADMIN -->
-    <div v-if="isAdmin" class="max-w-md mx-auto grid grid-cols-4 gap-1 items-center">
-      <!-- Admin Tab 1: Tổng Quan -->
+    <!-- MENU DÀNH CHO USER CÓ QUYỀN -->
+    <div class="max-w-md mx-auto grid gap-1 items-center" :style="{ gridTemplateColumns: `repeat(${visibleTabsCount}, minmax(0, 1fr))` }">
+      <!-- Tab: Tổng Quan -->
       <router-link
+        v-if="hasPermission('DASHBOARD_VIEW')"
         to="/dashboard"
         class="flex flex-col items-center py-1.5 px-1 rounded-lg transition-colors duration-150 group"
         :class="isActive('/dashboard') 
@@ -16,22 +17,40 @@
         <span class="text-[10px] tracking-tight">Tổng Quan</span>
       </router-link>
 
-      <!-- Admin Tab 2: Đơn Khách -->
+      <!-- Tab: Đơn Khách / Đơn của tôi -->
       <router-link
-        to="/orders"
+        v-if="hasPermission('ORDER_VIEW')"
+        :to="isAdmin ? '/orders' : '/shipper/orders'"
         class="flex flex-col items-center py-1.5 px-1 rounded-lg transition-colors duration-150 group"
-        :class="isActive('/orders') 
+        :class="isActive(isAdmin ? '/orders' : '/shipper/orders') 
           ? 'text-slate-900 font-bold bg-slate-100' 
           : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'"
       >
         <svg class="w-5 h-5 mb-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
         </svg>
-        <span class="text-[10px] tracking-tight">Đơn Khách</span>
+        <span class="text-[10px] tracking-tight">{{ isAdmin ? 'Đơn Khách' : 'Đơn Tôi' }}</span>
       </router-link>
 
-      <!-- Admin Tab 3: Kho Gas -->
+      <!-- Tab: Khách Hàng -->
       <router-link
+        v-if="hasPermission('CUSTOMER_VIEW')"
+        to="/customers"
+        class="flex flex-col items-center py-1.5 px-1 rounded-lg transition-colors duration-150 group"
+        :class="isActive('/customers') 
+          ? 'text-slate-900 font-bold bg-slate-100' 
+          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'"
+      >
+        <svg class="w-5 h-5 mb-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+        <span class="text-[10px] tracking-tight">Khách</span>
+      </router-link>
+
+      <!-- Tab: Kho Gas -->
+      <router-link
+        v-if="hasPermission('INVENTORY_VIEW')"
         to="/inventory"
         class="flex flex-col items-center py-1.5 px-1 rounded-lg transition-colors duration-150 group"
         :class="isActive('/inventory') 
@@ -41,59 +60,14 @@
         <svg class="w-5 h-5 mb-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
         </svg>
-        <span class="text-[10px] tracking-tight">Kho Gas</span>
+        <span class="text-[10px] tracking-tight">Kho</span>
       </router-link>
 
-      <!-- Admin Tab 4: Cửa Hàng 3D -->
+      <!-- Tab: Sổ Nợ -->
       <router-link
-        to="/storefront-settings"
-        class="flex flex-col items-center py-1.5 px-1 rounded-lg transition-colors duration-150 group"
-        :class="isActive('/storefront-settings') 
-          ? 'text-orange-700 font-bold bg-orange-50' 
-          : 'text-slate-600 hover:text-orange-700 hover:bg-orange-50/60'"
-      >
-        <svg class="w-5 h-5 mb-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M3 9l9-6 9 6v11a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
-        </svg>
-        <span class="text-[10px] tracking-tight">Cửa Hàng</span>
-      </router-link>
-    </div>
-
-    <!-- MENU DÀNH CHO NHÂN VIÊN (SHIPPER/EMPLOYEE) -->
-    <div v-else class="max-w-md mx-auto grid grid-cols-4 gap-1 items-center">
-      <!-- Employee Tab 1: Đơn Của Tôi -->
-      <router-link
-        to="/shipper/orders"
-        class="flex flex-col items-center py-1.5 px-2 rounded-lg transition-colors duration-150 group"
-        :class="isActive('/shipper/orders') 
-          ? 'text-slate-900 font-bold bg-slate-100' 
-          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'"
-      >
-        <svg class="w-5 h-5 mb-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
-        </svg>
-        <span class="text-[11px] tracking-tight">Đơn Của Tôi</span>
-      </router-link>
-
-      <!-- Employee Tab 2: Danh Bạ Khách Hàng -->
-      <router-link
-        to="/customers"
-        class="flex flex-col items-center py-1.5 px-2 rounded-lg transition-colors duration-150 group"
-        :class="isActive('/customers') 
-          ? 'text-slate-900 font-bold bg-slate-100' 
-          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'"
-      >
-        <svg class="w-5 h-5 mb-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-          <path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-        </svg>
-        <span class="text-[11px] tracking-tight">Khách Hàng</span>
-      </router-link>
-
-      <!-- Employee Tab 3: Sổ Nợ Khách Hàng -->
-      <router-link
+        v-if="hasPermission('CUSTOMER_CREDIT_VIEW')"
         to="/debts"
-        class="flex flex-col items-center py-1.5 px-2 rounded-lg transition-colors duration-150 group relative"
+        class="flex flex-col items-center py-1.5 px-1 rounded-lg transition-colors duration-150 group relative"
         :class="isActive('/debts') 
           ? 'text-slate-900 font-bold bg-slate-100' 
           : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'"
@@ -106,13 +80,14 @@
             {{ debtCount }}
           </span>
         </div>
-        <span class="text-[11px] tracking-tight">Sổ Nợ</span>
+        <span class="text-[10px] tracking-tight">Nợ</span>
       </router-link>
 
-      <!-- Employee Tab 4: Chi Phí Vận Hành -->
+      <!-- Tab: Chi Phí -->
       <router-link
+        v-if="hasPermission('EXPENSE_VIEW')"
         to="/expenses"
-        class="flex flex-col items-center py-1.5 px-2 rounded-lg transition-colors duration-150 group"
+        class="flex flex-col items-center py-1.5 px-1 rounded-lg transition-colors duration-150 group"
         :class="isActive('/expenses') 
           ? 'text-slate-900 font-bold bg-slate-100' 
           : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'"
@@ -120,7 +95,22 @@
         <svg class="w-5 h-5 mb-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" stroke-linejoin="round" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
         </svg>
-        <span class="text-[11px] tracking-tight">Chi Phí</span>
+        <span class="text-[10px] tracking-tight">Chi Phí</span>
+      </router-link>
+
+      <!-- Tab: Cửa Hàng 3D (chỉ admin) -->
+      <router-link
+        v-if="hasPermission('STOREFRONT_SETTINGS_VIEW')"
+        to="/storefront-settings"
+        class="flex flex-col items-center py-1.5 px-1 rounded-lg transition-colors duration-150 group"
+        :class="isActive('/storefront-settings') 
+          ? 'text-orange-700 font-bold bg-orange-50' 
+          : 'text-slate-600 hover:text-orange-700 hover:bg-orange-50/60'"
+      >
+        <svg class="w-5 h-5 mb-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 9l9-6 9 6v11a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
+        </svg>
+        <span class="text-[10px] tracking-tight">Cửa Hàng</span>
       </router-link>
     </div>
   </nav>
@@ -129,7 +119,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
-import { getRole } from '../../stores/auth.js'
+import { usePermissions } from '../../composables/usePermissions.js'
 
 defineProps({
   debtCount: {
@@ -139,8 +129,20 @@ defineProps({
 })
 
 const route = useRoute()
-const userRole = computed(() => getRole() || 'EMPLOYEE')
-const isAdmin = computed(() => userRole.value === 'ADMIN' || userRole.value === 'ROLE_ADMIN')
+const { hasPermission, isAdmin } = usePermissions()
+
+// Count visible tabs dynamically
+const visibleTabsCount = computed(() => {
+  let count = 0
+  if (hasPermission('DASHBOARD_VIEW')) count++
+  if (hasPermission('ORDER_VIEW')) count++
+  if (hasPermission('CUSTOMER_VIEW')) count++
+  if (hasPermission('INVENTORY_VIEW')) count++
+  if (hasPermission('CUSTOMER_CREDIT_VIEW')) count++
+  if (hasPermission('EXPENSE_VIEW')) count++
+  if (hasPermission('STOREFRONT_SETTINGS_VIEW')) count++
+  return Math.max(count, 4) // Minimum 4 columns
+})
 
 function isActive(path) {
   return route.path === path || route.path.startsWith(path + '/')

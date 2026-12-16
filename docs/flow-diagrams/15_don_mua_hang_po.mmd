@@ -1,0 +1,97 @@
+flowchart TD
+    subgraph UI["Màn hình Đơn đặt hàng NCC (/purchase-orders)"]
+        P1["Mở /purchase-orders<br/>GET /api/v1/purchase-orders?status=&supplierId=&fromDate=&toDate=&keyword="]
+        P2["Tab trạng thái: DRAFT · SUBMITTED · AWAITING_SUPPLIER ·<br/>CONFIRMED · PARTIALLY_RECEIVED · RECEIVED ·<br/>REJECTED · CLOSED · CANCELLED"]
+        P3{"Thao tác"}
+        P4["Tạo / sửa đơn NCC (chỉ DRAFT)<br/>POST /purchase-orders · PUT /purchase-orders/{id}"]
+        P5["Chọn NCC hoạt động, ngày dự kiến, ghi chú, allowEmptyDebt;<br/>dòng hàng: loại gas, số lượng, đơn giá,<br/>vỏ đổi (emptyExchangedQty), vỏ nợ (emptyOwedQty)"]
+        P6["Trình duyệt nội bộ<br/>POST /purchase-orders/{id}/submit"]
+        P7["Duyệt nội bộ<br/>POST /purchase-orders/{id}/approve"]
+        P8["Xác nhận từ NCC<br/>POST /purchase-orders/{id}/supplier-response"]
+        P9["Modal NCC: CONFIRM kèm ngày giao + chia đợt<br/>/ QUOTE bảng giá mới / REJECT bắt buộc lý do"]
+        P10["Xem lịch sử phản hồi NCC, đợt giao,<br/>lịch sử giá NCC<br/>GET /purchase-orders/supplier-price-history?supplierId="]
+        P11["Tạo GRN theo đợt giao<br/>POST /goods-receipts {purchaseOrderId, deliveryId}"]
+        P12["Đóng đơn sớm khi nhận một phần<br/>PATCH /purchase-orders/{id}/status {CLOSED}"]
+        P13["Hủy đơn + lý do<br/>POST /purchase-orders/{id}/cancel {reason}"]
+        P14["Xóa đơn (DRAFT / CANCELLED)<br/>DELETE /purchase-orders/{id}"]
+
+        P1 --> P2 --> P3
+        P3 --> P4 --> P5 --> P2
+        P3 --> P6
+        P3 --> P7
+        P3 --> P8 --> P9 --> P2
+        P3 --> P10
+        P3 --> P11
+        P3 --> P12
+        P3 --> P13
+        P3 --> P14
+    end
+
+    subgraph BE["Backend PurchaseOrderServiceImpl"]
+        B1["createPurchaseOrder:<br/>resolve NCC, creator, mã PO-yyyyMMdd-xxxxxx;<br/>tự tạo Inventory nếu loại gas mới;<br/>tính subtotal & totalAmount"]
+        B2["updatePurchaseOrder:<br/>chỉ DRAFT; thay dòng hàng, tính lại tổng"]
+        B3["submit: chỉ DRAFT → SUBMITTED<br/>(Trình duyệt nội bộ)"]
+        B4["approve: chỉ SUBMITTED;<br/>ApprovalService.checkAndRequest(PURCHASE_ORDER, totalAmount)"]
+        B5{"Vượt ngưỡng / đang PENDING?"}
+        B6["Tạo hoặc cập nhật yêu cầu PENDING<br/>chặn duyệt, yêu cầu xử lý tại màn Phê duyệt"]
+        B7["SUBMITTED → AWAITING_SUPPLIER<br/>(Chờ NCC xác nhận)"]
+        B8["recordSupplierResponse:<br/>chỉ AWAITING_SUPPLIER"]
+        B9{"responseType"}
+        B10["CONFIRM: cập nhật expectedDate;<br/>applyDeliveries kiểm tra tổng đợt = số đặt;<br/>syncSupplierPrices; → CONFIRMED"]
+        B11["REJECT: bắt buộc note;<br/>→ REJECTED + ghi chú NCC TỪ CHỐI"]
+        B12["QUOTE: applyQuote từng dòng;<br/>lưu originalUnitPrice, tính lại tổng;<br/>syncSupplierPrices ghi lịch sử giá"]
+        B13{"Tổng mới vượt ngưỡng<br/>hoặc vượt giá trị đã duyệt?"}
+        B14["→ SUBMITTED (duyệt lại)"]
+        B15["Giữ AWAITING_SUPPLIER<br/>(NCC tiếp tục xác nhận)"]
+        B16["updateStatus PATCH /{id}/status:<br/>chặn terminal; chặn RECEIVED / PARTIALLY_RECEIVED;<br/>chặn CONFIRMED / REJECTED (phải qua phản hồi NCC);<br/>kiểm tra canTransitionTo; CLOSED → hủy đợt PENDING"]
+        B17["cancelWithReason: chặn terminal,<br/>bắt buộc reason → CANCELLED + ghi chú HỦY;<br/>hủy các đợt giao còn PENDING"]
+        B18["delete: chỉ DRAFT / CANCELLED"]
+        B19["getSupplierPriceHistory:<br/>SupplierPriceHistory theo NCC + loại bình"]
+
+        B4 --> B5
+        B5 -->|"Có"| B6
+        B5 -->|"Không"| B7
+        B8 --> B9
+        B9 -->|"CONFIRM"| B10
+        B9 -->|"REJECT"| B11
+        B9 -->|"QUOTE"| B12 --> B13
+        B13 -->|"Có"| B14
+        B13 -->|"Không"| B15
+    end
+
+    subgraph STATE["Trạng thái PO (PurchaseOrderStatus)"]
+        ST1["DRAFT"]
+        ST2["SUBMITTED<br/>Chờ duyệt nội bộ"]
+        ST3["AWAITING_SUPPLIER<br/>Chờ NCC xác nhận"]
+        ST4["CONFIRMED<br/>NCC đã xác nhận"]
+        ST5["PARTIALLY_RECEIVED"]
+        ST6["RECEIVED"]
+        ST7["CLOSED"]
+        ST8["REJECTED"]
+        ST9["CANCELLED"]
+        ST1 -->|"submit"| ST2
+        ST2 -->|"approve"| ST3
+        ST3 -->|"NCC CONFIRM"| ST4
+        ST3 -->|"NCC REJECT + lý do"| ST8
+        ST3 -->|"QUOTE vượt ngưỡng"| ST2
+        ST3 -->|"QUOTE trong ngưỡng"| ST3
+        ST4 -->|"GRN nhận một phần"| ST5
+        ST4 -->|"GRN nhận đủ"| ST6
+        ST5 -->|"GRN đủ"| ST6
+        ST5 -->|"đóng sớm"| ST7
+        ST1 -->|"cancel"| ST9
+        ST2 -->|"cancel"| ST9
+        ST3 -->|"cancel"| ST9
+        ST4 -->|"cancel"| ST9
+        ST5 -->|"cancel"| ST9
+    end
+
+    P4 --> B1
+    P4 --> B2
+    P6 --> B3
+    P7 --> B4
+    P8 --> B8
+    P10 --> B19
+    P12 --> B16
+    P13 --> B17
+    P14 --> B18

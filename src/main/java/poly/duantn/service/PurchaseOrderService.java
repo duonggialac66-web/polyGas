@@ -2,6 +2,8 @@ package poly.duantn.service;
 
 import poly.duantn.dto.PurchaseOrderRequest;
 import poly.duantn.dto.PurchaseOrderResponse;
+import poly.duantn.dto.PurchaseOrderSupplierResponseRequest;
+import poly.duantn.dto.SupplierPriceHistoryResponse;
 import poly.duantn.entity.enums.PurchaseOrderStatus;
 
 import java.time.LocalDate;
@@ -34,14 +36,30 @@ public interface PurchaseOrderService {
     PurchaseOrderResponse updateStatus(UUID id, PurchaseOrderStatus status);
 
     /**
-     * Phase 2 - P2-3: Gửi đơn (DRAFT → SUBMITTED)
+     * Trình duyệt nội bộ đơn đặt hàng (DRAFT → SUBMITTED - Chờ duyệt nội bộ)
      */
     PurchaseOrderResponse submit(UUID id, String username);
 
     /**
-     * Phase 2 - P2-3: Duyệt đơn (SUBMITTED → CONFIRMED)
+     * Duyệt đơn nội bộ (SUBMITTED → AWAITING_SUPPLIER - Chờ NCC xác nhận).
+     * Vượt ngưỡng sẽ tạo ApprovalRequest PENDING và chặn duyệt.
      */
     PurchaseOrderResponse approve(UUID id, String username);
+
+    /**
+     * Ghi nhận phản hồi từ Nhà cung cấp đối với đơn đang chờ NCC xác nhận:
+     * - CONFIRM: NCC xác nhận đơn (+ chia đợt giao nếu có) → CONFIRMED
+     * - REJECT: NCC từ chối đơn kèm lý do → REJECTED
+     * - QUOTE: NCC báo giá lại → cập nhật đơn giá + lưu giá gần nhất NCC;
+     *   nếu tổng mới vượt ngưỡng/giá trị đã duyệt thì quay lại SUBMITTED để duyệt lại,
+     *   ngược lại giữ AWAITING_SUPPLIER
+     */
+    PurchaseOrderResponse recordSupplierResponse(UUID id, PurchaseOrderSupplierResponseRequest request, String username);
+
+    /**
+     * Lịch sử giá NCC theo nhà cung cấp (tuỳ chọn lọc theo loại bình/kho)
+     */
+    List<SupplierPriceHistoryResponse> getSupplierPriceHistory(UUID supplierId, UUID inventoryId);
 
     /**
      * Phase 2 - P2-3: Hủy đơn với lý do

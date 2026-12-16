@@ -1,0 +1,63 @@
+flowchart TD
+    subgraph UI["Màn hình Phiếu nhận hàng (/goods-receipts)"]
+        G1["Mở /goods-receipts<br/>GET /api/v1/goods-receipts?status=&supplierId=&purchaseOrderId=&fromDate=&toDate="]
+        G2["Xem danh sách GRN: mã, PO, NCC, đợt giao,<br/>trạng thái, ngày nhận, người nhận, người kiểm nhận"]
+        G3{"Chọn GRN đang xử lý"}
+        G4["Kiểm đếm số thực nhận từng dòng<br/>PUT /goods-receipts/{id}/count<br/>{items: {inventoryId: actualQuantity}}"]
+        G5["Kiểm nhận chất lượng từng dòng:<br/>Đạt / Hỏng / Sai yêu cầu / Trả lại NCC,<br/>vỏ đổi trả, vỏ nợ<br/>PUT /goods-receipts/{id}/inspect"]
+        G6["Xem biên bản chênh lệch đủ loại:<br/>thiếu, thừa, hỏng, sai YC, trả lại, vỏ đổi/nợ"]
+        G7["Xác nhận nhập kho<br/>POST /goods-receipts/{id}/confirm"]
+        G8["Hủy phiếu + lý do<br/>POST /goods-receipts/{id}/cancel"]
+        G9["Tạo GRN từ PO, chọn đợt giao<br/>POST /api/v1/goods-receipts<br/>{purchaseOrderId, deliveryId}"]
+
+        G1 --> G2 --> G3
+        G3 --> G4 --> G5 --> G6
+        G5 --> G7
+        G3 --> G8
+        G9 --> G1
+    end
+
+    subgraph BE["Backend GoodsReceiptServiceImpl"]
+        B1["createFromPurchaseOrder(poId, deliveryId):<br/>PO phải CONFIRMED / PARTIALLY_RECEIVED và có items;<br/>nếu có deliveryId: đợt thuộc PO, status PENDING,<br/>chưa có GRN khác đang xử lý; sinh mã GRN-yyyyMMdd-XXXX"]
+        B2["Tạo GoodsReceiptNote status DRAFT<br/>delivery, supplier, receivedBy = user hiện tại,<br/>receivedAt = today"]
+        B3["Tạo GoodsReceiptItem:<br/>từ đợt giao (orderedQuantity = qty đợt)<br/>hoặc toàn bộ PO nếu không chia đợt;<br/>actual/good/damaged/wrongType/returned/<br/>emptyExchanged/emptyOwed = 0; unitPrice theo PO"]
+        B4["count:<br/>chỉ khi canTransitionTo(COUNTING);<br/>bắt buộc đủ actualQuantity từng item >= 0;<br/>status = COUNTING"]
+        B5["inspect:<br/>chỉ khi canTransitionTo(INSPECTED);<br/>với từng item: good + damaged + wrongType = actualQuantity;<br/>returned <= damaged + wrongType;<br/>emptyOwed > 0 chỉ khi PO.allowEmptyDebt"]
+        B6["Lưu snapshot good/damaged/wrongType/returned/<br/>emptyExchanged/emptyOwed + note;<br/>inspectedBy = user, inspectedAt = now;<br/>status = INSPECTED"]
+        B7["confirm:<br/>nếu đã CONFIRMED → trả luôn (idempotent);<br/>kiểm tra canTransitionTo(CONFIRMED);<br/>nếu gắn đợt giao: đợt phải còn PENDING;<br/>xác định confirmedBy"]
+        B8["Với từng item có goodQuantity > 0:<br/>InventoryService.increaseStock(<br/>INVENTORY IMPORT, ref GOODS_RECEIPT,<br/>key GRN_CONFIRM:{grnId}:{itemId})"]
+        B9["Vỏ đổi trả thực tế (emptyExchanged):<br/>decreaseEmptyQuantity;<br/>phần vượt số bình tốt nhận vào →<br/>SupplierCylinderService.repayEmptyDebtOnExchange"]
+        B10["Vỏ nợ phát sinh (emptyOwed):<br/>Supplier.owedEmptyQty += emptyOwed;<br/>SupplierCylinderBalance theo loại bình += emptyOwed;<br/>SupplierCylinderTransaction DEBT_IMPORT"]
+        B11["Đợt giao (nếu có) → RECEIVED;<br/>GRN → CONFIRMED, confirmedBy/At"]
+        B12["updatePurchaseOrderStatus(po):<br/>cộng goodQuantity các GRN CONFIRMED<br/>so từng inventory với orderedQuantity của PO"]
+        B13{"Tổng nhận >= đặt cho mọi dòng?"}
+        B14["PO → RECEIVED"]
+        B15["PO → PARTIALLY_RECEIVED<br/>(nếu chưa RECEIVED)"]
+        B16["cancel:<br/>chặn CONFIRMED; nếu đã CANCELLED trả luôn;<br/>bắt buộc reason; status CANCELLED + note HỦY"]
+
+        B1 --> B2 --> B3
+        B4 --> B5 --> B6 --> B7 --> B8 --> B9 --> B10 --> B11 --> B12
+        B12 --> B13
+        B13 -->|"Có"| B14
+        B13 -->|"Không"| B15
+    end
+
+    subgraph STATE["Vòng đời GRN (GoodsReceiptStatus)"]
+        ST1["DRAFT"]
+        ST2["COUNTING"]
+        ST3["INSPECTED<br/>snapshot kiểm nhận; API cho inspect lại,<br/>UI chỉ sửa khi COUNTING"]
+        ST4["CONFIRMED<br/>đã cộng tồn hàng tốt - khóa"]
+        ST5["CANCELLED"]
+        ST1 -->|"count"| ST2
+        ST2 -->|"inspect"| ST3
+        ST3 -->|"confirm"| ST4
+        ST1 -->|"cancel + reason"| ST5
+        ST2 -->|"cancel + reason"| ST5
+        ST3 -->|"cancel + reason"| ST5
+    end
+
+    G4 --> B4
+    G5 --> B5
+    G7 --> B7
+    G8 --> B16
+    G9 --> B1

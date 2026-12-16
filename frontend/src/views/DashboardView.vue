@@ -40,6 +40,98 @@
       </button>
     </div>
 
+    <!-- Phase 6B: Dashboard Summary & Financial -->
+    <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs mb-6">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div>
+          <h3 class="text-sm font-bold text-slate-900 uppercase tracking-tight">Tổng Hợp Doanh Nghiệp &amp; Tài Chính</h3>
+          <p class="text-xs text-slate-500 mt-0.5">
+            Nguồn: /dashboard/summary và /dashboard/financial
+            <span v-if="dashboardSummary?.period" class="ml-1 font-mono text-slate-600">· Kỳ: {{ dashboardSummary.period }}</span>
+          </p>
+        </div>
+      </div>
+
+      <div v-if="summaryError" class="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+        {{ summaryError }}
+      </div>
+
+      <div v-if="dashboardSummary" class="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-4">
+        <div class="rounded-lg border border-slate-200 p-3">
+          <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Tổng đơn hàng</div>
+          <div class="text-xl font-bold font-mono text-slate-900 mt-1">{{ dashboardSummary.totalOrders ?? 0 }}</div>
+        </div>
+        <div class="rounded-lg border border-slate-200 p-3">
+          <div class="text-[10px] font-semibold uppercase tracking-wider text-emerald-700">Tổng doanh thu</div>
+          <div class="text-lg font-bold font-mono text-emerald-700 mt-1">{{ formatCurrency(dashboardSummary.totalRevenue) }}</div>
+        </div>
+        <div class="rounded-lg border border-slate-200 p-3">
+          <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Khách đang hoạt động</div>
+          <div class="text-xl font-bold font-mono text-slate-900 mt-1">{{ dashboardSummary.activeCustomers ?? 0 }}</div>
+        </div>
+        <div class="rounded-lg border border-slate-200 p-3">
+          <div class="text-[10px] font-semibold uppercase tracking-wider text-amber-700">Mặt hàng sắp hết</div>
+          <div class="text-xl font-bold font-mono text-amber-700 mt-1">{{ dashboardSummary.lowStockItems ?? 0 }}</div>
+        </div>
+        <div class="rounded-lg border border-slate-200 p-3">
+          <div class="text-[10px] font-semibold uppercase tracking-wider text-violet-700">Chờ phê duyệt</div>
+          <div class="text-xl font-bold font-mono text-violet-700 mt-1">{{ dashboardSummary.pendingApprovals ?? 0 }}</div>
+        </div>
+      </div>
+
+      <div v-if="dashboardSummary?.financial" class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+        <div class="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
+          <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Chi phí (kỳ)</div>
+          <div class="mt-1 font-mono font-bold text-slate-900">
+            <span v-if="dashboardSummary.financial.maskedCost" class="text-slate-400">*** Đã ẩn (thiếu quyền COST_VIEW)</span>
+            <span v-else>{{ formatCurrency(dashboardSummary.financial.totalCost) }}</span>
+          </div>
+        </div>
+        <div class="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
+          <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Lợi nhuận gộp</div>
+          <div class="mt-1 font-mono font-bold text-slate-900">
+            <span v-if="dashboardSummary.financial.maskedProfit" class="text-slate-400">*** Đã ẩn (thiếu quyền PROFIT_VIEW)</span>
+            <span v-else>{{ formatCurrency(dashboardSummary.financial.grossProfit) }}</span>
+          </div>
+        </div>
+      </div>
+
+      <div v-if="financialError" class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+        {{ financialError }}
+      </div>
+
+      <div v-else-if="hasFinancialData" class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="rounded-lg border border-slate-200 p-3">
+          <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Doanh thu</div>
+          <div class="text-base font-bold font-mono text-slate-900 mt-1">{{ formatCurrency(financialData.revenue) }}</div>
+        </div>
+        <div class="rounded-lg border border-slate-200 p-3">
+          <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Giá vốn (COGS)</div>
+          <div class="text-base font-bold font-mono text-slate-900 mt-1">{{ formatCurrency(financialData.cogs) }}</div>
+        </div>
+        <div class="rounded-lg border border-slate-200 p-3">
+          <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Chi phí vận hành</div>
+          <div class="text-base font-bold font-mono text-slate-900 mt-1">{{ formatCurrency(financialData.operatingExpense) }}</div>
+        </div>
+        <div class="rounded-lg border border-emerald-200 bg-emerald-50/40 p-3">
+          <div class="text-[10px] font-semibold uppercase tracking-wider text-emerald-700">Lợi nhuận ròng</div>
+          <div class="text-base font-bold font-mono text-emerald-700 mt-1">{{ formatCurrency(financialData.netProfit) }}</div>
+        </div>
+        <div class="rounded-lg border border-slate-200 p-3">
+          <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Số dư tiền mặt</div>
+          <div class="text-base font-bold font-mono text-slate-900 mt-1">{{ formatCurrency(financialData.cashBalance) }}</div>
+        </div>
+        <div class="rounded-lg border border-slate-200 p-3">
+          <div class="text-[10px] font-semibold uppercase tracking-wider text-rose-700">Khoản phải thu</div>
+          <div class="text-base font-bold font-mono text-rose-700 mt-1">{{ formatCurrency(financialData.accountsReceivable) }}</div>
+        </div>
+        <div class="rounded-lg border border-slate-200 p-3">
+          <div class="text-[10px] font-semibold uppercase tracking-wider text-amber-700">Khoản phải trả</div>
+          <div class="text-base font-bold font-mono text-amber-700 mt-1">{{ formatCurrency(financialData.accountsPayable) }}</div>
+        </div>
+      </div>
+    </div>
+
     <!-- Executive KPI Row: 4 Metric Cards -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
       <!-- 1. Doanh Thu Ca Trực -->
@@ -313,6 +405,7 @@ import customerService from '../services/customerService.js'
 import debtService from '../services/debtService.js'
 import { expenseService } from '../services/expenseService.js'
 import { inventoryService } from '../services/inventoryService.js'
+import dashboardService from '../services/dashboardService.js'
 import { FALLBACK_IMAGE, formatDateTime, resolveImageUrl } from '../utils/shop.js'
 
 const currentDate = ref(new Date().toISOString().split('T')[0])
@@ -324,6 +417,12 @@ const customersList = ref([])
 const loading = ref(true)
 const loadError = ref('')
 const lastUpdatedAt = ref('')
+const dashboardSummary = ref(null)
+const financialData = ref({})
+const summaryError = ref('')
+const financialError = ref('')
+
+const hasFinancialData = computed(() => Object.keys(financialData.value || {}).length > 0)
 
 const salesMetrics = computed(() => {
   // Delivery reports endpoint đã bị xóa, tạm thời hiển thị 0
@@ -395,6 +494,39 @@ function formatCurrency(amount) {
   return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount)
 }
 
+async function loadSummary() {
+  summaryError.value = ''
+  try {
+    dashboardSummary.value = await dashboardService.getSummary({
+      startDate: currentDate.value,
+      endDate: currentDate.value
+    })
+  } catch (err) {
+    dashboardSummary.value = null
+    const status = err?.status || err?.response?.status
+    summaryError.value = status === 403
+      ? 'Không đủ quyền xem tổng hợp dashboard (cần quyền DASHBOARD_VIEW).'
+      : (err?.message || 'Không tải được dữ liệu tổng hợp dashboard.')
+  }
+}
+
+async function loadFinancial() {
+  financialError.value = ''
+  financialData.value = {}
+  try {
+    financialData.value = await dashboardService.getFinancial({
+      startDate: currentDate.value,
+      endDate: currentDate.value
+    })
+  } catch (err) {
+    financialData.value = {}
+    const status = err?.status || err?.response?.status
+    financialError.value = status === 403
+      ? 'Không đủ quyền xem báo cáo tài chính (cần quyền FINANCIAL_DASHBOARD_VIEW).'
+      : (err?.message || 'Không tải được báo cáo tài chính.')
+  }
+}
+
 async function loadAllData() {
   loading.value = true
   loadError.value = ''
@@ -411,7 +543,9 @@ async function loadAllData() {
       track(expenseService.getTodayExpenses(currentDate.value), { data: [] }),
       track(customerOrderService.getOrders(), []),
       track(debtService.getDebts(), []),
-      track(customerService.getAll(), { data: [] })
+      track(customerService.getAll(), { data: [] }),
+      loadSummary(),
+      loadFinancial()
     ])
 
     inventoryList.value = invRes?.data || [];

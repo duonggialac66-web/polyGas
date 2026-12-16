@@ -1,0 +1,46 @@
+flowchart TD
+    subgraph VIEW["Màn hình Sổ nợ cần thu (/debts)"]
+        V1["Mở /debts<br/>GET /api/v1/debts?customer=&employeeId="]
+        V2["Backend lấy DeliveryReport có<br/>paymentStatus = DEBT"]
+        V3["Lọc theo tên/SĐT khách và shipper<br/>Sắp xếp ngày báo cáo mới nhất"]
+        V4["Hiển thị danh sách phiếu còn nợ:<br/>tổng tiền, thực thu, còn nợ, khách, shipper"]
+        V5["Chọn phiếu → mở modal thu nợ"]
+        V6["Nhập số tiền thu (> 0) + ghi chú"]
+        V7["POST /api/v1/debts/{reportId}/pay<br/>{amountPaid, notes}"]
+        V8["Làm mới danh sách & thông báo kết quả"]
+
+        V1 --> V2 --> V3 --> V4
+        V4 --> V5 --> V6 --> V7 --> V8 --> V1
+    end
+
+    subgraph BE["Backend DebtServiceImpl.payDebt"]
+        B1["Validate amountPaid > 0"]
+        B2["Tìm DeliveryReport theo reportId"]
+        B3["remainingBefore = total - actualReceived"]
+        B4{"Đã thanh toán đủ và PAID?"}
+        B5["Báo lỗi: đơn đã thanh toán đủ"]
+        B6["newActual = actualReceived + amountPaid<br/>actualReceived = newActual"]
+        B7{"newActual >= total?"}
+        B8["paymentStatus = PAID<br/>ghi log hoàn tất"]
+        B9["Giữ paymentStatus = DEBT<br/>ghi log còn nợ"]
+        B10["Nếu có ghi chú: nối vào notes<br/>Thu nợ: ... (nội dung)"]
+        B11["Lưu DeliveryReport, trả DebtResponse"]
+
+        B1 --> B2 --> B3 --> B4
+        B4 -->|"Có"| B5
+        B4 -->|"Không"| B6 --> B7
+        B7 -->|"Có"| B8 --> B10
+        B7 -->|"Không"| B9 --> B10
+        B10 --> B11
+    end
+
+    subgraph NOTE["Nguồn phát sinh công nợ"]
+        N1["Đơn giao hàng hoàn tất với<br/>paymentStatus = DEBT"]
+        N2["DeliveryReport.total > actualReceived"]
+        N3["Phiếu xuất hiện trong /debts cho tới khi thu đủ"]
+        N1 --> N2 --> N3
+    end
+
+    V7 --> B1
+    B5 --> V8
+    B11 --> V8

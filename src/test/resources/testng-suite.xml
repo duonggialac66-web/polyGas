@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE suite SYSTEM "https://testng.org/testng-1.0.dtd">
+<suite name="PolyGas Test Suite" parallel="none" verbose="1">
+    
+    <!-- Module 1: Authentication & Authorization Tests - Nghĩa -->
+    <test name="Module 1 - Authentication & Authorization" preserve-order="true">
+        <classes>
+            <class name="poly.duantn.testng.module1.AuthenticationFlowTest"/>
+            <class name="poly.duantn.testng.module1.RolePermissionTest"/>
+            <class name="poly.duantn.testng.module1.DataScopeTest"/>
+            <class name="poly.duantn.testng.module1.AuditLogTest"/>
+        </classes>
+    </test>
+
+    <!-- Module 2: Inventory & Goods Receipt Tests - Nhật Anh -->
+    <test name="Module 2 - Inventory & Goods Receipt" preserve-order="true">
+        <classes>
+            <class name="poly.duantn.testng.module2.InventoryTransactionTest"/>
+            <class name="poly.duantn.testng.module2.GoodsReceiptFlowTest"/>
+            <class name="poly.duantn.testng.module2.StockIntegrityTest"/>
+            <class name="poly.duantn.testng.module2.StockTakeTest"/>
+        </classes>
+    </test>
+
+    <!-- Module 3: Order & Delivery Tests - Phúc -->
+    <test name="Module 3 - Order & Delivery" preserve-order="true">
+        <classes>
+            <class name="poly.duantn.testng.module3.CustomerOrderFlowTest"/>
+            <class name="poly.duantn.testng.module3.DeliveryReportTest"/>
+            <class name="poly.duantn.testng.module3.OrderCompletionTest"/>
+            <class name="poly.duantn.testng.module3.CODPaymentTest"/>
+        </classes>
+    </test>
+
+    <!-- Module 4: Cylinder & Payment Tests - Hảo -->
+    <test name="Module 4 - Cylinder & Payment" preserve-order="true">
+        <classes>
+            <class name="poly.duantn.testng.module4.CylinderManagementTest"/>
+            <class name="poly.duantn.testng.module4.CashSettlementTest"/>
+            <class name="poly.duantn.testng.module4.InvoiceGenerationTest"/>
+            <class name="poly.duantn.testng.module4.PaymentFlowTest"/>
+        </classes>
+    </test>
+
+    <!-- Integration Tests - All -->
+    <test name="Integration Tests" preserve-order="true">
+        <classes>
+            <class name="poly.duantn.testng.integration.EndToEndOrderFlowTest"/>
+            <class name="poly.duantn.testng.integration.PurchaseOrderToGoodsReceiptTest"/>
+            <class name="poly.duantn.testng.integration.ApprovalWorkflowTest"/>
+        </classes>
+    </test>
+
+</suite>

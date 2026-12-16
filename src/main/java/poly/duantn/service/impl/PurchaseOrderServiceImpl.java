@@ -7,21 +7,35 @@ import org.springframework.transaction.annotation.Transactional;
 import poly.duantn.dto.PurchaseOrderItemRequest;
 import poly.duantn.dto.PurchaseOrderRequest;
 import poly.duantn.dto.PurchaseOrderResponse;
+import poly.duantn.dto.PurchaseOrderSupplierResponseRequest;
+import poly.duantn.dto.SupplierPriceHistoryResponse;
 import poly.duantn.entity.Inventory;
 import poly.duantn.entity.PurchaseOrder;
+import poly.duantn.entity.PurchaseOrderDelivery;
+import poly.duantn.entity.PurchaseOrderDeliveryItem;
 import poly.duantn.entity.PurchaseOrderItem;
+import poly.duantn.entity.PurchaseOrderSupplierResponse;
 import poly.duantn.entity.Supplier;
 import poly.duantn.entity.SupplierCylinderTransaction;
+import poly.duantn.entity.SupplierItem;
+import poly.duantn.entity.SupplierPriceHistory;
 import poly.duantn.entity.User;
-import poly.duantn.entity.enums.PurchaseOrderStatus;
 import poly.duantn.entity.enums.ApprovalType;
+import poly.duantn.entity.enums.DeliveryBatchStatus;
+import poly.duantn.entity.enums.PurchaseOrderStatus;
 import poly.duantn.entity.enums.Role;
 import poly.duantn.entity.enums.SupplierCylinderTransactionType;
+import poly.duantn.entity.enums.SupplierPriceSource;
+import poly.duantn.entity.enums.SupplierResponseType;
 import poly.duantn.exception.BadRequestException;
 import poly.duantn.exception.ResourceNotFoundException;
 import poly.duantn.repository.InventoryRepository;
+import poly.duantn.repository.PurchaseOrderDeliveryRepository;
 import poly.duantn.repository.PurchaseOrderRepository;
+import poly.duantn.repository.PurchaseOrderSupplierResponseRepository;
 import poly.duantn.repository.SupplierCylinderTransactionRepository;
+import poly.duantn.repository.SupplierItemRepository;
+import poly.duantn.repository.SupplierPriceHistoryRepository;
 import poly.duantn.repository.SupplierRepository;
 import poly.duantn.repository.UserRepository;
 import poly.duantn.service.ApprovalService;
@@ -32,12 +46,21 @@ import poly.duantn.service.SupplierItemService;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * Cài đặt nghiệp vụ quản lý Đơn đặt nhập hàng từ Nhà cung cấp
+ * Cài đặt nghiệp vụ quản lý Đơn đặt nhập hàng từ Nhà cung cấp.
+ *
+ * <p>Luồng mới: DRAFT → SUBMITTED (chờ duyệt nội bộ) → AWAITING_SUPPLIER
+ * (chờ NCC xác nhận) → CONFIRMED (NCC đã xác nhận/chia đợt/báo giá)
+ * → PARTIALLY_RECEIVED → RECEIVED. NCC có thể từ chối (REJECTED) hoặc
+ * báo giá làm đơn quay lại SUBMITTED để duyệt lại khi vượt ngưỡng.</p>
  */
 @Service
 @RequiredArgsConstructor
@@ -54,6 +77,10 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     private final SupplierItemService supplierItemService;
     private final SupplierCylinderTransactionRepository supplierCylinderTransactionRepository;
     private final ApprovalService approvalService;
+    private final PurchaseOrderSupplierResponseRepository supplierResponseRepository;
+    private final PurchaseOrderDeliveryRepository deliveryRepository;
+    private final SupplierPriceHistoryRepository supplierPriceHistoryRepository;
+    private final SupplierItemRepository supplierItemRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -144,8 +171,8 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         PurchaseOrder po = purchaseOrderRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Đơn đặt hàng NCC", "id", id));
 
-        if (po.getStatus() != null && po.getStatus().isTerminal()) {
-            throw new BadRequestException("Không thể chỉnh sửa đơn đặt hàng đã ở trạng thái " + po.getStatus().getLabel());
+        if (po.getStatus() != PurchaseOrderStatus.DRAFT) {
+            throw new BadRequestException("Chỉ có thể chỉnh sửa đơn đặt hàng ở trạng thái Bản nháp");
         }
 
         Supplier supplier = supplierRepository.findById(request.getSupplierId())
@@ -168,9 +195,6 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             po.setOrderDate(request.getOrderDate());
         }
         po.setExpectedDate(request.getExpectedDate());
-        if (request.getStatus() != null) {
-            po.setStatus(request.getStatus());
-        }
         po.setAllowEmptyDebt(allowEmptyDebt);
         po.setNotes(request.getNotes() != null ? request.getNotes().trim() : null);
 
@@ -206,6 +230,15 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             );
         }
 
+        // Không cho bỏ qua bước ghi nhận phản hồi NCC: CONFIRMED / REJECTED
+        // chỉ được tạo từ POST /{id}/supplier-response để lưu vết xác nhận/từ chối.
+        if (status == PurchaseOrderStatus.CONFIRMED || status == PurchaseOrderStatus.REJECTED) {
+            throw new BadRequestException(
+                "Không thể chuyển trạng thái sang " + status.getLabel() + " trực tiếp. " +
+                "Vui lòng ghi nhận phản hồi NCC qua chức năng Xác nhận từ NCC."
+            );
+        }
+
         // Validate transition
         if (po.getStatus() != null && !po.getStatus().canTransitionTo(status)) {
             throw new BadRequestException(
@@ -215,43 +248,64 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         }
 
         po.setStatus(status);
+        if (status == PurchaseOrderStatus.CLOSED) {
+            cancelPendingDeliveries(po);
+        }
         PurchaseOrder updated = purchaseOrderRepository.save(po);
         log.info("Đã chuyển trạng thái đơn đặt hàng NCC {} -> {}", updated.getOrderCode(), status);
         return PurchaseOrderResponse.fromEntity(updated);
     }
 
     /**
-     * Phase 2 - P2-3: Thêm method submit
+     * Hủy các đợt giao còn chờ khi đơn bị hủy / đóng sớm để không treo trạng thái "Chờ giao".
      */
+    private void cancelPendingDeliveries(PurchaseOrder po) {
+        if (po.getDeliveries() == null) {
+            return;
+        }
+        for (PurchaseOrderDelivery delivery : po.getDeliveries()) {
+            if (delivery.getStatus() == DeliveryBatchStatus.PENDING) {
+                delivery.setStatus(DeliveryBatchStatus.CANCELLED);
+            }
+        }
+    }
+
+    /**
+     * Trình duyệt nội bộ đơn đặt hàng (DRAFT → SUBMITTED).
+     */
+    @Override
     @Transactional
     public PurchaseOrderResponse submit(UUID id, String username) {
         PurchaseOrder po = purchaseOrderRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Đơn đặt hàng NCC", "id", id));
 
         if (po.getStatus() != PurchaseOrderStatus.DRAFT) {
-            throw new BadRequestException("Chỉ có thể gửi đơn ở trạng thái Bản nháp");
+            throw new BadRequestException("Chỉ có thể trình duyệt đơn ở trạng thái Bản nháp");
         }
 
         po.setStatus(PurchaseOrderStatus.SUBMITTED);
         PurchaseOrder updated = purchaseOrderRepository.save(po);
-        log.info("Gửi đơn đặt hàng NCC {} bởi {}", updated.getOrderCode(), username);
+        log.info("Trình duyệt nội bộ đơn đặt hàng NCC {} bởi {}", updated.getOrderCode(), username);
         return PurchaseOrderResponse.fromEntity(updated);
     }
 
     /**
-     * Phase 2 - P2-3: Thêm method approve
+     * Duyệt nội bộ đơn đặt hàng (SUBMITTED → AWAITING_SUPPLIER).
+     * Vượt ngưỡng sẽ tạo ApprovalRequest PENDING và chặn duyệt.
      */
+    @Override
     @Transactional
     public PurchaseOrderResponse approve(UUID id, String username) {
-        PurchaseOrder po = purchaseOrderRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Đơn đặt hàng NCC", "id", id));
+        PurchaseOrder po = purchaseOrderRepository.findByIdForUpdate(id)
+                .orElseGet(() -> purchaseOrderRepository.findById(id)
+                        .orElseThrow(() -> new ResourceNotFoundException("Đơn đặt hàng NCC", "id", id)));
 
         if (po.getStatus() != PurchaseOrderStatus.SUBMITTED) {
-            throw new BadRequestException("Chỉ có thể duyệt đơn ở trạng thái Đã gửi");
+            throw new BadRequestException("Chỉ có thể duyệt đơn ở trạng thái Chờ duyệt nội bộ");
         }
 
         // Phase 6B - P6B-4: kiểm tra ngưỡng phê duyệt (ngưỡng lấy từ chính sách DB)
-        boolean exceedsThreshold = approvalService.checkAndRequest(
+        boolean exceedsThreshold = approvalService != null && approvalService.checkAndRequest(
                 ApprovalType.PURCHASE_ORDER,
                 "PurchaseOrder",
                 po.getId(),
@@ -264,15 +318,125 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                             + "vui lòng duyệt tại màn Phê duyệt trước khi xác nhận đơn.");
         }
 
-        po.setStatus(PurchaseOrderStatus.CONFIRMED);
+        po.setStatus(PurchaseOrderStatus.AWAITING_SUPPLIER);
         PurchaseOrder updated = purchaseOrderRepository.save(po);
-        log.info("Duyệt đơn đặt hàng NCC {} bởi {}", updated.getOrderCode(), username);
+        log.info("Duyệt nội bộ đơn đặt hàng NCC {} bởi {}, chuyển sang chờ NCC xác nhận",
+                updated.getOrderCode(), username);
         return PurchaseOrderResponse.fromEntity(updated);
     }
 
     /**
-     * Phase 2 - P2-3: Thêm method cancel với lý do
+     * Ghi nhận phản hồi từ NCC:
+     * - CONFIRM: xác nhận đơn, có thể kèm ngày giao / chia đợt → CONFIRMED
+     * - REJECT: từ chối đơn, bắt buộc lý do → REJECTED
+     * - QUOTE: báo giá lại, cập nhật đơn giá + lịch sử giá; nếu vượt ngưỡng
+     *   quay về SUBMITTED để duyệt lại.
      */
+    @Override
+    @Transactional
+    public PurchaseOrderResponse recordSupplierResponse(UUID id,
+                                                       PurchaseOrderSupplierResponseRequest request,
+                                                       String username) {
+        if (request == null || request.getResponseType() == null) {
+            throw new BadRequestException("Vui lòng chọn loại phản hồi từ nhà cung cấp");
+        }
+
+        PurchaseOrder po = purchaseOrderRepository.findByIdForUpdate(id)
+                .orElseGet(() -> purchaseOrderRepository.findById(id)
+                        .orElseThrow(() -> new ResourceNotFoundException("Đơn đặt hàng NCC", "id", id)));
+
+        if (po.getStatus() != PurchaseOrderStatus.AWAITING_SUPPLIER) {
+            throw new BadRequestException("Chỉ có thể ghi nhận phản hồi NCC khi đơn đang ở trạng thái Chờ NCC xác nhận");
+        }
+
+        User performedBy = resolveUser(username);
+        SupplierResponseType responseType = request.getResponseType();
+        String note = trimToNull(request.getNote());
+
+        if (responseType == SupplierResponseType.REJECT && note == null) {
+            throw new BadRequestException("Nhà cung cấp từ chối đơn phải kèm lý do");
+        }
+
+        switch (responseType) {
+            case CONFIRM:
+                if (request.getExpectedDate() != null) {
+                    po.setExpectedDate(request.getExpectedDate());
+                }
+                applyDeliveries(po, request.getDeliveries(), request.getExpectedDate());
+                syncSupplierPrices(po, po.getItems(), SupplierPriceSource.SUPPLIER_CONFIRM,
+                        performedBy, "NCC xác nhận đơn " + po.getOrderCode());
+                po.setStatus(PurchaseOrderStatus.CONFIRMED);
+                break;
+            case REJECT:
+                po.setStatus(PurchaseOrderStatus.REJECTED);
+                po.setNotes(appendNote(po.getNotes(), "NCC TỪ CHỐI: " + note));
+                break;
+            case QUOTE:
+                applyQuote(po, request.getQuoteItems(), performedBy);
+                boolean needApproval = approvalService != null && approvalService.checkAndRequest(
+                        ApprovalType.PURCHASE_ORDER,
+                        "PurchaseOrder",
+                        po.getId(),
+                        po.getTotalAmount(),
+                        "Duyệt lại đơn đặt hàng " + po.getOrderCode() + " sau báo giá NCC",
+                        username);
+                if (needApproval) {
+                    po.setStatus(PurchaseOrderStatus.SUBMITTED);
+                }
+                break;
+            default:
+                throw new BadRequestException("Loại phản hồi NCC không hợp lệ");
+        }
+
+        PurchaseOrderSupplierResponse response = PurchaseOrderSupplierResponse.builder()
+                .purchaseOrder(po)
+                .responseType(responseType)
+                .note(note)
+                .totalAmount(po.getTotalAmount())
+                .performedBy(performedBy)
+                .build();
+        if (po.getSupplierResponses() == null) {
+            po.setSupplierResponses(new ArrayList<>());
+        }
+        po.getSupplierResponses().add(response);
+
+        PurchaseOrder updated = purchaseOrderRepository.save(po);
+        if (supplierResponseRepository != null && updated.getId() != null) {
+            // Đảm bảo phản hồi được lưu kể cả khi cascade của PO không kích hoạt
+            // (ví dụ PO đang detached trong một số luồng tích hợp).
+            try {
+                supplierResponseRepository.save(response);
+            } catch (Exception ex) {
+                log.debug("Không thể lưu riêng phản hồi NCC, dựa vào cascade của PO: {}", ex.getMessage());
+            }
+        }
+
+        log.info("Ghi nhận phản hồi NCC {} cho đơn {} bởi {}",
+                responseType, updated.getOrderCode(), username);
+        return PurchaseOrderResponse.fromEntity(updated);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<SupplierPriceHistoryResponse> getSupplierPriceHistory(UUID supplierId, UUID inventoryId) {
+        if (supplierId == null || supplierPriceHistoryRepository == null) {
+            return List.of();
+        }
+        List<SupplierPriceHistory> history = inventoryId != null
+                ? supplierPriceHistoryRepository.findBySupplierIdAndInventoryIdOrderByCreatedAtDesc(supplierId, inventoryId)
+                : supplierPriceHistoryRepository.findBySupplierIdOrderByCreatedAtDesc(supplierId);
+        if (history == null) {
+            return List.of();
+        }
+        return history.stream()
+                .map(SupplierPriceHistoryResponse::fromEntity)
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * Phase 2 - P2-3: Hủy đơn với lý do.
+     */
+    @Override
     @Transactional
     public PurchaseOrderResponse cancelWithReason(UUID id, String reason, String username) {
         PurchaseOrder po = purchaseOrderRepository.findById(id)
@@ -287,6 +451,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         }
 
         po.setStatus(PurchaseOrderStatus.CANCELLED);
+        cancelPendingDeliveries(po);
         po.setNotes(po.getNotes() != null 
             ? po.getNotes() + " | HỦY: " + reason 
             : "HỦY: " + reason);
@@ -302,7 +467,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         PurchaseOrder po = purchaseOrderRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Đơn đặt hàng NCC", "id", id));
 
-        if (po.getStatus() == PurchaseOrderStatus.CONFIRMED || po.getStatus() == PurchaseOrderStatus.RECEIVED) {
+        if (po.getStatus() != PurchaseOrderStatus.DRAFT && po.getStatus() != PurchaseOrderStatus.CANCELLED) {
             throw new BadRequestException("Chỉ có thể xóa đơn ở trạng thái Bản nháp (DRAFT) hoặc Đã hủy (CANCELLED)");
         }
 
@@ -320,6 +485,173 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         log.warn("[PO] applyReceiptToInventory() đã DEPRECATED - sử dụng GoodsReceiptService thay thế");
         // KHÔNG CÒN CỘNG TỒN Ở ĐÂY
         // Tất cả logic nhập kho chuyển sang GoodsReceiptService.confirm()
+    }
+
+    private void applyQuote(PurchaseOrder po,
+                            List<PurchaseOrderSupplierResponseRequest.QuoteItem> quoteItems,
+                            User performedBy) {
+        if (quoteItems == null || quoteItems.isEmpty()) {
+            throw new BadRequestException("NCC báo giá lại phải có ít nhất một dòng hàng");
+        }
+
+        Map<UUID, PurchaseOrderItem> itemById = new LinkedHashMap<>();
+        for (PurchaseOrderItem item : po.getItems()) {
+            if (item.getId() != null) {
+                itemById.put(item.getId(), item);
+            }
+        }
+
+        List<PurchaseOrderItem> changedItems = new ArrayList<>();
+        for (PurchaseOrderSupplierResponseRequest.QuoteItem quote : quoteItems) {
+            if (quote == null || quote.getItemId() == null) {
+                throw new BadRequestException("Dòng báo giá không hợp lệ");
+            }
+            PurchaseOrderItem item = itemById.get(quote.getItemId());
+            if (item == null) {
+                throw new BadRequestException("Dòng hàng báo giá không thuộc đơn đặt hàng này");
+            }
+            if (quote.getUnitPrice() == null || quote.getUnitPrice() < 0) {
+                throw new BadRequestException("Đơn giá báo giá không được âm");
+            }
+
+            double oldPrice = item.getUnitPrice() != null ? item.getUnitPrice() : 0.0;
+            if (item.getOriginalUnitPrice() == null) {
+                item.setOriginalUnitPrice(oldPrice);
+            }
+            item.setUnitPrice(quote.getUnitPrice());
+            item.calculateSubtotal();
+            changedItems.add(item);
+        }
+
+        po.recalculateTotalAmount();
+        syncSupplierPrices(po, changedItems, SupplierPriceSource.SUPPLIER_QUOTE,
+                performedBy, "NCC báo giá lại đơn " + po.getOrderCode());
+    }
+
+    private void applyDeliveries(PurchaseOrder po,
+                                 List<PurchaseOrderSupplierResponseRequest.DeliveryBatch> batches,
+                                 LocalDate defaultExpectedDate) {
+        if (batches == null || batches.isEmpty()) {
+            return;
+        }
+
+        Map<UUID, PurchaseOrderItem> itemById = new LinkedHashMap<>();
+        for (PurchaseOrderItem item : po.getItems()) {
+            if (item.getId() != null) {
+                itemById.put(item.getId(), item);
+            }
+        }
+
+        Map<UUID, Integer> allocated = new HashMap<>();
+        if (po.getDeliveries() == null) {
+            po.setDeliveries(new ArrayList<>());
+        }
+        int nextBatchNo = po.getDeliveries().stream()
+                .map(PurchaseOrderDelivery::getBatchNo)
+                .filter(no -> no != null)
+                .max(Integer::compareTo)
+                .orElse(0) + 1;
+
+        for (PurchaseOrderSupplierResponseRequest.DeliveryBatch batch : batches) {
+            if (batch == null || batch.getItems() == null || batch.getItems().isEmpty()) {
+                throw new BadRequestException("Mỗi đợt giao phải có ít nhất một dòng hàng");
+            }
+
+            PurchaseOrderDelivery delivery = PurchaseOrderDelivery.builder()
+                    .purchaseOrder(po)
+                    .batchNo(nextBatchNo++)
+                    .expectedDate(batch.getExpectedDate() != null ? batch.getExpectedDate() : defaultExpectedDate)
+                    .status(DeliveryBatchStatus.PENDING)
+                    .notes(trimToNull(batch.getNotes()))
+                    .build();
+
+            for (PurchaseOrderSupplierResponseRequest.DeliveryItem deliveryItem : batch.getItems()) {
+                if (deliveryItem == null || deliveryItem.getItemId() == null) {
+                    throw new BadRequestException("Dòng hàng trong đợt giao không hợp lệ");
+                }
+                PurchaseOrderItem poItem = itemById.get(deliveryItem.getItemId());
+                if (poItem == null) {
+                    throw new BadRequestException("Dòng hàng trong đợt giao không thuộc đơn đặt hàng này");
+                }
+                int quantity = deliveryItem.getQuantity() != null ? deliveryItem.getQuantity() : 0;
+                if (quantity <= 0) {
+                    throw new BadRequestException("Số lượng giao trong đợt phải lớn hơn 0");
+                }
+                int total = allocated.merge(poItem.getId(), quantity, Integer::sum);
+                int ordered = poItem.getQuantity() != null ? poItem.getQuantity() : 0;
+                if (total > ordered) {
+                    throw new BadRequestException("Tổng số lượng các đợt giao của '"
+                            + displayName(poItem) + "' vượt quá số lượng đặt (" + ordered + ")");
+                }
+
+                delivery.addItem(PurchaseOrderDeliveryItem.builder()
+                        .inventory(poItem.getInventory())
+                        .gasTypeName(poItem.getGasTypeName())
+                        .quantity(quantity)
+                        .build());
+            }
+
+            po.getDeliveries().add(delivery);
+        }
+
+        for (PurchaseOrderItem poItem : po.getItems()) {
+            int ordered = poItem.getQuantity() != null ? poItem.getQuantity() : 0;
+            int total = allocated.getOrDefault(poItem.getId(), 0);
+            if (total != ordered) {
+                throw new BadRequestException("Tổng số lượng các đợt giao của '"
+                        + displayName(poItem) + "' phải bằng số lượng đặt (" + ordered + ")");
+            }
+        }
+    }
+
+    private void syncSupplierPrices(PurchaseOrder po,
+                                    List<PurchaseOrderItem> items,
+                                    SupplierPriceSource source,
+                                    User performedBy,
+                                    String note) {
+        if (po.getSupplier() == null || items == null || items.isEmpty()) {
+            return;
+        }
+        if (supplierItemRepository == null) {
+            return;
+        }
+
+        for (PurchaseOrderItem item : items) {
+            if (item == null || item.getGasTypeName() == null || item.getGasTypeName().isBlank()) {
+                continue;
+            }
+            SupplierItem supplierItem = supplierItemRepository
+                    .findBySupplierIdAndGasTypeName(po.getSupplier().getId(), item.getGasTypeName().trim())
+                    .orElse(null);
+            if (supplierItem == null) {
+                continue;
+            }
+
+            Double oldPrice = supplierItem.getUnitPrice();
+            Double newPrice = item.getUnitPrice();
+            if (newPrice == null) {
+                continue;
+            }
+            boolean changed = oldPrice == null || Double.compare(oldPrice, newPrice) != 0;
+
+            supplierItem.setUnitPrice(newPrice);
+            supplierItem.setLastPriceUpdatedAt(LocalDateTime.now());
+            supplierItemRepository.save(supplierItem);
+
+            if (changed && supplierPriceHistoryRepository != null) {
+                supplierPriceHistoryRepository.save(SupplierPriceHistory.builder()
+                        .supplier(po.getSupplier())
+                        .inventory(item.getInventory())
+                        .gasTypeName(item.getGasTypeName())
+                        .oldUnitPrice(oldPrice)
+                        .newUnitPrice(newPrice)
+                        .source(source)
+                        .purchaseOrder(po)
+                        .performedBy(performedBy)
+                        .note(note)
+                        .build());
+            }
+        }
     }
 
     private void populateOrderItems(PurchaseOrder po, List<PurchaseOrderItemRequest> itemRequests, boolean allowEmptyDebt) {
@@ -370,13 +702,15 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                 throw new BadRequestException("Đơn đặt hàng chưa bật cho phép nợ vỏ NCC (allowEmptyDebt = false)");
             }
 
+            double price = itemReq.getUnitPrice() != null ? itemReq.getUnitPrice() : 0.0;
             PurchaseOrderItem item = PurchaseOrderItem.builder()
                     .gasTypeName(gasTypeName)
                     .inventory(inventory)
                     .quantity(qty)
                     .emptyExchangedQty(exchanged)
                     .emptyOwedQty(owed)
-                    .unitPrice(itemReq.getUnitPrice() != null ? itemReq.getUnitPrice() : 0.0)
+                    .originalUnitPrice(price)
+                    .unitPrice(price)
                     .build();
             item.calculateSubtotal();
             po.addItem(item);
@@ -397,6 +731,13 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                         .orElseThrow(() -> new BadRequestException("Không xác định được người lập đơn đặt hàng")));
     }
 
+    private User resolveUser(String username) {
+        if (username == null || username.trim().isEmpty() || userRepository == null) {
+            return null;
+        }
+        return userRepository.findByUsername(username).orElse(null);
+    }
+
     private String resolveOrderCode(String requestedCode, LocalDate orderDate) {
         if (requestedCode != null && !requestedCode.trim().isEmpty()) {
             String trimmed = requestedCode.trim();
@@ -407,5 +748,27 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         }
         String suffix = UUID.randomUUID().toString().substring(0, 6).toUpperCase();
         return "PO-" + orderDate.format(CODE_DATE_FORMAT) + "-" + suffix;
+    }
+
+    private String appendNote(String current, String extra) {
+        if (extra == null || extra.trim().isEmpty()) {
+            return current;
+        }
+        return current != null && !current.trim().isEmpty()
+                ? current + " | " + extra
+                : extra;
+    }
+
+    private String trimToNull(String value) {
+        if (value == null) return null;
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private String displayName(PurchaseOrderItem item) {
+        if (item.getGasTypeName() != null && !item.getGasTypeName().isBlank()) {
+            return item.getGasTypeName();
+        }
+        return item.getInventory() != null ? item.getInventory().getContainerType() : "?";
     }
 }

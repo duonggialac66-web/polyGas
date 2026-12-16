@@ -1,0 +1,44 @@
+flowchart TD
+    subgraph SH["Shipper - màn hình /shipper/delivery-reports"]
+        D1["Mở trang Báo cáo giao gas<br/>GET /shipper/delivery-reports/my-reports"]
+        D2["Xem danh sách phiếu giao:<br/>khách, loại bình, số lượng, tiền, thanh toán,<br/>kết quả giao, lý do thất bại, thu vỏ"]
+        D3["Bấm Tạo báo cáo"]
+        D4["Nhập form trực tiếp:<br/>khách hàng, loại bình, số lượng,<br/>vỏ rỗng thu về, đơn giá, tổng tiền,<br/>thực thu, paymentStatus, ngày, ghi chú, biên lai"]
+        D5["POST /shipper/delivery-reports"]
+        D6["Gọi API tạo phiếu giao trực tiếp"]
+        D7["Xem chi tiết phiếu<br/>GET /shipper/delivery-reports/{reportId}"]
+        D8["Đóng modal / làm mới danh sách"]
+
+        D1 --> D2
+        D2 --> D3 --> D4 --> D5
+        D2 --> D7
+        D5 --> D8 --> D1
+    end
+
+    subgraph BE["Backend DeliveryReportServiceImpl.createReport"]
+        B1["Xác thực nhân viên theo username<br/>tìm Customer, Inventory"]
+        B2{"Dữ liệu hợp lệ?<br/>quantity > 0, tồn đủ?"}
+        B3["Sinh trước reportId=UUID<br/>idempotencyKey = DELIVERY_REPORT:{reportId}:{invId}:OUT"]
+        B4["InventoryService.decreaseStock:<br/>trừ fullQuantity (EXPORT)<br/>ghi nhật ký kho, khóa bi quan"]
+        B5{"Trừ tồn thành công?"}
+        B6["Nếu emptyReturnedQty > 0:<br/>increaseEmptyQuantity (cộng vỏ rỗng)"]
+        B7["total = request.total hoặc quantity*unitPrice<br/>paymentStatus mặc định PAID<br/>reportDate mặc định hôm nay"]
+        B8["Lưu DeliveryReport, trả DeliveryReportResponse"]
+        B9["Lỗi 400/404, KHÔNG lưu phiếu"]
+
+        B1 --> B2
+        B2 -->|"Không"| B9
+        B2 -->|"Có"| B3 --> B4 --> B5
+        B5 -->|"Không"| B9
+        B5 -->|"Có"| B6 --> B7 --> B8
+    end
+
+    subgraph EFFECT["Tác động sau khi tạo phiếu"]
+        E1["Tồn bình đầy giảm theo số lượng giao"]
+        E2["Tồn vỏ rỗng tăng theo vỏ thu về"]
+        E3["Phiếu giao hiển thị trong Sổ nợ nếu DEBT"]
+        E4["Nhật ký kho có bút toán EXPORT<br/>reference DELIVERY_REPORT"]
+        B8 --> E1 & E2 & E3 & E4
+    end
+
+    D5 --> B1

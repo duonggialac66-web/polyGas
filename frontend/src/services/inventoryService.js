@@ -17,16 +17,6 @@ export const inventoryService = {
   },
 
   /**
-   * Cập nhật điều chỉnh tồn kho theo ID
-   * PUT /api/v1/inventories/{id}/stock
-   * Body: { quantity: number, type: 'IMPORT_FULL' | 'EXPORT_FULL' | 'IMPORT_EMPTY' | 'EXPORT_EMPTY' }
-   */
-  async updateStock(id, payload) {
-    const res = await apiClient.put(`/inventories/${id}/stock`, payload)
-    return { data: res?.data !== undefined ? res.data : res }
-  },
-
-  /**
    * Cập nhật cấu hình loại bình (bao gồm ảnh đại diện sản phẩm)
    * PUT /api/v1/inventories/{id}
    */
@@ -84,25 +74,6 @@ export const inventoryService = {
    */
   async deleteInventory(id) {
     const res = await apiClient.delete(`/inventories/${id}`)
-    return { data: res?.data !== undefined ? res.data : res }
-  },
-
-  /**
-   * Nhập kho linh hoạt: Tự động cộng dồn loại bình cũ hoặc tạo mới nếu là loại bình mới
-   * POST /api/v1/inventories/import-flexible
-   */
-  async importStockFlexible({ containerType, quantity, type, warningThreshold }) {
-    const trimmedName = (containerType || '').trim()
-    if (!trimmedName) {
-      throw new Error('Tên loại bình gas không được để trống!')
-    }
-
-    const res = await apiClient.post('/inventories/import-flexible', {
-      containerType: trimmedName,
-      quantity: Number(quantity) || 0,
-      type: type || 'IMPORT_FULL',
-      warningThreshold: Number(warningThreshold) || 10
-    })
     return { data: res?.data !== undefined ? res.data : res }
   }
 }
