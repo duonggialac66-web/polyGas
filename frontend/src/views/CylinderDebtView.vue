@@ -76,7 +76,7 @@
                 <th class="py-2.5 px-4">Loại Bình</th>
                 <th class="py-2.5 px-4 text-center">Số Vỏ Nợ</th>
                 <th class="py-2.5 px-4">Cập Nhật</th>
-                <th class="py-2.5 px-4 text-right">Lịch Sử</th>
+                <th class="py-2.5 px-4 text-right">Thao Tác</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
@@ -95,8 +95,14 @@
                   </span>
                 </td>
                 <td class="py-3 px-4 font-mono text-[11px] text-slate-500">{{ formatDateTime(d.lastUpdated) }}</td>
-                <td class="py-3 px-4 text-right">
-                  <button @click.stop="loadTransactions(d.customerId)" class="px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 border border-slate-300 rounded">Xem sổ</button>
+                <td class="py-3 px-4">
+                  <div class="flex items-center justify-end gap-1.5">
+                    <button
+                      @click.stop="openCollectModal(d)"
+                      class="px-2 py-1 text-[11px] font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded"
+                    >Thu vỏ</button>
+                    <button @click.stop="loadTransactions(d.customerId)" class="px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 border border-slate-300 rounded">Xem sổ</button>
+                  </div>
                 </td>
               </tr>
             </tbody>
@@ -237,6 +243,48 @@
         </form>
       </div>
     </div>
+
+    <!-- ===== Collect Modal (Thu vỏ) ===== -->
+    <div v-if="collectModal.isOpen" class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 bg-slate-900/40 backdrop-blur-xs" @click.self="collectModal.isOpen = false">
+      <div class="bg-white w-full max-w-md rounded-xl shadow-lg border border-slate-200 my-6">
+        <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-emerald-50">
+          <h3 class="text-sm font-bold text-slate-900 uppercase tracking-tight">Thu Vỏ Về Kho</h3>
+          <button @click="collectModal.isOpen = false" class="text-slate-400 hover:text-slate-600">✕</button>
+        </div>
+        <form @submit.prevent="submitCollect" class="p-5 space-y-3.5 text-xs">
+          <div class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-emerald-800">
+            Khách: <b>{{ collectModal.customerName || '—' }}</b> · Loại bình: <b>{{ collectModal.cylinderType || '—' }}</b>
+          </div>
+          <div v-if="collectModal.debtQuantity > 0" class="text-[11px] text-slate-500">
+            Khách đang nợ <b class="font-mono text-amber-700">{{ collectModal.debtQuantity }}</b> vỏ loại này.
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Số lượng thu <span class="text-rose-500">*</span></label>
+              <input v-model.number="collectModal.form.quantity" type="number" min="1" required class="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono" />
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Tình trạng vỏ</label>
+              <select v-model="collectModal.form.condition" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg">
+                <option v-for="(label, key) in CYLINDER_CONDITION_META" :key="key" :value="key">{{ label }} ({{ key }})</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Ghi chú</label>
+            <input v-model="collectModal.form.note" type="text" class="w-full px-3 py-2 border border-slate-300 rounded-lg" placeholder="VD: Thu vỏ tại quán..." />
+          </div>
+          <p v-if="collectModal.form.condition === 'GOOD'" class="text-[11px] text-emerald-700">Vỏ tốt sẽ được cộng vào tồn kho vỏ rỗng.</p>
+          <p v-else-if="collectModal.form.condition === 'DAMAGED'" class="text-[11px] text-slate-500">Vỏ hỏng được ghi nhận riêng, không cộng vào tồn vỏ rỗng.</p>
+          <p v-else class="text-[11px] text-slate-500">Vỏ lạ không cộng vào tồn vỏ rỗng và không trừ công nợ loại chuẩn.</p>
+          <div v-if="collectModal.error" class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-rose-700">{{ collectModal.error }}</div>
+          <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+            <button type="button" @click="collectModal.isOpen = false" class="px-3.5 py-1.5 text-slate-600 hover:bg-slate-100 rounded-lg font-semibold">Hủy</button>
+            <button type="submit" :disabled="collectModal.submitting" class="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-lg font-semibold">{{ collectModal.submitting ? 'Đang lưu...' : 'Thu Vỏ' }}</button>
+          </div>
+        </form>
+      </div>
+    </div>
   </EmployeeLayout>
 </template>
 
@@ -270,6 +318,11 @@ const recordModal = reactive({
 const reconcileModal = reactive({
   isOpen: false, submitting: false, error: '',
   form: { customerId: '', cylinderType: '', actualQuantity: 0, reason: '' }
+})
+const collectModal = reactive({
+  isOpen: false, submitting: false, error: '',
+  customerId: '', customerName: '', cylinderType: '', debtQuantity: 0,
+  form: { quantity: 1, condition: 'GOOD', note: '' }
 })
 
 const owingCustomers = computed(() => new Set(debts.value.filter(d => Number(d.debtQuantity) > 0).map(d => d.customerId)).size)
@@ -367,6 +420,26 @@ function openReconcileModal() {
   reconcileModal.isOpen = true
 }
 
+/** Tra inventoryId từ loại bình để backend liên kết giao dịch với kho. */
+function inventoryIdFor(cylinderType) {
+  const inv = inventories.value.find(i => i.containerType === cylinderType)
+  return inv?.id || null
+}
+
+function openCollectModal(debt) {
+  collectModal.error = ''
+  collectModal.customerId = debt.customerId
+  collectModal.customerName = debt.customerName || ''
+  collectModal.cylinderType = debt.cylinderType || ''
+  collectModal.debtQuantity = Number(debt.debtQuantity) || 0
+  collectModal.form = {
+    quantity: Math.max(1, Number(debt.debtQuantity) || 1),
+    condition: 'GOOD',
+    note: ''
+  }
+  collectModal.isOpen = true
+}
+
 async function submitRecord() {
   recordModal.error = ''
   recordModal.submitting = true
@@ -374,6 +447,7 @@ async function submitRecord() {
     const f = recordModal.form
     await cylinderService.record({
       customerId: f.customerId,
+      inventoryId: inventoryIdFor(f.cylinderType),
       cylinderType: f.cylinderType,
       type: f.type,
       condition: f.type === 'RETURN_IN' ? f.condition : null,
@@ -385,6 +459,7 @@ async function submitRecord() {
     recordModal.isOpen = false
     showToast('Đã ghi nhận giao dịch vỏ')
     await fetchDebts()
+    await fetchInventories()
     await loadTransactions(f.customerId)
   } catch (err) {
     recordModal.error = err.message || 'Ghi nhận giao dịch vỏ thất bại'
@@ -412,6 +487,37 @@ async function submitReconcile() {
     reconcileModal.error = err.message || 'Đối chiếu công nợ vỏ thất bại'
   } finally {
     reconcileModal.submitting = false
+  }
+}
+
+async function submitCollect() {
+  collectModal.error = ''
+  collectModal.submitting = true
+  try {
+    const f = collectModal.form
+    const quantity = Number(f.quantity)
+    await cylinderService.record({
+      customerId: collectModal.customerId,
+      inventoryId: inventoryIdFor(collectModal.cylinderType),
+      cylinderType: collectModal.cylinderType,
+      type: 'RETURN_IN',
+      condition: f.condition,
+      quantity,
+      amount: null,
+      note: f.note?.trim() || null,
+      idempotencyKey: `cyl-return-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+    })
+    collectModal.isOpen = false
+    showToast(f.condition === 'GOOD'
+      ? `Đã thu ${quantity} vỏ tốt và cộng vào tồn kho`
+      : `Đã thu ${quantity} vỏ`)
+    await fetchDebts()
+    await fetchInventories()
+    if (selectedCustomerId.value) await loadTransactions(selectedCustomerId.value)
+  } catch (err) {
+    collectModal.error = err.message || 'Thu vỏ thất bại'
+  } finally {
+    collectModal.submitting = false
   }
 }
 

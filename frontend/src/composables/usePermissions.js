@@ -18,6 +18,9 @@ import {
 
 // Store current user's permissions (fetched from backend)
 const userPermissions = ref([])
+// Cờ đánh dấu đã nạp xong danh sách quyền từ backend hay chưa.
+// Khi chưa nạp xong, coi như chưa có quyền để tránh hiển thị nhầm toàn bộ menu.
+const permissionsLoaded = ref(false)
 
 /**
  * Set the current user's permissions
@@ -25,6 +28,22 @@ const userPermissions = ref([])
  */
 export function setUserPermissions(permissions) {
   userPermissions.value = permissions || []
+  permissionsLoaded.value = true
+}
+
+/**
+ * Đánh dấu chưa nạp quyền (dùng khi đăng xuất / đổi tài khoản)
+ */
+export function resetPermissions() {
+  userPermissions.value = []
+  permissionsLoaded.value = false
+}
+
+/**
+ * Đã nạp xong danh sách quyền từ backend chưa
+ */
+export function arePermissionsLoaded() {
+  return permissionsLoaded.value
 }
 
 /**
@@ -42,23 +61,14 @@ export function getUserPermissions() {
  */
 export function hasPermission(permission) {
   if (!permission) return false
-  
-  // ADMIN and OWNER roles have all permissions
-  const role = getRole()
-  if (role === 'ADMIN' || role === 'ROLE_ADMIN' || role === 'OWNER' || role === 'ROLE_OWNER') {
-    return true
-  }
-  
-  // For regular users: check permissions
-  // If permissions haven't loaded, allow temporarily to prevent blank screen
-  // The router guard will handle actual access control
-  if (userPermissions.value.length === 0) {
-    // Check if we're still loading (initial state)
-    // Allow access temporarily, will be validated by backend
-    return true
-  }
-  
-  // Check in user's permission list
+
+  // Chưa nạp xong danh sách quyền từ backend → chưa có quyền nào.
+  // Tránh hiển thị nhầm toàn bộ menu khi mảng quyền còn rỗng.
+  if (!permissionsLoaded.value) return false
+
+  // Quyết định hoàn toàn dựa trên danh sách quyền thật từ backend.
+  // Vai trò legacy (User.role) không dùng để mở quyền — nhiều tài khoản
+  // legacy là ADMIN nhưng vai trò RBAC chỉ có tập quyền hạn chế.
   const normalizedPermission = permission.replace(/^PERM_/, '')
   return userPermissions.value.some(p => {
     const normalized = p.replace(/^PERM_/, '')

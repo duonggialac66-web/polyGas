@@ -15,6 +15,13 @@
 
       <div class="flex items-center gap-2 self-start sm:self-auto">
         <button
+          @click="openCreateModal"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg transition-colors"
+        >
+          <ShopIcon name="package" size="sm" />
+          <span>Tạo đơn</span>
+        </button>
+        <button
           @click="loadAll"
           class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition-colors"
         >
@@ -47,7 +54,7 @@
       </div>
 
       <div class="bg-white border border-slate-200 p-4 rounded-xl shadow-2xs">
-        <div class="text-[11px] font-semibold tracking-wider text-amber-700 uppercase mb-1">Chờ Báo Giá</div>
+        <div class="text-[11px] font-semibold tracking-wider text-amber-700 uppercase mb-1">Chờ Cập Nhật Giá</div>
         <div class="text-2xl font-bold font-mono text-amber-700">
           {{ stats.pending }} <span class="text-xs font-normal text-slate-500">đơn</span>
         </div>
@@ -214,12 +221,12 @@
             <td class="py-3 px-4">
               <div class="flex items-center justify-end gap-1 whitespace-nowrap">
                 <button
-                  v-if="order.status === 'QUOTE_REQUESTED'"
+                  v-if="['QUOTE_REQUESTED', 'PENDING'].includes(order.status)"
                   @click="openQuoteModal(order)"
                   :disabled="savingId === order.id"
                   class="px-2 py-1 text-[11px] font-semibold text-violet-700 hover:bg-violet-50 border border-violet-200 rounded transition-colors disabled:opacity-50"
                 >
-                  Báo giá
+                  Cập nhật giá
                 </button>
                 <button
                   v-if="['PENDING', 'CONFIRMED', 'FAILED'].includes(order.status)"
@@ -313,11 +320,6 @@
             <span class="font-semibold">Khách hàng đã từ chối báo giá.</span>
           </div>
 
-          <div v-else-if="detail.order.status === 'PARTIALLY_DELIVERED'" class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
-            <span class="font-semibold">Đơn đã giao một phần.</span>
-            Phần còn lại chờ shipper giao bù qua chức năng hoàn thành giao hàng.
-          </div>
-
           <div v-else-if="detail.order.status === 'FAILED'" class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
             <span class="font-semibold">Giao hàng thất bại.</span>
             Có thể phân công lại shipper hoặc huỷ đơn.
@@ -382,12 +384,12 @@
         <div class="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-end gap-2">
           <template v-if="!isTerminal(detail.order.status)">
             <button
-              v-if="detail.order.status === 'QUOTE_REQUESTED'"
+              v-if="['QUOTE_REQUESTED', 'PENDING'].includes(detail.order.status)"
               @click="openQuoteModal(detail.order)"
               :disabled="savingId === detail.order.id"
               class="px-3 py-1.5 bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50"
             >
-              Báo Giá
+              Cập Nhật Giá
             </button>
             <button
               v-if="['PENDING', 'CONFIRMED', 'FAILED'].includes(detail.order.status)"
@@ -471,7 +473,7 @@
             </select>
             <p v-if="assignModal.error" class="text-rose-600 mt-1 font-medium">{{ assignModal.error }}</p>
             <p v-if="!staff.length" class="text-amber-700 bg-amber-50 border border-amber-200 rounded p-2 mt-2">
-              Chưa có nhân viên ACTIVE. Vào màn hình <span class="font-semibold">Nhân Sự</span> để thêm tài khoản giao hàng.
+              Chưa có nhân viên nào có vai trò giao hàng (SHIPPER). Vào màn hình <span class="font-semibold">Vai Trò</span> để gán vai trò SHIPPER cho nhân viên.
             </p>
           </div>
 
@@ -559,7 +561,7 @@
       <div class="bg-white w-full max-w-lg rounded-xl shadow-lg border border-slate-200 my-6">
         <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
           <div class="flex items-center gap-2">
-            <h3 class="text-sm font-bold text-slate-900 uppercase tracking-tight">Báo Giá Đơn {{ quoteModal.order.orderCode }}</h3>
+            <h3 class="text-sm font-bold text-slate-900 uppercase tracking-tight">Cập Nhật Giá Đơn {{ quoteModal.order.orderCode }}</h3>
           </div>
           <button @click="quoteModal.isOpen = false" class="text-slate-400 hover:text-slate-600" aria-label="Đóng">
             <ShopIcon name="close" size="sm" />
@@ -589,10 +591,13 @@
                     <input
                       v-model.number="item.unitPrice"
                       type="number"
-                      min="0"
-                      class="w-28 px-2 py-1 border border-slate-300 rounded text-right font-mono text-slate-900 focus:outline-none focus:border-slate-800"
+                      class="w-28 px-2 py-1 border rounded text-right font-mono text-slate-900 focus:outline-none focus:border-slate-800"
+                      :class="quoteFieldError(idx) ? 'border-rose-400 bg-rose-50' : 'border-slate-300'"
                       placeholder="Nhập đơn giá"
                     />
+                    <p v-if="quoteFieldError(idx)" class="mt-1 text-[11px] text-rose-600 font-medium text-right">
+                      {{ quoteFieldError(idx) }}
+                    </p>
                   </td>
                 </tr>
               </tbody>
@@ -622,7 +627,175 @@
               :disabled="savingId === quoteModal.order.id"
               class="px-3.5 py-1.5 bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white text-xs font-semibold rounded-lg transition-colors"
             >
-              {{ savingId === quoteModal.order.id ? 'Đang gửi...' : 'Gửi Báo Giá' }}
+              {{ savingId === quoteModal.order.id ? 'Đang gửi...' : 'Cập Nhật Giá' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ===== Create Modal ===== -->
+    <div
+      v-if="createModal.isOpen"
+      class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 bg-slate-900/40 backdrop-blur-xs"
+      @click.self="createModal.isOpen = false"
+    >
+      <div class="bg-white w-full max-w-2xl rounded-xl shadow-lg border border-slate-200 my-6">
+        <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+          <h3 class="text-sm font-bold text-slate-900 uppercase tracking-tight">Tạo Đơn Hàng</h3>
+          <button @click="createModal.isOpen = false" class="text-slate-400 hover:text-slate-600" aria-label="Đóng">
+            <ShopIcon name="close" size="sm" />
+          </button>
+        </div>
+
+        <form @submit.prevent="submitCreate" class="p-5 space-y-4 text-xs">
+          <!-- Khách hàng -->
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Khách Hàng <span class="text-rose-500">*</span></label>
+            <select
+              v-model="createModal.customerId"
+              @change="onCreateCustomerChange"
+              class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-slate-800 font-medium"
+            >
+              <option value="">— Chọn khách hàng —</option>
+              <option v-for="c in customers" :key="c.id" :value="c.id">
+                {{ c.name }}{{ c.phone ? ' · ' + c.phone : '' }}
+              </option>
+            </select>
+          </div>
+
+          <!-- Địa chỉ giao -->
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Địa Chỉ Giao Hàng <span class="text-rose-500">*</span></label>
+            <input
+              v-model="createModal.deliveryAddress"
+              type="text"
+              placeholder="Số nhà, đường, phường/xã, quận/huyện..."
+              class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-slate-800"
+            />
+          </div>
+
+          <!-- Sản phẩm & đơn giá -->
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="font-semibold text-slate-700">Sản Phẩm & Đơn Giá <span class="text-rose-500">*</span></label>
+              <button
+                type="button"
+                @click="addCreateLine"
+                class="text-[11px] font-semibold text-slate-700 hover:text-slate-900 border border-slate-200 hover:bg-slate-50 rounded px-2 py-1 transition-colors"
+              >
+                + Thêm dòng
+              </button>
+            </div>
+            <div class="rounded-lg border border-slate-200 overflow-hidden">
+              <table class="w-full text-xs text-left">
+                <thead class="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500 border-b border-slate-200">
+                  <tr>
+                    <th class="py-2 px-3">Loại Bình</th>
+                    <th class="py-2 px-3 text-center w-20">SL</th>
+                    <th class="py-2 px-3 text-right w-32">Đơn Giá (₫)</th>
+                    <th class="py-2 px-3 w-10"></th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  <tr v-for="(line, idx) in createModal.items" :key="idx">
+                    <td class="py-2 px-3">
+                      <select
+                        v-model="line.inventoryId"
+                        @change="onCreateInventoryChange(line)"
+                        class="w-full px-2 py-1 border border-slate-300 rounded focus:outline-none focus:border-slate-800"
+                      >
+                        <option value="">— Chọn bình —</option>
+                        <option v-for="inv in inventories" :key="inv.id" :value="inv.id">
+                          {{ inv.containerType }}
+                        </option>
+                      </select>
+                    </td>
+                    <td class="py-2 px-3">
+                      <input
+                        v-model.number="line.quantity"
+                        type="number"
+                        min="1"
+                        class="w-full px-2 py-1 border border-slate-300 rounded text-center font-mono focus:outline-none focus:border-slate-800"
+                      />
+                    </td>
+                    <td class="py-2 px-3">
+                      <input
+                        v-model.number="line.unitPrice"
+                        type="number"
+                        min="0"
+                        placeholder="0"
+                        class="w-full px-2 py-1 border border-slate-300 rounded text-right font-mono focus:outline-none focus:border-slate-800"
+                      />
+                    </td>
+                    <td class="py-2 px-3 text-center">
+                      <button
+                        type="button"
+                        @click="removeCreateLine(idx)"
+                        :disabled="createModal.items.length <= 1"
+                        class="text-slate-400 hover:text-rose-600 disabled:opacity-30"
+                        aria-label="Xoá dòng"
+                      >
+                        <ShopIcon name="close" size="sm" />
+                      </button>
+                    </td>
+                  </tr>
+                </tbody>
+                <tfoot class="bg-slate-50 border-t border-slate-200">
+                  <tr>
+                    <td colspan="2" class="py-2 px-3 text-right text-[11px] font-semibold text-slate-600">Tổng cộng</td>
+                    <td class="py-2 px-3 text-right font-mono font-bold text-slate-900">{{ formatCurrency(createTotal) }}</td>
+                    <td></td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+
+          <!-- Phân công shipper (tuỳ chọn) -->
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Phân Công Shipper (tuỳ chọn)</label>
+            <select
+              v-model="createModal.assignedEmployeeId"
+              class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-slate-800 font-medium"
+            >
+              <option value="">— Chưa phân công —</option>
+              <option v-for="emp in staff" :key="emp.id" :value="emp.id">
+                {{ emp.name }}{{ emp.phone ? ' · ' + emp.phone : '' }}
+              </option>
+            </select>
+            <p v-if="!staff.length" class="text-amber-700 bg-amber-50 border border-amber-200 rounded p-2 mt-2">
+              Chưa có nhân viên nào có vai trò giao hàng (SHIPPER). Vào màn hình <span class="font-semibold">Vai Trò</span> để gán vai trò SHIPPER cho nhân viên.
+            </p>
+          </div>
+
+          <!-- Ghi chú -->
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Ghi Chú</label>
+            <textarea
+              v-model="createModal.notes"
+              rows="2"
+              placeholder="Yêu cầu riêng của khách, giờ giao mong muốn..."
+              class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-slate-800"
+            ></textarea>
+          </div>
+
+          <p v-if="createModal.error" class="text-rose-600 font-medium">{{ createModal.error }}</p>
+
+          <div class="flex items-center justify-end gap-2 pt-1">
+            <button
+              type="button"
+              @click="createModal.isOpen = false"
+              class="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-semibold rounded-lg transition-colors"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              :disabled="createModal.saving"
+              class="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-semibold rounded-lg transition-colors"
+            >
+              {{ createModal.saving ? 'Đang tạo...' : 'Tạo Đơn Hàng' }}
             </button>
           </div>
         </form>
@@ -636,18 +809,16 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import EmployeeLayout from '../components/layout/EmployeeLayout.vue'
 import ShopIcon from '../components/shop/ShopIcon.vue'
 import customerOrderService, { orderStatusMeta, ORDER_PROGRESS_STEPS } from '../services/customerOrderService.js'
-import userService from '../services/userService.js'
+import customerService from '../services/customerService.js'
+import inventoryService from '../services/inventoryService.js'
 import { formatCurrency, formatDateTime } from '../utils/shop.js'
 
 const tabs = [
   { value: 'ALL', label: 'Tất cả' },
-  { value: 'QUOTE_REQUESTED', label: 'Chờ báo giá' },
-  { value: 'QUOTED', label: 'Đã báo giá' },
-  { value: 'CONFIRMED', label: 'Đã xác nhận' },
-  { value: 'PENDING', label: 'Chờ xác nhận' },
+  { value: 'QUOTE_REQUESTED', label: 'Chờ cập nhật giá' },
+  { value: 'PENDING', label: 'Chờ phân công' },
   { value: 'ASSIGNED', label: 'Đã phân công' },
   { value: 'DELIVERING', label: 'Đang giao' },
-  { value: 'PARTIALLY_DELIVERED', label: 'Giao một phần' },
   { value: 'COMPLETED', label: 'Hoàn thành' },
   { value: 'FAILED', label: 'Giao thất bại' },
   { value: 'REJECTED', label: 'Đã từ chối' },
@@ -655,6 +826,9 @@ const tabs = [
 ]
 
 const TERMINAL = ['COMPLETED', 'CANCELLED', 'REJECTED']
+
+/** Đơn giá tối thiểu khi cập nhật giá đơn (đồng) — khớp ràng buộc backend */
+const MIN_QUOTE_UNIT_PRICE = 1000
 
 const orders = ref([])
 const staff = ref([])
@@ -667,7 +841,20 @@ const filters = reactive({ status: 'ALL', fromDate: '', toDate: '', keyword: '' 
 const detail = reactive({ isOpen: false, order: null })
 const assignModal = reactive({ isOpen: false, order: null, employeeId: '', error: '' })
 const cancelModal = reactive({ isOpen: false, order: null, reason: '', error: '' })
-const quoteModal = reactive({ isOpen: false, order: null, items: [], error: '' })
+const quoteModal = reactive({ isOpen: false, order: null, items: [], error: '', fieldErrors: {} })
+const createModal = reactive({
+  isOpen: false,
+  saving: false,
+  error: '',
+  customerId: '',
+  assignedEmployeeId: '',
+  deliveryAddress: '',
+  notes: '',
+  items: []
+})
+
+const customers = ref([])
+const inventories = ref([])
 
 let toastTimer = null
 
@@ -712,6 +899,10 @@ const stats = computed(() => {
     completedAmount: sum(completed, o => o.totalAmount)
   }
 })
+
+const createTotal = computed(() =>
+  createModal.items.reduce((sum, line) => sum + (Number(line.unitPrice) || 0) * (Number(line.quantity) || 0), 0)
+)
 
 function bottlesOf(order) {
   return (order?.items || []).reduce((total, item) => total + (Number(item.quantity) || 0), 0)
@@ -770,6 +961,7 @@ function openCancel(order) {
 function openQuoteModal(order) {
   quoteModal.order = order
   quoteModal.error = ''
+  quoteModal.fieldErrors = {}
   quoteModal.items = (order.items || []).map(item => ({
     inventoryId: item.inventoryId,
     containerType: item.containerType || '—',
@@ -781,18 +973,29 @@ function openQuoteModal(order) {
 
 async function submitQuote() {
   if (!quoteModal.order) return
-  const invalidItem = quoteModal.items.find(i => !i.unitPrice || i.unitPrice <= 0)
-  if (invalidItem) {
-    quoteModal.error = `Vui lòng nhập đơn giá cho ${invalidItem.containerType}`
+  quoteModal.error = ''
+  quoteModal.fieldErrors = {}
+
+  // Bắt lỗi đơn giá tối thiểu 1.000 ₫ ngay tại ô nhập
+  const fieldErrors = {}
+  quoteModal.items.forEach((item, idx) => {
+    const price = Number(item.unitPrice)
+    if (item.unitPrice === '' || item.unitPrice === null || Number.isNaN(price) || price < MIN_QUOTE_UNIT_PRICE) {
+      fieldErrors[`items[${idx}].unitPrice`] = 'Đơn giá phải từ 1.000 ₫ trở lên'
+    }
+  })
+  if (Object.keys(fieldErrors).length) {
+    quoteModal.fieldErrors = fieldErrors
+    quoteModal.error = 'Vui lòng nhập đơn giá từ 1.000 ₫ trở lên cho mọi sản phẩm'
     return
   }
-  quoteModal.error = ''
+
   savingId.value = quoteModal.order.id
   try {
     const payload = {
       items: quoteModal.items.map(i => ({
         inventoryId: i.inventoryId,
-        unitPrice: Number(i.unitPrice) || 0
+        unitPrice: i.unitPrice === '' || i.unitPrice === null ? null : Number(i.unitPrice)
       }))
     }
     const updated = await customerOrderService.submitQuote(quoteModal.order.id, payload)
@@ -800,12 +1003,20 @@ async function submitQuote() {
     if (index >= 0) orders.value[index] = updated
     if (detail.order && detail.order.id === updated.id) detail.order = updated
     quoteModal.isOpen = false
-    showToast(`Đã báo giá đơn ${quoteModal.order.orderCode}`)
+    showToast(`Đã cập nhật giá đơn ${quoteModal.order.orderCode}`)
   } catch (err) {
-    quoteModal.error = err.message || 'Không gửi được báo giá'
+    // Lỗi validation từ DTO backend: map theo từng dòng sản phẩm (items[idx].unitPrice)
+    quoteModal.fieldErrors = err.fieldErrors || {}
+    quoteModal.error = err.message || 'Không cập nhật được giá'
   } finally {
     savingId.value = null
   }
+}
+
+/** Lấy thông báo lỗi của ô đơn giá theo dòng, do DTO backend trả về (fieldErrors) */
+function quoteFieldError(idx) {
+  const errors = quoteModal.fieldErrors || {}
+  return errors[`items[${idx}].unitPrice`] || ''
 }
 
 async function fetchOrders() {
@@ -821,12 +1032,29 @@ async function fetchOrders() {
 
 async function fetchStaff() {
   try {
-    const result = await userService.getUsers({ role: 'EMPLOYEE', status: 'ACTIVE' })
-    staff.value = Array.isArray(result?.data) ? result.data : []
+    // Chỉ lấy nhân viên đang giữ vai trò giao hàng (mã vai trò SHIPPER)
+    staff.value = await customerOrderService.getAssignableShippers()
   } catch (err) {
     // Không chặn màn hình: chỉ ẩn danh sách shipper kèm thông báo
     staff.value = []
     console.warn('Không tải được danh sách shipper:', err?.message || err)
+  }
+}
+
+async function fetchCustomers() {
+  try {
+    customers.value = (await customerService.getCustomers()) || []
+  } catch (err) {
+    console.warn('Không tải được danh sách khách hàng:', err?.message || err)
+  }
+}
+
+async function fetchInventories() {
+  try {
+    const result = await inventoryService.getInventories()
+    inventories.value = Array.isArray(result?.data) ? result.data : []
+  } catch (err) {
+    console.warn('Không tải được danh mục bình gas:', err?.message || err)
   }
 }
 
@@ -897,6 +1125,92 @@ async function submitCancel() {
   cancelModal.error = ''
   const updated = await changeStatus(cancelModal.order, { status: 'CANCELLED', cancelReason: reason }, 'Đã huỷ đơn hàng')
   if (updated) cancelModal.isOpen = false
+}
+
+function openCreateModal() {
+  createModal.customerId = ''
+  createModal.assignedEmployeeId = ''
+  createModal.deliveryAddress = ''
+  createModal.notes = ''
+  createModal.error = ''
+  createModal.saving = false
+  createModal.items = [{ inventoryId: '', quantity: 1, unitPrice: 0 }]
+  createModal.isOpen = true
+  if (!customers.value.length) fetchCustomers()
+  if (!inventories.value.length) fetchInventories()
+}
+
+function addCreateLine() {
+  createModal.items.push({ inventoryId: '', quantity: 1, unitPrice: 0 })
+}
+
+function removeCreateLine(index) {
+  if (createModal.items.length <= 1) return
+  createModal.items.splice(index, 1)
+}
+
+/** Chọn khách → tự điền địa chỉ giao mặc định theo hồ sơ khách */
+function onCreateCustomerChange() {
+  const customer = customers.value.find(c => c.id === createModal.customerId)
+  if (customer?.address) createModal.deliveryAddress = customer.address
+}
+
+/** Chọn loại bình → gợi ý đơn giá mặc định của kho khi admin chưa nhập giá */
+function onCreateInventoryChange(line) {
+  const inv = inventories.value.find(i => i.id === line.inventoryId)
+  if (inv && !(Number(line.unitPrice) > 0)) {
+    line.unitPrice = Number(inv.defaultMinPrice) || 0
+  }
+}
+
+async function submitCreate() {
+  if (createModal.saving) return
+  if (!createModal.customerId) {
+    createModal.error = 'Vui lòng chọn khách hàng'
+    return
+  }
+  const address = createModal.deliveryAddress.trim()
+  if (address.length < 5) {
+    createModal.error = 'Địa chỉ giao hàng phải từ 5 ký tự'
+    return
+  }
+  if (!createModal.items.length) {
+    createModal.error = 'Đơn phải có ít nhất 1 sản phẩm'
+    return
+  }
+  const missing = createModal.items.find(line => !line.inventoryId || !(Number(line.quantity) >= 1))
+  if (missing) {
+    createModal.error = 'Vui lòng chọn loại bình và nhập số lượng cho mọi dòng'
+    return
+  }
+  const unpriced = createModal.items.find(line => !(Number(line.unitPrice) > 0))
+  if (unpriced) {
+    createModal.error = 'Vui lòng nhập đơn giá cho mọi sản phẩm'
+    return
+  }
+  createModal.error = ''
+  createModal.saving = true
+  try {
+    const payload = {
+      customerId: createModal.customerId,
+      assignedEmployeeId: createModal.assignedEmployeeId || null,
+      deliveryAddress: address,
+      notes: createModal.notes.trim() || null,
+      items: createModal.items.map(line => ({
+        inventoryId: line.inventoryId,
+        quantity: Number(line.quantity) || 0,
+        unitPrice: Number(line.unitPrice) || 0
+      }))
+    }
+    const created = await customerOrderService.createOrder(payload)
+    orders.value = [created, ...orders.value]
+    createModal.isOpen = false
+    showToast(`Đã tạo đơn ${created.orderCode}`)
+  } catch (err) {
+    createModal.error = err.message || 'Không tạo được đơn hàng'
+  } finally {
+    createModal.saving = false
+  }
 }
 
 onMounted(loadAll)

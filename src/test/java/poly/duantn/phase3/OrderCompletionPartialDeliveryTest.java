@@ -3,12 +3,10 @@ package poly.duantn.phase3;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import poly.duantn.dto.CompleteOrderRequest;
-import poly.duantn.dto.DeliveredItemRequest;
 import poly.duantn.dto.DeliveryReportResponse;
 import poly.duantn.entity.Customer;
 import poly.duantn.entity.CustomerOrderEntity;
@@ -33,7 +31,6 @@ import poly.duantn.service.NotificationService;
 import poly.duantn.service.PaymentService;
 import poly.duantn.service.impl.OrderCompletionServiceImpl;
 
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -42,7 +39,8 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 /**
- * Phase 3 - P3-6: Giao một phần, giao thất bại hoàn kho, giao bù.
+ * Hoàn thành đơn khách: luôn giao đủ số lượng đặt, trạng thái thanh toán tự suy từ số tiền thực nhận,
+ * giao thất bại hoàn kho. Không còn khái niệm giao một phần.
  */
 @ExtendWith(MockitoExtension.class)
 class OrderCompletionPartialDeliveryTest {
@@ -59,34 +57,33 @@ class OrderCompletionPartialDeliveryTest {
     @InjectMocks private OrderCompletionServiceImpl service;
 
     @Test
-    @DisplayName("TC-P3-6: Giao 2/3 bình → PARTIALLY_DELIVERED, chỉ trừ tồn 2, thu tiền 2")
-    void partialDelivery_deductsOnlyDeliveredQuantity() {
+    @DisplayName("Giao đủ số lượng đặt, thu thiếu tiền → COMPLETED + paymentStatus DEBT (tự suy)")
+    void deliveryUnderpaid_marksDebtAndCompleted() {
         UUID orderId = UUID.randomUUID();
         User shipper = User.builder().id(UUID.randomUUID()).username("shipper01").name("Shipper").build();
         Inventory inventory = Inventory.builder().id(UUID.randomUUID())
                 .containerType("12kg").fullQuantity(10).emptyQuantity(0).build();
         CustomerOrderEntity order = buildOrder(orderId, shipper, inventory, 3, 100_000.0);
-        UUID itemId = order.getItems().get(0).getId();
 
         CompleteOrderRequest request = CompleteOrderRequest.builder()
                 .paymentStatus(PaymentStatus.PAID)
-                .deliveredItems(List.of(DeliveredItemRequest.builder()
-                        .orderItemId(itemId).deliveredQuantity(2).build()))
+                .actualReceived(200_000.0)
                 .build();
 
         stubHappyPath(order, shipper, inventory);
 
         DeliveryReportResponse response = service.complete(orderId, request, "shipper01");
 
-        assertEquals(CustomerOrderStatus.PARTIALLY_DELIVERED, order.getStatus());
-        assertEquals(8, inventory.getFullQuantity());
+        assertEquals(CustomerOrderStatus.COMPLETED, order.getStatus());
+        assertEquals(7, inventory.getFullQuantity());
         assertNotNull(response);
-        assertEquals(2, response.getQuantity());
-        assertEquals(200_000.0, response.getTotal(), 0.001);
-        assertEquals(DeliveryResult.PARTIALLY_DELIVERED, response.getDeliveryResult());
+        assertEquals(3, response.getQuantity());
+        assertEquals(300_000.0, response.getTotal(), 0.001);
+        assertEquals(DeliveryResult.DELIVERED, response.getDeliveryResult());
+        assertEquals(PaymentStatus.DEBT, response.getPaymentStatus());
 
         verify(inventoryService).decreaseStock(
-                eq("12kg"), eq(2), eq(InventoryTransactionType.EXPORT),
+                eq("12kg"), eq(3), eq(InventoryTransactionType.EXPORT),
                 eq(InventoryReferenceType.CUSTOMER_ORDER), eq(orderId.toString()),
                 eq("ORDER_COMPLETE:" + orderId + ":" + inventory.getId()),
                 anyString(), eq(shipper.getId()));
@@ -96,7 +93,30 @@ class OrderCompletionPartialDeliveryTest {
     }
 
     @Test
-    @DisplayName("TC-P3-6: Giao thất bại → FAILED, hoàn kho qua ORDER_RETURN, không tạo report")
+    @DisplayName("Giao đủ số lượng đặt, thu đủ tiền → paymentStatus PAID (tự suy)")
+    void deliveryFullyPaid_marksPaid() {
+        UUID orderId = UUID.randomUUID();
+        User shipper = User.builder().id(UUID.randomUUID()).username("shipper01").name("Shipper").build();
+        Inventory inventory = Inventory.builder().id(UUID.randomUUID())
+                .containerType("12kg").fullQuantity(10).emptyQuantity(0).build();
+        CustomerOrderEntity order = buildOrder(orderId, shipper, inventory, 2, 100_000.0);
+
+        CompleteOrderRequest request = CompleteOrderRequest.builder()
+                .paymentStatus(PaymentStatus.PAID)
+                .actualReceived(200_000.0)
+                .build();
+
+        stubHappyPath(order, shipper, inventory);
+
+        DeliveryReportResponse response = service.complete(orderId, request, "shipper01");
+
+        assertEquals(CustomerOrderStatus.COMPLETED, order.getStatus());
+        assertEquals(8, inventory.getFullQuantity());
+        assertEquals(PaymentStatus.PAID, response.getPaymentStatus());
+    }
+
+    @Test
+    @DisplayName("Giao thất bại → FAILED, hoàn kho qua ORDER_RETURN, không tạo report")
     void failedDelivery_returnsStockAndWritesNoReport() {
         UUID orderId = UUID.randomUUID();
         User shipper = User.builder().id(UUID.randomUUID()).username("shipper01").name("Shipper").build();
@@ -132,37 +152,7 @@ class OrderCompletionPartialDeliveryTest {
     }
 
     @Test
-    @DisplayName("TC-P3-6: Giao bù nốt 1 bình → COMPLETED, khóa idempotency có hậu tố R")
-    void redelivery_completesOrderWithUniqueKey() {
-        UUID orderId = UUID.randomUUID();
-        User shipper = User.builder().id(UUID.randomUUID()).username("shipper01").name("Shipper").build();
-        Inventory inventory = Inventory.builder().id(UUID.randomUUID())
-                .containerType("12kg").fullQuantity(8).build();
-        CustomerOrderEntity order = buildOrder(orderId, shipper, inventory, 3, 100_000.0);
-        order.setStatus(CustomerOrderStatus.PARTIALLY_DELIVERED);
-        UUID itemId = order.getItems().get(0).getId();
-
-        CompleteOrderRequest request = CompleteOrderRequest.builder()
-                .paymentStatus(PaymentStatus.PAID)
-                .deliveredItems(List.of(DeliveredItemRequest.builder()
-                        .orderItemId(itemId).deliveredQuantity(1).build()))
-                .build();
-
-        stubHappyPath(order, shipper, inventory);
-        when(deliveryReportRepository.countByCustomerOrderId(orderId)).thenReturn(1L);
-
-        service.complete(orderId, request, "shipper01");
-
-        assertEquals(CustomerOrderStatus.COMPLETED, order.getStatus());
-        assertEquals(7, inventory.getFullQuantity());
-        verify(inventoryService).decreaseStock(
-                eq("12kg"), eq(1), eq(InventoryTransactionType.EXPORT), any(), eq(orderId.toString()),
-                eq("ORDER_COMPLETE:" + orderId + ":" + inventory.getId() + ":R2"),
-                anyString(), eq(shipper.getId()));
-    }
-
-    @Test
-    @DisplayName("TC-P3-6: Giao đủ 100 bình ghi report DELIVERED và COMPLETED")
+    @DisplayName("Giao đủ 100 bình → COMPLETED, trừ sạch tồn, ghi report DELIVERED")
     void fullDelivery_marksCompleted() {
         UUID orderId = UUID.randomUUID();
         User shipper = User.builder().id(UUID.randomUUID()).username("shipper01").name("Shipper").build();
@@ -171,7 +161,7 @@ class OrderCompletionPartialDeliveryTest {
         CustomerOrderEntity order = buildOrder(orderId, shipper, inventory, 100, 500_000.0);
 
         CompleteOrderRequest request = CompleteOrderRequest.builder()
-                .paymentStatus(PaymentStatus.DEBT)
+                .paymentStatus(PaymentStatus.PAID)
                 .build();
 
         stubHappyPath(order, shipper, inventory);
@@ -182,6 +172,7 @@ class OrderCompletionPartialDeliveryTest {
         assertEquals(0, inventory.getFullQuantity());
         assertEquals(DeliveryResult.DELIVERED, response.getDeliveryResult());
         assertEquals(100, response.getQuantity());
+        assertEquals(PaymentStatus.DEBT, response.getPaymentStatus());
         verify(paymentService, never()).recordCollection(any(), any(), any(), any(), any(), any(), any());
     }
 

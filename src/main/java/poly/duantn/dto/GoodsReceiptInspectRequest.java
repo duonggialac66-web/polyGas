@@ -60,5 +60,11 @@ public class GoodsReceiptInspectRequest implements Serializable {
         /** Số vỏ nợ phát sinh với NCC theo dòng — tuỳ chọn, mặc định 0 */
         @Min(value = 0, message = "Số vỏ nợ không được âm")
         private Integer emptyOwed;
+
+        /**
+         * Lý do NCC giao thiếu (tuỳ chọn, ghi khi kiểm đếm phát hiện thiếu).
+         * Khi có lý do thiếu, sau xác nhận nhập kho đơn đặt hàng sẽ tự động đóng.
+         */
+        private String shortageReason;
     }
 }

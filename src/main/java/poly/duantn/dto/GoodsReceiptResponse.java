@@ -62,6 +62,7 @@ public class GoodsReceiptResponse {
     private int totalEmptyOwedQuantity;
     private double totalGoodAmount;
     private boolean hasDiscrepancy;
+    private boolean hasShortage;
 
     public static GoodsReceiptResponse fromEntity(GoodsReceiptNote note) {
         if (note == null) {
@@ -151,6 +152,7 @@ public class GoodsReceiptResponse {
                 .totalEmptyOwedQuantity(emptyOwed)
                 .totalGoodAmount(goodAmount)
                 .hasDiscrepancy(shortQty > 0 || extra > 0 || damaged > 0 || wrongType > 0 || returned > 0)
+                .hasShortage(shortQty > 0)
                 .build();
     }
 }

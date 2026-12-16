@@ -327,7 +327,7 @@ public class DataInitializer implements CommandLineRunner {
 
     /**
      * Tạo vài đơn đặt gas mẫu ở nhiều trạng thái để màn "Đơn Khách" có dữ liệu ngay sau khi reset:
-     * PENDING → CONFIRMED → ASSIGNED → DELIVERING → COMPLETED và một đơn CANCELLED kèm lý do.
+     * QUOTE_REQUESTED → PENDING → ASSIGNED → DELIVERING → COMPLETED và một đơn CANCELLED kèm lý do.
      * Có 1 đơn thuộc tài khoản customer01 để kiểm chứng luồng "Đơn của tôi" bên cổng khách.
      */
     private void seedCustomerOrders() {
@@ -346,9 +346,9 @@ public class DataInitializer implements CommandLineRunner {
             Customer other1 = customers.get(0);
             Customer other2 = customers.size() > 1 ? customers.get(1) : other1;
 
-            seedCustomerOrder("ORD-DEMO-0001", online, null, CustomerOrderStatus.PENDING, 25,
+            seedCustomerOrder("ORD-DEMO-0001", online, null, CustomerOrderStatus.QUOTE_REQUESTED, 25,
                     "Giao trước 17h, gọi điện trước khi tới", null);
-            seedCustomerOrder("ORD-DEMO-0002", other1, null, CustomerOrderStatus.QUOTED, 90,
+            seedCustomerOrder("ORD-DEMO-0002", other1, null, CustomerOrderStatus.PENDING, 90,
                     "Xuất hoá đơn công ty giúp em", null);
             seedCustomerOrder("ORD-DEMO-0003", other2, shipper1, CustomerOrderStatus.ASSIGNED, 180,
                     "Giao vào cửa sau khu bếp", null);
@@ -729,15 +729,16 @@ public class DataInitializer implements CommandLineRunner {
         shipper.put(PermissionCode.DELIVERY_REPORT_VIEW, poly.duantn.entity.enums.DataScope.ASSIGNED_RECORDS);
         matrix.put("SHIPPER", shipper);
 
+        // Mô hình 1 cửa hàng/1 kho: nhân viên SALES xem toàn bộ khách hàng & đơn đặt gas.
         Map<PermissionCode, poly.duantn.entity.enums.DataScope> sales = new EnumMap<>(PermissionCode.class);
-        sales.put(PermissionCode.CUSTOMER_VIEW, poly.duantn.entity.enums.DataScope.CUSTOMER_PORTFOLIO);
-        sales.put(PermissionCode.CUSTOMER_UPDATE, poly.duantn.entity.enums.DataScope.CUSTOMER_PORTFOLIO);
-        sales.put(PermissionCode.CUSTOMER_CREDIT_VIEW, poly.duantn.entity.enums.DataScope.CUSTOMER_PORTFOLIO);
-        sales.put(PermissionCode.SALES_ORDER_CREATE, poly.duantn.entity.enums.DataScope.CUSTOMER_PORTFOLIO);
-        sales.put(PermissionCode.SALES_ORDER_VIEW, poly.duantn.entity.enums.DataScope.CUSTOMER_PORTFOLIO);
-        sales.put(PermissionCode.SALES_ORDER_UPDATE, poly.duantn.entity.enums.DataScope.CUSTOMER_PORTFOLIO);
-        sales.put(PermissionCode.SALES_ORDER_CONFIRM, poly.duantn.entity.enums.DataScope.CUSTOMER_PORTFOLIO);
-        sales.put(PermissionCode.SALES_ORDER_CANCEL, poly.duantn.entity.enums.DataScope.CUSTOMER_PORTFOLIO);
+        sales.put(PermissionCode.CUSTOMER_VIEW, poly.duantn.entity.enums.DataScope.STORE_ALL);
+        sales.put(PermissionCode.CUSTOMER_UPDATE, poly.duantn.entity.enums.DataScope.STORE_ALL);
+        sales.put(PermissionCode.CUSTOMER_CREDIT_VIEW, poly.duantn.entity.enums.DataScope.STORE_ALL);
+        sales.put(PermissionCode.SALES_ORDER_CREATE, poly.duantn.entity.enums.DataScope.STORE_ALL);
+        sales.put(PermissionCode.SALES_ORDER_VIEW, poly.duantn.entity.enums.DataScope.STORE_ALL);
+        sales.put(PermissionCode.SALES_ORDER_UPDATE, poly.duantn.entity.enums.DataScope.STORE_ALL);
+        sales.put(PermissionCode.SALES_ORDER_CONFIRM, poly.duantn.entity.enums.DataScope.STORE_ALL);
+        sales.put(PermissionCode.SALES_ORDER_CANCEL, poly.duantn.entity.enums.DataScope.STORE_ALL);
         matrix.put("SALES", sales);
 
         for (Map.Entry<String, Map<PermissionCode, poly.duantn.entity.enums.DataScope>> entry : matrix.entrySet()) {
@@ -831,6 +832,7 @@ public class DataInitializer implements CommandLineRunner {
                     PermissionCode.DRIVER_OWN_DELIVERIES_VIEW,
                     PermissionCode.DELIVERY_RESULT_UPDATE, PermissionCode.DRIVER_HANDOVER_CONFIRM,
                     PermissionCode.PAYMENT_RECORD, PermissionCode.COD_VIEW,
+                    PermissionCode.COD_SHIFT_CLOSE,
                     PermissionCode.CYLINDER_MOVEMENT_RECORD, PermissionCode.DELIVERY_REPORT_VIEW,
                     PermissionCode.CUSTOMER_VIEW, PermissionCode.PRODUCT_VIEW,
                     PermissionCode.INVENTORY_VIEW,

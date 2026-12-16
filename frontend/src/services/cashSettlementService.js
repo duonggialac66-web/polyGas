@@ -62,6 +62,20 @@ export const cashSettlementService = {
   async getById(id) {
     const res = await apiClient.get(`/cash-settlements/${id}`)
     return unwrap(res)
+  },
+
+  /** GET /api/v1/cash-settlements/shift-data?employeeId=&settlementDate= */
+  async getShiftData(employeeId, settlementDate) {
+    const params = { employeeId }
+    if (settlementDate) params.settlementDate = settlementDate
+    const res = await apiClient.get('/cash-settlements/shift-data', { params })
+    return unwrap(res)
+  },
+
+  /** POST /api/v1/cash-settlements/close-shift { employeeId, settlementDate, expectedAmount, submittedAmount, notes } */
+  async closeShift(payload) {
+    const res = await apiClient.post('/cash-settlements/close-shift', payload)
+    return unwrap(res)
   }
 }
 

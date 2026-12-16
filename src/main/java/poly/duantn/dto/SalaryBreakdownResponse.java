@@ -29,12 +29,16 @@ public class SalaryBreakdownResponse {
     private Double workDays;
     private Double overtime;
     private Double bonus;
+    private Double deduction;
 
     private Integer totalCylindersDelivered;
     private Double commissionTotal;
     private List<SalaryCommissionItemResponse> commissionDetails;
 
+    /** Lương gross theo công thức (trước khấu trừ). */
     private Double calculatedSalary;
+    /** Thực lĩnh = calculatedSalary - deduction. */
+    private Double netSalary;
 
     private UUID formulaId;
     private String formulaName;

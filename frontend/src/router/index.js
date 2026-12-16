@@ -6,6 +6,7 @@ import { hasPermission } from '../composables/usePermissions.js'
 // Tách bundle theo route (lazy-load) để bundle đầu vào nhẹ, trang nội bộ tải khi cần
 const LoginView = () => import('../views/LoginView.vue')
 const NotFoundView = () => import('../views/NotFoundView.vue')
+const ForbiddenView = () => import('../views/ForbiddenView.vue')
 const DashboardView = () => import('../views/DashboardView.vue')
 const InventoryView = () => import('../views/InventoryView.vue')
 const SupplierView = () => import('../views/SupplierView.vue')
@@ -42,25 +43,32 @@ function getRole() {
   return getAuthRole()
 }
 
-function isAdminRole() {
-  const role = getRole()
-  return role === 'ADMIN' || role === 'ROLE_ADMIN'
-}
-
 function isCustomerRole() {
   const role = getRole()
   return role === 'CUSTOMER' || role === 'ROLE_CUSTOMER'
 }
 
-/** Trang mặc định theo vai trò sau khi đăng nhập */
+/**
+ * Trang mặc định theo vai trò/quyền sau khi đăng nhập.
+ * Chỉ trả về route mà người dùng thực sự có quyền truy cập, để tránh vòng lặp chuyển hướng.
+ */
 function homeForRole() {
-  if (isAdminRole()) return { name: 'Dashboard' }
+  if (!isLoggedIn()) return { name: 'Login' }
   if (isCustomerRole()) return { name: 'ShopHome' }
-  return { name: 'ShipperOrders' }
+  // Chọn trang mặc định theo đúng quyền thực tế được cấp (không theo vai trò legacy)
+  if (hasPermission('DASHBOARD_VIEW')) return { name: 'Dashboard' }
+  if (hasPermission('SALES_ORDER_VIEW')) return { name: 'Orders' }
+  // Shipper: có quyền xem đơn được giao cho chính mình
+  if (hasPermission('DRIVER_OWN_DELIVERIES_VIEW')) return { name: 'ShipperOrders' }
+  if (hasPermission('INVENTORY_VIEW')) return { name: 'Inventory' }
+  if (hasPermission('CUSTOMER_VIEW')) return { name: 'Customers' }
+  if (hasPermission('EXPENSE_MANAGE')) return { name: 'Expenses' }
+  // Trang an toàn, không yêu cầu quyền riêng
+  return { name: 'Notifications' }
 }
 
 // Vai trò được phép vào các màn hình nội bộ (không dành cho khách hàng)
-const STAFF_ROLES = ['ADMIN', 'ROLE_ADMIN', 'EMPLOYEE', 'ROLE_EMPLOYEE']
+const STAFF_ROLES = ['OWNER', 'ROLE_OWNER', 'ADMIN', 'ROLE_ADMIN', 'EMPLOYEE', 'ROLE_EMPLOYEE']
 
 const routes = [
   // ===== PUBLIC ROUTES (không cần đăng nhập) =====
@@ -117,10 +125,7 @@ const routes = [
   // ===== PROTECTED ROUTES (cần đăng nhập) =====
   {
     path: '/',
-    redirect: () => {
-      if (!isLoggedIn()) return '/login'
-      return isAdminRole() ? '/dashboard' : isCustomerRole() ? '/shop' : '/shipper/orders'
-    }
+    redirect: () => homeForRole()
   },
   {
     path: '/dashboard',
@@ -152,7 +157,7 @@ const routes = [
     path: '/supplier-debts',
     name: 'SupplierDebts',
     component: SupplierDebtView,
-    meta: { title: 'Sổ Công Nợ Vỏ Nhà Cung Cấp - PolyGas Enterprise', requiresAuth: true, permission: 'SUPPLIER_CYLINDER_DEBT_VIEW' }
+    meta: { title: 'Sổ Công Nợ Vỏ Nhà Cung Cấp - PolyGas Enterprise', requiresAuth: true, permission: 'SUPPLIER_PAYABLE_VIEW' }
   },
   {
     path: '/purchase-orders',
@@ -164,13 +169,13 @@ const routes = [
     path: '/stocktakes',
     name: 'Stocktakes',
     component: StocktakeView,
-    meta: { title: 'Phiếu Kiểm Kê Kho - PolyGas Enterprise', requiresAuth: true, permission: 'STOCKTAKE_VIEW' }
+    meta: { title: 'Phiếu Kiểm Kê Kho - PolyGas Enterprise', requiresAuth: true, permission: 'STOCKTAKE_CREATE' }
   },
   {
     path: '/orders',
     name: 'Orders',
     component: OrderManagementView,
-    meta: { title: 'Điều Phối Đơn Đặt Gas - PolyGas Enterprise', requiresAuth: true, permission: 'ORDER_VIEW' }
+    meta: { title: 'Điều Phối Đơn Đặt Gas - PolyGas Enterprise', requiresAuth: true, permission: 'SALES_ORDER_VIEW' }
   },
   {
     path: '/users',
@@ -199,7 +204,7 @@ const routes = [
     meta: {
       title: 'Cấu Hình Cổng Cửa Hàng - PolyGas Enterprise',
       requiresAuth: true,
-      permission: 'STOREFRONT_SETTINGS_VIEW'
+      permission: 'STOREFRONT_SETTING_MANAGE'
     }
   },
   {
@@ -236,43 +241,43 @@ const routes = [
     path: '/expenses',
     name: 'Expenses',
     component: ExpensesView,
-    meta: { title: 'Chi Phí Vận Hành - PolyGas', requiresAuth: true, permission: 'EXPENSE_VIEW' }
+    meta: { title: 'Chi Phí Vận Hành - PolyGas', requiresAuth: true, permission: 'EXPENSE_MANAGE' }
   },
   {
     path: '/inventory-history',
     name: 'InventoryHistory',
     component: InventoryHistoryView,
-    meta: { title: 'Lịch Sử Biến Động Kho - PolyGas Enterprise', requiresAuth: true, permission: 'INVENTORY_TRANSACTION_VIEW' }
+    meta: { title: 'Lịch Sử Biến Động Kho - PolyGas Enterprise', requiresAuth: true, permission: 'INVENTORY_HISTORY_VIEW' }
   },
   {
     path: '/goods-receipts',
     name: 'GoodsReceipts',
     component: GoodsReceiptView,
-    meta: { title: 'Phiếu Nhận Hàng (GRN) - PolyGas Enterprise', requiresAuth: true, permission: 'GOODS_RECEIPT_VIEW' }
+    meta: { title: 'Phiếu Nhận Hàng (GRN) - PolyGas Enterprise', requiresAuth: true, permission: 'GOODS_RECEIPT_CREATE' }
   },
   {
     path: '/cod-reconciliation',
     name: 'CodReconciliation',
     component: CodReconciliationView,
-    meta: { title: 'COD & Đối Soát Tiền Mặt - PolyGas Enterprise', requiresAuth: true, permission: 'PAYMENT_VIEW' }
+    meta: { title: 'COD & Đối Soát Tiền Mặt - PolyGas Enterprise', requiresAuth: true, permission: 'COD_VIEW' }
   },
   {
     path: '/cylinder-debts',
     name: 'CylinderDebts',
     component: CylinderDebtView,
-    meta: { title: 'Công Nợ Vỏ Bình Khách Hàng - PolyGas Enterprise', requiresAuth: true, permission: 'CYLINDER_DEBT_VIEW' }
+    meta: { title: 'Công Nợ Vỏ Bình Khách Hàng - PolyGas Enterprise', requiresAuth: true, permission: 'CYLINDER_MOVEMENT_VIEW' }
   },
   {
     path: '/supplier-invoices',
     name: 'SupplierInvoices',
     component: SupplierInvoiceView,
-    meta: { title: 'Hóa Đơn Nhà Cung Cấp - PolyGas Enterprise', requiresAuth: true, permission: 'INVOICE_VIEW' }
+    meta: { title: 'Hóa Đơn Nhà Cung Cấp - PolyGas Enterprise', requiresAuth: true, permission: 'SUPPLIER_PAYABLE_VIEW' }
   },
   {
     path: '/approvals',
     name: 'Approvals',
     component: ApprovalsView,
-    meta: { title: 'Phê Duyệt Vượt Ngưỡng - PolyGas Enterprise', requiresAuth: true, permission: 'APPROVAL_VIEW' }
+    meta: { title: 'Phê Duyệt Vượt Ngưỡng - PolyGas Enterprise', requiresAuth: true, permission: 'APPROVAL_TASK_VIEW' }
   },
   {
     path: '/roles',
@@ -284,16 +289,24 @@ const routes = [
     path: '/shipper/orders',
     name: 'ShipperOrders',
     component: ShipperOrdersView,
-    meta: { title: 'Đơn Hàng Shipper - PolyGas', requiresAuth: true, permission: 'DELIVERY_VIEW' }
+    meta: { title: 'Đơn Hàng Shipper - PolyGas', requiresAuth: true, permission: 'DRIVER_OWN_DELIVERIES_VIEW' }
   },
   {
     path: '/shipper/delivery-reports',
     name: 'DeliveryReports',
     component: DeliveryReportsView,
-    meta: { title: 'Báo Cáo Giao Gas - PolyGas', requiresAuth: true, permission: 'DELIVERY_VIEW' }
+    meta: { title: 'Báo Cáo Giao Gas - PolyGas', requiresAuth: true, permission: 'DELIVERY_REPORT_VIEW' }
   },
 
   // ===== CATCH ALL =====
+  {
+    // Trang 403: KHÔNG có meta.permission / meta.roles nên guard sẽ không chặn lại,
+    // tránh vòng lặp chuyển hướng khi người dùng thiếu quyền.
+    path: '/403',
+    name: 'Forbidden',
+    component: ForbiddenView,
+    meta: { title: 'Không Có Quyền Truy Cập - PolyGas', requiresAuth: true }
+  },
   {
     path: '/:pathMatch(.*)*',
     name: 'NotFound',
@@ -339,17 +352,14 @@ router.beforeEach(async (to, from, next) => {
     return next(homeForRole())
   }
 
-  // Route giới hạn quyền (permission-based access control)
+  // Route giới hạn quyền (permission-based access control) — hoàn toàn theo quyền được cấp
   if (to.meta && to.meta.permission) {
     const requiredPermission = to.meta.permission
-    const role = getRole()
-    
-    // ADMIN/OWNER bypass permission check
-    if (role !== 'ADMIN' && role !== 'ROLE_ADMIN' && role !== 'OWNER' && role !== 'ROLE_OWNER') {
-      if (!hasPermission(requiredPermission)) {
-        console.warn(`Access denied: missing permission ${requiredPermission}`)
-        return next(homeForRole())
-      }
+    if (!hasPermission(requiredPermission)) {
+      console.warn(`Access denied: missing permission ${requiredPermission}`)
+      // Thiếu quyền → chuyển tới trang 403 thay vì quay về trang mặc định.
+      // Trang mặc định có thể trùng với chính trang bị từ chối → gây vòng lặp vô hạn.
+      return next({ name: 'Forbidden', query: { redirect: to.fullPath } })
     }
   }
 

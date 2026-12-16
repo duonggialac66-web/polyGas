@@ -19,17 +19,17 @@
 
       <!-- Tab: Đơn Khách / Đơn của tôi -->
       <router-link
-        v-if="hasPermission('ORDER_VIEW')"
-        :to="isAdmin ? '/orders' : '/shipper/orders'"
+        v-if="canViewSalesOrders || canViewOwnDeliveries"
+        :to="ordersTarget"
         class="flex flex-col items-center py-1.5 px-1 rounded-lg transition-colors duration-150 group"
-        :class="isActive(isAdmin ? '/orders' : '/shipper/orders') 
+        :class="isActive(ordersTarget) 
           ? 'text-slate-900 font-bold bg-slate-100' 
           : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'"
       >
         <svg class="w-5 h-5 mb-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
         </svg>
-        <span class="text-[10px] tracking-tight">{{ isAdmin ? 'Đơn Khách' : 'Đơn Tôi' }}</span>
+        <span class="text-[10px] tracking-tight">{{ ordersLabel }}</span>
       </router-link>
 
       <!-- Tab: Khách Hàng -->
@@ -85,7 +85,7 @@
 
       <!-- Tab: Chi Phí -->
       <router-link
-        v-if="hasPermission('EXPENSE_VIEW')"
+        v-if="hasPermission('EXPENSE_MANAGE')"
         to="/expenses"
         class="flex flex-col items-center py-1.5 px-1 rounded-lg transition-colors duration-150 group"
         :class="isActive('/expenses') 
@@ -100,7 +100,7 @@
 
       <!-- Tab: Cửa Hàng 3D (chỉ admin) -->
       <router-link
-        v-if="hasPermission('STOREFRONT_SETTINGS_VIEW')"
+        v-if="hasPermission('STOREFRONT_SETTING_MANAGE')"
         to="/storefront-settings"
         class="flex flex-col items-center py-1.5 px-1 rounded-lg transition-colors duration-150 group"
         :class="isActive('/storefront-settings') 
@@ -129,18 +129,24 @@ defineProps({
 })
 
 const route = useRoute()
-const { hasPermission, isAdmin } = usePermissions()
+const { hasPermission } = usePermissions()
+
+// Tab đơn hàng: hiển thị theo quyền thực tế, không dựa vào vai trò legacy
+const canViewSalesOrders = computed(() => hasPermission('SALES_ORDER_VIEW'))
+const canViewOwnDeliveries = computed(() => hasPermission('DRIVER_OWN_DELIVERIES_VIEW'))
+const ordersTarget = computed(() => (canViewSalesOrders.value ? '/orders' : '/shipper/orders'))
+const ordersLabel = computed(() => (canViewSalesOrders.value ? 'Đơn Khách' : 'Đơn Tôi'))
 
 // Count visible tabs dynamically
 const visibleTabsCount = computed(() => {
   let count = 0
   if (hasPermission('DASHBOARD_VIEW')) count++
-  if (hasPermission('ORDER_VIEW')) count++
+  if (canViewSalesOrders.value || canViewOwnDeliveries.value) count++
   if (hasPermission('CUSTOMER_VIEW')) count++
   if (hasPermission('INVENTORY_VIEW')) count++
   if (hasPermission('CUSTOMER_CREDIT_VIEW')) count++
-  if (hasPermission('EXPENSE_VIEW')) count++
-  if (hasPermission('STOREFRONT_SETTINGS_VIEW')) count++
+  if (hasPermission('EXPENSE_MANAGE')) count++
+  if (hasPermission('STOREFRONT_SETTING_MANAGE')) count++
   return Math.max(count, 4) // Minimum 4 columns
 })
 

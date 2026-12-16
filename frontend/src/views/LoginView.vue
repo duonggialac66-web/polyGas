@@ -117,6 +117,7 @@
 import { ref, reactive } from 'vue'
 import { useRouter } from 'vue-router'
 import apiClient, { saveAuthData } from '../services/api.js'
+import { loadUserPermissions } from '../stores/auth.js'
 
 const router = useRouter()
 
@@ -148,13 +149,16 @@ async function handleLogin() {
 
     saveAuthData(res.data)
 
+    // Nạp danh sách quyền thật từ backend trước khi điều hướng,
+    // để menu và trang mặc định phản ánh đúng quyền được cấp.
+    await loadUserPermissions()
+
     const role = res.data.role
-    if (role === 'ADMIN' || role === 'ROLE_ADMIN') {
-      await router.push('/dashboard')
-    } else if (role === 'CUSTOMER' || role === 'ROLE_CUSTOMER') {
+    if (role === 'CUSTOMER' || role === 'ROLE_CUSTOMER') {
       await router.push('/shop')
     } else {
-      await router.push('/shipper/orders')
+      // Để router tự điều hướng theo quyền (homeForRole)
+      await router.push('/')
     }
   } catch (err) {
     if (err.fieldErrors && Object.keys(err.fieldErrors).length > 0) {

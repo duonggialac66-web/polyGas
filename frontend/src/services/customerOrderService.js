@@ -10,8 +10,8 @@ function unwrap(res) {
  */
 export const CUSTOMER_ORDER_STATUS_META = {
   QUOTE_REQUESTED: {
-    label: 'Chờ báo giá',
-    short: 'Chờ báo giá',
+    label: 'Chờ cập nhật giá',
+    short: 'Chờ cập nhật giá',
     badge: 'bg-amber-50 text-amber-700 border-amber-200',
     dot: 'bg-amber-500',
     step: 0
@@ -31,8 +31,8 @@ export const CUSTOMER_ORDER_STATUS_META = {
     step: 2
   },
   PENDING: {
-    label: 'Chờ xác nhận',
-    short: 'Chờ xác nhận',
+    label: 'Chờ phân công',
+    short: 'Chờ phân công',
     badge: 'bg-sky-50 text-sky-700 border-sky-200',
     dot: 'bg-sky-500',
     step: 2
@@ -57,13 +57,6 @@ export const CUSTOMER_ORDER_STATUS_META = {
     badge: 'bg-emerald-50 text-emerald-700 border-emerald-200',
     dot: 'bg-emerald-500',
     step: 5
-  },
-  PARTIALLY_DELIVERED: {
-    label: 'Giao một phần',
-    short: 'Giao một phần',
-    badge: 'bg-amber-50 text-amber-700 border-amber-200',
-    dot: 'bg-amber-500',
-    step: 4
   },
   FAILED: {
     label: 'Giao thất bại',
@@ -101,8 +94,7 @@ export function orderStatusMeta(status) {
 /** Các bước hiển thị trên thanh tiến trình */
 export const ORDER_PROGRESS_STEPS = [
   { value: 'QUOTE_REQUESTED', label: 'Đặt hàng' },
-  { value: 'QUOTED', label: 'Báo giá' },
-  { value: 'PENDING', label: 'Xác nhận' },
+  { value: 'PENDING', label: 'Cập nhật giá' },
   { value: 'DELIVERING', label: 'Đang giao' },
   { value: 'COMPLETED', label: 'Hoàn thành' }
 ]
@@ -145,6 +137,25 @@ export const customerOrderService = {
   async getOrderById(id) {
     const res = await apiClient.get(`/customer-orders/${id}`)
     return unwrap(res)
+  },
+
+  /**
+   * Nhân viên/admin tạo đơn hộ khách (khách liên hệ trực tiếp) — có thể nhập giá ngay.
+   * POST /api/v1/customer-orders
+   */
+  async createOrder(payload) {
+    const res = await apiClient.post('/customer-orders', payload)
+    return unwrap(res)
+  },
+
+  /**
+   * Danh sách nhân viên có vai trò giao hàng SHIPPER (dùng cho dropdown phân công).
+   * GET /api/v1/customer-orders/assignable-shippers
+   */
+  async getAssignableShippers() {
+    const res = await apiClient.get('/customer-orders/assignable-shippers')
+    const data = unwrap(res)
+    return Array.isArray(data) ? data : []
   },
 
   /**

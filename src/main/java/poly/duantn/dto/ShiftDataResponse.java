@@ -43,6 +43,10 @@ public class ShiftDataResponse {
     public static class DeliveryItem {
         private UUID deliveryReportId;
         private String orderCode;
+        private String containerType;
+        private Integer quantity;
+        private BigDecimal unitPrice;
+        private BigDecimal total;
         private BigDecimal amountCollected;
         private String customerName;
         private String deliveryTime;

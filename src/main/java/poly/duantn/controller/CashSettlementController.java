@@ -164,7 +164,7 @@ public class CashSettlementController {
      * POST /api/v1/cash-settlements/close-shift
      */
     @PostMapping("/close-shift")
-    @RequirePermission(PermissionCode.COD_RECONCILE)
+    @RequirePermission(value = {PermissionCode.COD_RECONCILE, PermissionCode.COD_SHIFT_CLOSE}, logical = RequirePermission.Logical.OR)
     @Audit(action = "SHIFT_CLOSE", entity = "CashSettlement")
     public ResponseEntity<ApiResponse<CashSettlementResponse>> closeShift(
             @Valid @RequestBody CloseShiftRequest request,

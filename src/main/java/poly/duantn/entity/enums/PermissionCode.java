@@ -13,8 +13,8 @@ package poly.duantn.entity.enums;
 public enum PermissionCode {
 
     // ===== Dashboard =====
-    DASHBOARD_VIEW("Dashboard", "Xem dashboard tổng hợp"),
-    FINANCIAL_DASHBOARD_VIEW("Dashboard", "Xem dashboard tài chính"),
+    DASHBOARD_VIEW("Bảng điều khiển", "Xem dashboard tổng hợp"),
+    FINANCIAL_DASHBOARD_VIEW("Bảng điều khiển", "Xem dashboard tài chính"),
 
     // ===== Users =====
     USER_VIEW("Người dùng", "Xem danh sách người dùng"),
@@ -125,6 +125,7 @@ public enum PermissionCode {
     COD_VIEW("Thanh toán", "Xem tiền COD"),
     COD_RECONCILE("Thanh toán", "Đối soát COD"),
     COD_SETTLEMENT_CONFIRM("Thanh toán", "Xác nhận phiếu đối soát COD"),
+    COD_SHIFT_CLOSE("Thanh toán", "Kết ca / gửi đối soát tiền COD"),
     CASH_TRANSACTION_CREATE("Thanh toán", "Tạo giao dịch tiền mặt"),
     CASH_TRANSACTION_APPROVE("Thanh toán", "Duyệt giao dịch tiền mặt"),
     BANK_TRANSACTION_VIEW("Thanh toán", "Xem giao dịch ngân hàng"),
@@ -153,8 +154,12 @@ public enum PermissionCode {
     SALARY_MANAGE("Nhân sự", "Quản lý lương/hoa hồng"),
     EMPLOYEE_LOCATION_VIEW("Nhân sự", "Xem vị trí nhân viên"),
     EMPLOYEE_LOCATION_UPDATE("Nhân sự", "Cập nhật vị trí nhân viên"),
-    STOREFRONT_SETTING_MANAGE("Nhân sự", "Quản lý nội dung cổng khách hàng"),
-    FILE_UPLOAD("Nhân sự", "Tải tệp lên");
+
+    // ===== Cổng khách hàng (storefront) =====
+    STOREFRONT_SETTING_MANAGE("Cổng khách hàng", "Quản lý nội dung cổng khách hàng"),
+
+    // ===== Hệ thống =====
+    FILE_UPLOAD("Hệ thống", "Tải tệp lên");
 
     private final String module;
     private final String description;

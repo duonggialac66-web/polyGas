@@ -109,7 +109,7 @@ public class RoleAuthorizationSecurityTest {
         assertEquals(PermissionCode.INVENTORY_VIEW,
                 InventoryController.class.getMethod("getAllInventories", boolean.class)
                         .getAnnotation(RequirePermission.class).value()[0]);
-        assertEquals(PermissionCode.RECEIVABLE_VIEW,
+        assertEquals(PermissionCode.CUSTOMER_CREDIT_VIEW,
                 DebtController.class.getMethod("getDebts", String.class, UUID.class)
                         .getAnnotation(RequirePermission.class).value()[0]);
         assertEquals(PermissionCode.EXPENSE_MANAGE,

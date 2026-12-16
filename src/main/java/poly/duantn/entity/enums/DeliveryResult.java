@@ -3,14 +3,12 @@ package poly.duantn.entity.enums;
 /**
  * Phase 3 - P3-3: Kết quả của một lần xác nhận giao hàng.
  *
- * <p>Tách khỏi {@link CustomerOrderStatus} vì một đơn có thể giao nhiều lần:
- * lần 1 giao một phần, lần 2 giao đủ. Kết quả được lưu trên từng
+ * <p>Tách khỏi {@link CustomerOrderStatus} vì kết quả được lưu trên từng
  * phiếu giao gas ({@code DeliveryReport}).</p>
  */
 public enum DeliveryResult {
 
     DELIVERED("Giao đủ"),
-    PARTIALLY_DELIVERED("Giao một phần"),
     FAILED("Giao thất bại"),
     RETURNED("Hoàn hàng");
 

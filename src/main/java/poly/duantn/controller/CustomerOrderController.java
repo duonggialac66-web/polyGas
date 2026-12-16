@@ -60,6 +60,19 @@ public class CustomerOrderController {
     }
 
     /**
+     * Danh sách nhân viên có thể phân công giao hàng (đang giữ vai trò SHIPPER).
+     * GET /api/v1/customer-orders/assignable-shippers
+     */
+    @GetMapping("/assignable-shippers")
+    @RequirePermission(PermissionCode.SALES_ORDER_VIEW)
+    public ResponseEntity<ApiResponse<List<UserResponse>>> getAssignableShippers() {
+        return ResponseEntity.ok(ApiResponse.ok(
+                customerOrderService.getAssignableShippers(),
+                "Lấy danh sách nhân viên giao hàng thành công"
+        ));
+    }
+
+    /**
      * Xem chi tiết đơn đặt gas kèm danh sách sản phẩm
      * GET /api/v1/customer-orders/{id}
      */
@@ -78,7 +91,7 @@ public class CustomerOrderController {
 
     /**
      * Tạo mới đơn đặt gas.
-     * Khách hàng → QUOTE_REQUESTED (chờ admin báo giá).
+     * Khách hàng → QUOTE_REQUESTED (chờ admin gọi xác nhận & cập nhật giá).
      * Nhân viên → PENDING hoặc ASSIGNED (có sẵn giá).
      * POST /api/v1/customer-orders
      */
@@ -145,7 +158,8 @@ public class CustomerOrderController {
     }
 
     /**
-     * Admin báo giá cho đơn hàng đang ở trạng thái QUOTE_REQUESTED.
+     * Admin cập nhật giá cho đơn hàng (đang chờ cập nhật giá hoặc chờ phân công).
+     * Đơn giá tối thiểu 1.000 ₫. Sau khi cập nhật, đơn tự động sang PENDING.
      * POST /api/v1/customer-orders/{id}/quote
      */
     @PostMapping("/{id}/quote")
@@ -156,35 +170,7 @@ public class CustomerOrderController {
             Authentication authentication
     ) {
         CustomerOrderResponse updated = customerOrderService.submitQuote(id, request);
-        return ResponseEntity.ok(ApiResponse.ok(updated, "Đã báo giá cho đơn hàng thành công"));
-    }
-
-    /**
-     * Khách hàng xác nhận báo giá (chuyển sang PENDING).
-     * POST /api/v1/customer-orders/{id}/confirm
-     */
-    @PostMapping("/{id}/confirm")
-    public ResponseEntity<ApiResponse<CustomerOrderResponse>> confirmQuote(
-            @PathVariable UUID id,
-            Authentication authentication
-    ) {
-        String username = authentication != null ? authentication.getName() : null;
-        CustomerOrderResponse updated = customerOrderService.confirmOrRejectQuote(id, username, true);
-        return ResponseEntity.ok(ApiResponse.ok(updated, "Đã xác nhận báo giá thành công"));
-    }
-
-    /**
-     * Khách hàng từ chối báo giá (chuyển sang REJECTED).
-     * POST /api/v1/customer-orders/{id}/reject
-     */
-    @PostMapping("/{id}/reject")
-    public ResponseEntity<ApiResponse<CustomerOrderResponse>> rejectQuote(
-            @PathVariable UUID id,
-            Authentication authentication
-    ) {
-        String username = authentication != null ? authentication.getName() : null;
-        CustomerOrderResponse updated = customerOrderService.confirmOrRejectQuote(id, username, false);
-        return ResponseEntity.ok(ApiResponse.ok(updated, "Đã từ chối báo giá"));
+        return ResponseEntity.ok(ApiResponse.ok(updated, "Đã cập nhật giá cho đơn hàng thành công"));
     }
 
     /**

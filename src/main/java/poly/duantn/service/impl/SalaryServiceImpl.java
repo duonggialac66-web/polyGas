@@ -253,6 +253,9 @@ public class SalaryServiceImpl implements SalaryService {
         input.setWorkDays(request.getWorkDays());
         input.setOvertime(request.getOvertime());
         input.setBonus(request.getBonus());
+        if (request.getDeduction() != null) {
+            input.setDeduction(request.getDeduction());
+        }
         input.setSalaryFormula(activeFormula);
 
         YearMonth ym = YearMonth.parse(month);
@@ -355,6 +358,8 @@ public class SalaryServiceImpl implements SalaryService {
                 ? savedInput.getCalculatedSalary()
                 : evaluateFormula(formula.getFormulaExpression(), baseSalary, workDays, commissionTotal, overtime, bonus);
 
+        double deduction = savedInput != null && savedInput.getDeduction() != null ? savedInput.getDeduction() : 0.0;
+
         return SalaryMyCommissionResponse.builder()
                 .employeeId(employee.getId())
                 .employeeName(employee.getName())
@@ -369,7 +374,9 @@ public class SalaryServiceImpl implements SalaryService {
                 .workDays(workDays)
                 .overtime(overtime)
                 .bonus(bonus)
+                .deduction(deduction)
                 .estimatedSalary(salary)
+                .netSalary(salary - deduction)
                 .formulaExpression(formula.getFormulaExpression())
                 .items(comm.items())
                 .build();
@@ -521,7 +528,9 @@ public class SalaryServiceImpl implements SalaryService {
         double totalBase = breakdowns.stream().mapToDouble(b -> b.getBaseSalary() != null ? b.getBaseSalary() : 0.0).sum();
         double totalComm = breakdowns.stream().mapToDouble(b -> b.getCommissionTotal() != null ? b.getCommissionTotal() : 0.0).sum();
         double totalBonus = breakdowns.stream().mapToDouble(b -> b.getBonus() != null ? b.getBonus() : 0.0).sum();
+        double totalDeduction = breakdowns.stream().mapToDouble(b -> b.getDeduction() != null ? b.getDeduction() : 0.0).sum();
         double totalPayroll = breakdowns.stream().mapToDouble(b -> b.getCalculatedSalary() != null ? b.getCalculatedSalary() : 0.0).sum();
+        double totalNetPayroll = breakdowns.stream().mapToDouble(b -> b.getNetSalary() != null ? b.getNetSalary() : 0.0).sum();
 
         return SalaryMonthlyPayrollResponse.builder()
                 .month(month)
@@ -535,7 +544,9 @@ public class SalaryServiceImpl implements SalaryService {
                 .totalBaseSalary(totalBase)
                 .totalCommission(totalComm)
                 .totalBonus(totalBonus)
+                .totalDeduction(totalDeduction)
                 .totalPayroll(totalPayroll)
+                .totalNetPayroll(totalNetPayroll)
                 .employees(breakdowns)
                 .build();
     }
@@ -546,6 +557,8 @@ public class SalaryServiceImpl implements SalaryService {
             SalaryFormula formula,
             CommissionCalculation comm
     ) {
+        double deduction = input.getDeduction() != null ? input.getDeduction() : 0.0;
+        double gross = input.getCalculatedSalary() != null ? input.getCalculatedSalary() : 0.0;
         return SalaryBreakdownResponse.builder()
                 .id(input.getId())
                 .employeeId(employee.getId())
@@ -557,10 +570,12 @@ public class SalaryServiceImpl implements SalaryService {
                 .workDays(input.getWorkDays())
                 .overtime(input.getOvertime())
                 .bonus(input.getBonus())
+                .deduction(deduction)
                 .totalCylindersDelivered(comm.totalCylinders())
                 .commissionTotal(input.getCommissionTotal())
                 .commissionDetails(comm.items())
                 .calculatedSalary(input.getCalculatedSalary())
+                .netSalary(gross - deduction)
                 .formulaId(formula != null ? formula.getId() : null)
                 .formulaName(formula != null ? formula.getName() : null)
                 .formulaExpression(formula != null ? formula.getFormulaExpression() : null)

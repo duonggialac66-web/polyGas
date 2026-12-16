@@ -86,6 +86,13 @@ public class GoodsReceiptItem {
     private Integer extraQuantity = 0;
 
     /**
+     * Lý do NCC giao thiếu (ghi nhận khi lập phiếu kiểm kê phát hiện thiếu).
+     * Có lý do thiếu ⇒ hệ thống tự động đóng đơn đặt hàng sau khi xác nhận nhập kho.
+     */
+    @Column(name = "ly_do_thieu", length = 500, columnDefinition = "NVARCHAR(500)")
+    private String shortageReason;
+
+    /**
      * Số lượng trả lại NCC (hướng xử lý của hàng hỏng / sai yêu cầu, không cộng song song vào thực giao)
      */
     @Column(name = "so_luong_tra_lai", nullable = false)

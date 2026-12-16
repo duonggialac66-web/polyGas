@@ -14,12 +14,14 @@ import poly.duantn.entity.enums.UserStatus;
 import poly.duantn.exception.BadRequestException;
 import poly.duantn.exception.ResourceNotFoundException;
 import poly.duantn.repository.*;
+import poly.duantn.service.AuthorizationService;
 import poly.duantn.service.CustomerOrderService;
 import poly.duantn.service.DataScopeService;
 import poly.duantn.service.NotificationService;
 import poly.duantn.service.OrderCompletionService;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -30,13 +32,21 @@ import java.util.stream.Collectors;
 @Transactional(readOnly = true)
 public class CustomerOrderServiceImpl implements CustomerOrderService {
 
+    /** Mã vai trò nhân viên giao hàng (bảng vai_tro_he_thong). */
+    private static final String SHIPPER_ROLE_CODE = "SHIPPER";
+
+    /** Đơn giá tối thiểu khi admin cập nhật giá đơn (đồng). */
+    private static final double MIN_QUOTE_UNIT_PRICE = 1000.0;
+
     private final CustomerOrderRepository customerOrderRepository;
     private final CustomerRepository customerRepository;
     private final InventoryRepository inventoryRepository;
     private final UserRepository userRepository;
+    private final UserRoleRepository userRoleRepository;
     private final NotificationService notificationService;
     private final OrderCompletionService orderCompletionService;
     private final DataScopeService dataScopeService;
+    private final AuthorizationService authorizationService;
 
     @Override
     public List<CustomerOrderResponse> getOrders(
@@ -200,7 +210,6 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
         // P0-3: chốt đơn chỉ được đi qua OrderCompletionService (PUT /{id}/complete)
         // để đảm bảo duy nhất một đường trừ tồn / cộng vỏ / ghi phiếu giao gas.
         if (nextStatus == CustomerOrderStatus.COMPLETED
-                || nextStatus == CustomerOrderStatus.PARTIALLY_DELIVERED
                 || nextStatus == CustomerOrderStatus.FAILED) {
             throw new BadRequestException(
                     "Không thể chốt đơn qua API đổi trạng thái. Vui lòng dùng chức năng hoàn thành đơn hàng của shipper."
@@ -247,14 +256,21 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
                 .orElseThrow(() -> new ResourceNotFoundException("Đơn đặt hàng", "id", orderId));
         verifyStaffDataScope(order);
 
-        if (order.getStatus() != CustomerOrderStatus.QUOTE_REQUESTED) {
-            throw new BadRequestException("Chỉ có thể báo giá khi đơn hàng đang ở trạng thái Chờ báo giá");
+        // Cho phép nhập giá lần đầu (chờ cập nhật giá) hoặc chỉnh lại giá (chờ phân công)
+        if (order.getStatus() != CustomerOrderStatus.QUOTE_REQUESTED
+                && order.getStatus() != CustomerOrderStatus.PENDING) {
+            throw new BadRequestException(
+                    "Chỉ có thể cập nhật giá khi đơn hàng đang chờ cập nhật giá hoặc chờ phân công");
         }
 
-        // Map inventoryId → unitPrice từ request
+        // Map inventoryId → unitPrice từ request (chặn giá âm hoặc dưới 1.000 ₫)
         Map<UUID, Double> priceMap = new HashMap<>();
         for (QuoteItemRequest item : request.getItems()) {
-            priceMap.put(item.getInventoryId(), item.getUnitPrice());
+            Double unitPrice = item.getUnitPrice();
+            if (unitPrice == null || unitPrice < MIN_QUOTE_UNIT_PRICE) {
+                throw new BadRequestException("Đơn giá phải là số không âm và từ 1.000 ₫ trở lên");
+            }
+            priceMap.put(item.getInventoryId(), unitPrice);
         }
 
         // Cập nhật đơn giá cho từng dòng sản phẩm
@@ -270,43 +286,20 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
         }
 
         if (!matchedAny) {
-            throw new BadRequestException("Không tìm thấy dòng sản phẩm nào khớp để báo giá");
+            throw new BadRequestException("Không tìm thấy dòng sản phẩm nào khớp để cập nhật giá");
         }
+
+        // Kiểm tra tồn kho đủ trước khi chốt giá
+        validateStockAvailability(order);
 
         order.recalculateTotalAmount();
-        order.setStatus(CustomerOrderStatus.QUOTED);
+        // Khách đã xác nhận qua điện thoại → đơn tự động sang "Chờ phân công",
+        // giá mới hiển thị ngay trên trang khách hàng, không cần khách xác nhận lại.
+        order.setStatus(CustomerOrderStatus.PENDING);
 
         CustomerOrderEntity saved = customerOrderRepository.save(order);
-        log.info("Đã báo giá đơn {} (tổng: {} ₫)", saved.getOrderCode(), saved.getTotalAmount());
-        notifyStatusChange(saved, CustomerOrderStatus.QUOTED);
-        return CustomerOrderResponse.fromEntity(saved);
-    }
-
-    @Override
-    @Transactional
-    public CustomerOrderResponse confirmOrRejectQuote(UUID orderId, String currentUsername, boolean accepted) {
-        CustomerOrderEntity order = customerOrderRepository.findById(orderId)
-                .orElseThrow(() -> new ResourceNotFoundException("Đơn đặt hàng", "id", orderId));
-
-        // Chỉ khách hàng sở hữu đơn mới được xác nhận/từ chối
-        verifyOrderAccess(order, currentUsername, false);
-
-        if (order.getStatus() != CustomerOrderStatus.QUOTED) {
-            throw new BadRequestException("Chỉ có thể xác nhận hoặc từ chối khi đơn hàng đang ở trạng thái Đã báo giá");
-        }
-
-        if (accepted) {
-            // Kiểm tra tồn kho trước khi xác nhận
-            validateStockAvailability(order);
-            order.setStatus(CustomerOrderStatus.PENDING);
-            log.info("Khách hàng đã xác nhận báo giá đơn {}", order.getOrderCode());
-        } else {
-            order.setStatus(CustomerOrderStatus.REJECTED);
-            log.info("Khách hàng đã từ chối báo giá đơn {}", order.getOrderCode());
-        }
-
-        CustomerOrderEntity saved = customerOrderRepository.save(order);
-        notifyStatusChange(saved, saved.getStatus());
+        log.info("Đã cập nhật giá đơn {} (tổng: {} ₫)", saved.getOrderCode(), saved.getTotalAmount());
+        notifyStatusChange(saved, CustomerOrderStatus.PENDING);
         return CustomerOrderResponse.fromEntity(saved);
     }
 
@@ -376,6 +369,19 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
 
         return orders.stream()
                 .map(CustomerOrderResponse::fromEntity)
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    public List<UserResponse> getAssignableShippers() {
+        // Lọc theo mã vai trò (role code) SHIPPER đang còn hiệu lực
+        Set<UUID> shipperIds = new HashSet<>(
+                userRoleRepository.findActiveUserIdsByRoleCode(SHIPPER_ROLE_CODE, LocalDateTime.now()));
+        return userRepository.findAll().stream()
+                .filter(u -> shipperIds.contains(u.getId()))
+                .filter(u -> u.getStatus() == UserStatus.ACTIVE)
+                .sorted(Comparator.comparing(User::getName, Comparator.nullsLast(String::compareToIgnoreCase)))
+                .map(UserResponse::fromEntity)
                 .collect(Collectors.toList());
     }
 
@@ -491,38 +497,71 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
     }
 
     private List<CustomerOrderEntity> applyDataScope(List<CustomerOrderEntity> orders) {
-        DataScope scope = dataScopeService.currentScope(PermissionCode.SALES_ORDER_VIEW);
-        if (scope == DataScope.ASSIGNED_RECORDS || scope == DataScope.OWN_CREATED) {
-            UUID currentId = dataScopeService.currentUserId();
-            return orders.stream()
-                    .filter(o -> o.getAssignedEmployee() != null
-                            && currentId != null
-                            && currentId.equals(o.getAssignedEmployee().getId()))
-                    .collect(Collectors.toList());
+        UUID currentId = dataScopeService.currentUserId();
+
+        // 1) Nhân viên có quyền quản lý/điều phối đơn → áp dụng phạm vi dữ liệu đã cấu hình
+        if (authorizationService.has(currentId, PermissionCode.SALES_ORDER_VIEW)) {
+            DataScope scope = dataScopeService.currentScope(PermissionCode.SALES_ORDER_VIEW);
+            if (scope == DataScope.ASSIGNED_RECORDS || scope == DataScope.OWN_CREATED) {
+                return filterAssignedTo(orders, currentId);
+            }
+            if (scope == DataScope.CUSTOMER_PORTFOLIO) {
+                return orders.stream()
+                        .filter(o -> o.getCustomer() != null
+                                && dataScopeService.canAccessCustomer(
+                                        o.getCustomer().getId(), PermissionCode.SALES_ORDER_VIEW))
+                        .collect(Collectors.toList());
+            }
+            return orders;
         }
-        if (scope == DataScope.CUSTOMER_PORTFOLIO) {
-            return orders.stream()
-                    .filter(o -> o.getCustomer() != null
-                            && dataScopeService.canAccessCustomer(
-                                    o.getCustomer().getId(), PermissionCode.SALES_ORDER_VIEW))
-                    .collect(Collectors.toList());
+
+        // 2) Tài xế giao hàng (không có quyền quản lý đơn) → chỉ thấy đơn được phân công cho chính mình
+        if (authorizationService.has(currentId, PermissionCode.DRIVER_OWN_DELIVERIES_VIEW)) {
+            return filterAssignedTo(orders, currentId);
         }
+
+        // 3) Vai trò khác → giữ nguyên phạm vi mặc định (toàn cửa hàng)
         return orders;
     }
 
+    /** Chỉ giữ các đơn được phân công cho chính người dùng hiện tại. */
+    private List<CustomerOrderEntity> filterAssignedTo(List<CustomerOrderEntity> orders, UUID currentId) {
+        if (currentId == null) {
+            return List.of();
+        }
+        return orders.stream()
+                .filter(o -> o.getAssignedEmployee() != null
+                        && currentId.equals(o.getAssignedEmployee().getId()))
+                .collect(Collectors.toList());
+    }
+
     private void verifyStaffDataScope(CustomerOrderEntity order) {
-        DataScope scope = dataScopeService.currentScope(PermissionCode.SALES_ORDER_VIEW);
-        if (scope == DataScope.ASSIGNED_RECORDS || scope == DataScope.OWN_CREATED) {
-            UUID currentId = dataScopeService.currentUserId();
-            if (order.getAssignedEmployee() == null || currentId == null
-                    || !currentId.equals(order.getAssignedEmployee().getId())) {
-                throw new BadRequestException("Bạn chỉ được truy cập đơn hàng được phân công cho chính mình");
+        UUID currentId = dataScopeService.currentUserId();
+
+        // 1) Nhân viên có quyền quản lý/điều phối đơn → theo phạm vi dữ liệu đã cấu hình
+        if (authorizationService.has(currentId, PermissionCode.SALES_ORDER_VIEW)) {
+            DataScope scope = dataScopeService.currentScope(PermissionCode.SALES_ORDER_VIEW);
+            if (scope == DataScope.ASSIGNED_RECORDS || scope == DataScope.OWN_CREATED) {
+                requireAssignedToCurrent(order, currentId);
+            } else if (scope == DataScope.CUSTOMER_PORTFOLIO) {
+                UUID customerId = order.getCustomer() != null ? order.getCustomer().getId() : null;
+                if (!dataScopeService.canAccessCustomer(customerId, PermissionCode.SALES_ORDER_VIEW)) {
+                    throw new BadRequestException("Đơn hàng thuộc khách hàng ngoài danh mục bạn phụ trách");
+                }
             }
-        } else if (scope == DataScope.CUSTOMER_PORTFOLIO) {
-            UUID customerId = order.getCustomer() != null ? order.getCustomer().getId() : null;
-            if (!dataScopeService.canAccessCustomer(customerId, PermissionCode.SALES_ORDER_VIEW)) {
-                throw new BadRequestException("Đơn hàng thuộc khách hàng ngoài danh mục bạn phụ trách");
-            }
+            return;
+        }
+
+        // 2) Tài xế (không có quyền quản lý đơn) → chỉ truy cập đơn được phân công cho chính mình
+        if (authorizationService.has(currentId, PermissionCode.DRIVER_OWN_DELIVERIES_VIEW)) {
+            requireAssignedToCurrent(order, currentId);
+        }
+    }
+
+    private void requireAssignedToCurrent(CustomerOrderEntity order, UUID currentId) {
+        if (order.getAssignedEmployee() == null || currentId == null
+                || !currentId.equals(order.getAssignedEmployee().getId())) {
+            throw new BadRequestException("Bạn chỉ được truy cập đơn hàng được phân công cho chính mình");
         }
     }
 
@@ -551,13 +590,24 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
     private User resolveAssignableStaff(UUID employeeId) {
         User employee = userRepository.findById(employeeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Nhân viên giao hàng", "id", employeeId));
-        if (employee.getRole() != Role.EMPLOYEE && employee.getRole() != Role.ADMIN) {
-            throw new BadRequestException("Chỉ có thể phân công cho tài khoản nhân viên (EMPLOYEE) hoặc quản trị viên (ADMIN)");
+        if (employee.getRole() == Role.CUSTOMER) {
+            throw new BadRequestException("Không thể phân công đơn hàng cho tài khoản khách hàng (CUSTOMER)");
         }
         if (employee.getStatus() != UserStatus.ACTIVE) {
             throw new BadRequestException("Không thể phân công đơn hàng cho tài khoản đang ngừng hoạt động (INACTIVE)");
         }
+        // Chỉ phân công cho nhân viên đang giữ vai trò SHIPPER
+        if (!hasActiveRole(employee.getId(), SHIPPER_ROLE_CODE)) {
+            throw new BadRequestException("Nhân viên '" + employee.getName()
+                    + "' không có vai trò giao hàng (SHIPPER), không thể phân công");
+        }
         return employee;
+    }
+
+    /** Kiểm tra người dùng đang giữ vai trò còn hiệu lực theo mã vai trò. */
+    private boolean hasActiveRole(UUID userId, String roleCode) {
+        return userRoleRepository.findActiveByUserId(userId, LocalDateTime.now()).stream()
+                .anyMatch(ur -> roleCode.equalsIgnoreCase(ur.getRole().getCode()));
     }
 
     private String generateUniqueOrderCode() {
@@ -584,11 +634,7 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
         }
         notifyCustomer(order, status);
         notifyAssignedEmployee(order, status);
-        // Khi khách xác nhận → thông báo cho admin
-        if (status == CustomerOrderStatus.PENDING) {
-            notifyAdminOrderConfirmed(order);
-        }
-        // Khi khách từ chối → thông báo cho admin
+        // Khi đơn bị từ chối → thông báo cho admin
         if (status == CustomerOrderStatus.REJECTED) {
             notifyAdminOrderRejected(order);
         }
@@ -606,7 +652,12 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
                     double total = order.getTotalAmount() != null ? order.getTotalAmount() : 0.0;
                     yield "PolyGas đã báo giá đơn " + code + " với tổng tiền " + String.format("%,.0f".replace(",", "."), total) + " ₫. Vui lòng xác nhận hoặc từ chối.";
                 }
-                case PENDING -> "Cảm ơn bạn đã xác nhận báo giá đơn " + code + ". PolyGas sẽ sớm phân công shipper giao hàng.";
+                case PENDING -> {
+                    double total = order.getTotalAmount() != null ? order.getTotalAmount() : 0.0;
+                    yield "PolyGas đã cập nhật giá đơn " + code + ": tổng tiền "
+                            + String.format("%,.0f".replace(",", "."), total)
+                            + " ₫. Đơn sẽ sớm được phân công giao hàng.";
+                }
                 case ASSIGNED -> "Đơn " + code + " đã được phân công cho nhân viên giao hàng. Vui lòng chú ý điện thoại.";
                 case DELIVERING -> "Nhân viên đang trên đường giao gas cho đơn " + code + ". Vui lòng giữ liên lạc.";
                 case COMPLETED -> "Đơn " + code + " đã giao thành công. Cảm ơn bạn đã sử dụng PolyGas!";
@@ -656,33 +707,14 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
             for (User admin : admins) {
                 notificationService.notifyUser(
                         admin.getId(),
-                        "Yêu cầu báo giá mới: " + code,
-                        customerName + " đã gửi yêu cầu đặt gas. Vui lòng báo giá cho đơn " + code + ".",
+                        "Đơn đặt gas mới: " + code,
+                        customerName + " đã gửi yêu cầu đặt gas. Vui lòng gọi xác nhận và cập nhật giá cho đơn " + code + ".",
                         "ORDER",
                         order.getId() != null ? order.getId().toString() : null
                 );
             }
         } catch (Exception ex) {
-            log.warn("Không gửi được thông báo yêu cầu báo giá cho admin: {}", ex.getMessage());
-        }
-    }
-
-    private void notifyAdminOrderConfirmed(CustomerOrderEntity order) {
-        try {
-            String customerName = order.getCustomer() != null ? order.getCustomer().getName() : "Khách hàng";
-            String code = order.getOrderCode();
-            List<User> admins = userRepository.findByRole(Role.ADMIN);
-            for (User admin : admins) {
-                notificationService.notifyUser(
-                        admin.getId(),
-                        "Đơn " + code + ": Khách đã xác nhận",
-                        customerName + " đã xác nhận báo giá đơn " + code + ". Sẵn sàng phân công shipper.",
-                        "ORDER",
-                        order.getId() != null ? order.getId().toString() : null
-                );
-            }
-        } catch (Exception ex) {
-            log.warn("Không gửi được thông báo xác nhận cho admin: {}", ex.getMessage());
+            log.warn("Không gửi được thông báo đơn mới cho admin: {}", ex.getMessage());
         }
     }
 

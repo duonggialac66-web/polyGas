@@ -88,6 +88,7 @@ public class CustomerClusterLogicTest {
     @DisplayName("TC-ENUM-03: Luồng chuyển trạng thái báo giá hợp lệ")
     void testQuoteFlowTransitions() {
         assertTrue(CustomerOrderStatus.QUOTE_REQUESTED.canTransitionTo(CustomerOrderStatus.QUOTED));
+        assertTrue(CustomerOrderStatus.QUOTE_REQUESTED.canTransitionTo(CustomerOrderStatus.PENDING));
         assertTrue(CustomerOrderStatus.QUOTE_REQUESTED.canTransitionTo(CustomerOrderStatus.CANCELLED));
         assertFalse(CustomerOrderStatus.QUOTE_REQUESTED.canTransitionTo(CustomerOrderStatus.COMPLETED));
 
@@ -239,7 +240,7 @@ public class CustomerClusterLogicTest {
     }
 
     @Test
-    @DisplayName("TC-ORD-02: Admin báo giá → đơn chuyển sang QUOTED với giá đúng")
+    @DisplayName("TC-ORD-02: Admin cập nhật giá → đơn chuyển thẳng sang PENDING với giá đúng")
     void testAdminSubmitQuote() {
         UUID orderId = UUID.randomUUID();
         UUID inv1Id = UUID.randomUUID();
@@ -270,39 +271,35 @@ public class CustomerClusterLogicTest {
                 .build();
 
         CustomerOrderResponse res = customerOrderService.submitQuote(orderId, quoteReq);
-        assertEquals(CustomerOrderStatus.QUOTED, res.getStatus());
+        assertEquals(CustomerOrderStatus.PENDING, res.getStatus());
         assertEquals(2000000.0, res.getTotalAmount());
     }
 
     @Test
-    @DisplayName("TC-ORD-03: Khách xác nhận báo giá → PENDING, từ chối → REJECTED")
-    void testCustomerConfirmOrRejectQuote() {
+    @DisplayName("TC-ORD-03: Chặn cập nhật giá âm hoặc dưới 1.000 ₫")
+    void testSubmitQuoteRejectsInvalidPrice() {
         UUID orderId = UUID.randomUUID();
-        UUID custId = UUID.randomUUID();
-        Customer customer = Customer.builder().id(custId).name("Quán A").build();
-        Inventory inv = Inventory.builder().id(UUID.randomUUID()).containerType("Bình 12kg Xám").fullQuantity(50).build();
+        UUID invId = UUID.randomUUID();
+        Customer customer = Customer.builder().id(UUID.randomUUID()).name("Quán A").build();
+        Inventory inv = Inventory.builder().id(invId).containerType("Bình 12kg Xám").fullQuantity(50).build();
 
-        // Test confirm
-        CustomerOrderEntity quotedOrder = CustomerOrderEntity.builder()
+        CustomerOrderEntity order = CustomerOrderEntity.builder()
                 .id(orderId).orderCode("ORD-010").customer(customer)
-                .deliveryAddress("10 Võ Văn Tần").status(CustomerOrderStatus.QUOTED)
+                .deliveryAddress("10 Võ Văn Tần").status(CustomerOrderStatus.QUOTE_REQUESTED)
                 .build();
-        CustomerOrderItemEntity item = CustomerOrderItemEntity.builder().inventory(inv).quantity(2).unitPrice(350000.0).subtotal(700000.0).build();
-        quotedOrder.addItem(item);
-        quotedOrder.recalculateTotalAmount();
+        order.addItem(CustomerOrderItemEntity.builder().inventory(inv).quantity(2).unitPrice(0.0).subtotal(0.0).build());
 
-        when(customerOrderRepository.findById(orderId)).thenReturn(Optional.of(quotedOrder));
-        when(customerRepository.findByUserUsername("customer01")).thenReturn(Optional.of(customer));
-        when(inventoryRepository.findById(inv.getId())).thenReturn(Optional.of(inv));
-        when(customerOrderRepository.save(any(CustomerOrderEntity.class))).thenAnswer(i -> i.getArgument(0));
+        when(customerOrderRepository.findById(orderId)).thenReturn(Optional.of(order));
 
-        CustomerOrderResponse confirmed = customerOrderService.confirmOrRejectQuote(orderId, "customer01", true);
-        assertEquals(CustomerOrderStatus.PENDING, confirmed.getStatus());
+        QuoteRequest negative = QuoteRequest.builder()
+                .items(List.of(QuoteItemRequest.builder().inventoryId(invId).unitPrice(-5000.0).build()))
+                .build();
+        assertThrows(BadRequestException.class, () -> customerOrderService.submitQuote(orderId, negative));
 
-        // Test reject
-        quotedOrder.setStatus(CustomerOrderStatus.QUOTED);
-        CustomerOrderResponse rejected = customerOrderService.confirmOrRejectQuote(orderId, "customer01", false);
-        assertEquals(CustomerOrderStatus.REJECTED, rejected.getStatus());
+        QuoteRequest tooLow = QuoteRequest.builder()
+                .items(List.of(QuoteItemRequest.builder().inventoryId(invId).unitPrice(999.0).build()))
+                .build();
+        assertThrows(BadRequestException.class, () -> customerOrderService.submitQuote(orderId, tooLow));
     }
 
     @Test

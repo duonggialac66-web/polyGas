@@ -285,6 +285,7 @@
                       <span v-if="item.shortQuantity > 0">Thiếu {{ item.shortQuantity }}</span>
                       <span v-else-if="item.extraQuantity > 0">Thừa {{ item.extraQuantity }}</span>
                       <span v-else class="text-slate-400">—</span>
+                      <span v-if="item.shortageReason" class="block text-[10px] font-sans text-amber-600 italic">Lý do: {{ item.shortageReason }}</span>
                     </td>
                     <td class="py-2 px-2 text-center font-mono text-slate-600">{{ item.returnedQuantity ?? '—' }}</td>
                     <td class="py-2 px-2 text-center font-mono text-[11px]">
@@ -334,6 +335,19 @@
                 <label class="text-[10px] text-slate-700 font-semibold">Vỏ ghi nợ
                   <input v-model.number="inspectForm[item.id].emptyOwed" type="number" min="0" class="mt-0.5 w-full px-2 py-1 border border-slate-300 rounded text-center font-mono" />
                 </label>
+              </div>
+              <div v-if="(item.shortQuantity || 0) > 0" class="rounded-lg border border-amber-200 bg-amber-50 p-2">
+                <label class="text-[10px] text-amber-800 font-semibold flex items-center gap-1">
+                  Lý do NCC giao thiếu <span class="font-mono text-amber-700">({{ item.shortQuantity }} bình)</span>
+                </label>
+                <input
+                  v-model="inspectForm[item.id].shortageReason"
+                  type="text"
+                  maxlength="500"
+                  placeholder="VD: NCC hết hàng, giao thiếu theo thoả thuận..."
+                  class="mt-1 w-full px-2 py-1 border border-amber-300 rounded text-xs focus:outline-none focus:border-amber-500"
+                />
+                <p class="text-[10px] text-amber-700 mt-1">Ghi lý do thiếu ⇒ sau khi xác nhận nhập kho đơn đặt hàng sẽ tự động đóng.</p>
               </div>
             </div>
           </div>
@@ -505,7 +519,8 @@ function resetForms(grn) {
       wrongType: item.wrongTypeQuantity ?? 0,
       returned: item.returnedQuantity ?? 0,
       emptyExchanged: item.emptyExchangedQuantity ?? 0,
-      emptyOwed: item.emptyOwedQuantity ?? 0
+      emptyOwed: item.emptyOwedQuantity ?? 0,
+      shortageReason: item.shortageReason ?? ''
     }
   }
 }
@@ -560,7 +575,8 @@ async function saveInspect() {
       wrongType: Number(inspectForm[item.id]?.wrongType) || 0,
       returned: Number(inspectForm[item.id]?.returned) || 0,
       emptyExchanged: Number(inspectForm[item.id]?.emptyExchanged) || 0,
-      emptyOwed: Number(inspectForm[item.id]?.emptyOwed) || 0
+      emptyOwed: Number(inspectForm[item.id]?.emptyOwed) || 0,
+      shortageReason: (inspectForm[item.id]?.shortageReason || '').trim() || null
     }))
     await goodsReceiptService.inspect(detail.grn.id, items)
     showToast('Đã lưu kết quả kiểm nhận và phân loại hàng')
@@ -574,7 +590,11 @@ async function saveInspect() {
 
 async function confirmGrn() {
   if (!detail.grn) return
-  if (!window.confirm(`Xác nhận nhập kho phiếu ${detail.grn.receiptCode}? Tồn bình đầy sẽ cộng theo hàng đạt chuẩn, trừ vỏ rỗng đã đổi và tự động ghi nợ vỏ thiếu (nếu có).`)) return
+  const shortQty = Number(detail.grn.totalShortQuantity) || 0
+  const extra = shortQty > 0
+    ? ` NCC giao thiếu ${shortQty} bình ⇒ đơn đặt hàng sẽ tự động đóng sau khi nhập kho.`
+    : ''
+  if (!window.confirm(`Xác nhận nhập kho phiếu ${detail.grn.receiptCode}? Tồn bình đầy sẽ cộng theo hàng đạt chuẩn, trừ vỏ rỗng đã đổi và tự động ghi nợ vỏ thiếu (nếu có).${extra}`)) return
   detail.submitting = true
   detail.actionError = ''
   try {

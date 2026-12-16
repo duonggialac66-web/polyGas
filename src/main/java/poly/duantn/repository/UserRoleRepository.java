@@ -37,6 +37,20 @@ public interface UserRoleRepository extends JpaRepository<UserRole, UUID> {
             """)
     long countActiveByRoleId(@Param("roleId") UUID roleId);
 
+    /**
+     * Danh sách ID người dùng đang giữ vai trò còn hiệu lực theo mã vai trò
+     * (dùng để lọc nhân viên giao hàng theo mã vai trò SHIPPER).
+     */
+    @Query("""
+            select distinct ur.user.id from UserRole ur
+            where ur.role.code = :roleCode
+              and ur.role.active = true
+              and ur.revokedAt is null
+              and ur.validFrom <= :now
+              and (ur.validTo is null or ur.validTo >= :now)
+            """)
+    List<UUID> findActiveUserIdsByRoleCode(@Param("roleCode") String roleCode, @Param("now") LocalDateTime now);
+
     boolean existsByUserIdAndRoleIdAndRevokedAtIsNull(UUID userId, UUID roleId);
 
     List<UserRole> findByUserIdAndRevokedAtIsNull(UUID userId);

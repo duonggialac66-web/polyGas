@@ -34,7 +34,7 @@ public class DebtController {
      * @param employeeId ID nhân viên giao hàng phụ trách đơn
      */
     @GetMapping
-    @RequirePermission(PermissionCode.RECEIVABLE_VIEW)
+    @RequirePermission(PermissionCode.CUSTOMER_CREDIT_VIEW)
     public ResponseEntity<ApiResponse<List<DebtResponse>>> getDebts(
             @RequestParam(required = false) String customer,
             @RequestParam(required = false) UUID employeeId

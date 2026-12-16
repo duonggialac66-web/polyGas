@@ -26,6 +26,8 @@ export const MODULE_TRANSLATIONS = {
   'Báo cáo': 'Báo cáo',
   'Kiểm toán': 'Kiểm toán',
   'Nhân sự': 'Nhân sự',
+  'Cổng khách hàng': 'Cổng khách hàng',
+  'Hệ thống': 'Hệ thống',
 
   // English module names (for fallback)
   'USER': 'Người dùng',
@@ -166,6 +168,7 @@ export const PERMISSION_TRANSLATIONS = {
   'COD_VIEW': 'Xem tiền COD',
   'COD_RECONCILE': 'Đối soát COD',
   'COD_SETTLEMENT_CONFIRM': 'Xác nhận phiếu đối soát COD',
+  'COD_SHIFT_CLOSE': 'Kết ca / gửi đối soát tiền COD',
   'CASH_TRANSACTION_CREATE': 'Tạo giao dịch tiền mặt',
   'CASH_TRANSACTION_APPROVE': 'Duyệt giao dịch tiền mặt',
   'BANK_TRANSACTION_VIEW': 'Xem giao dịch ngân hàng',
@@ -197,6 +200,164 @@ export const PERMISSION_TRANSLATIONS = {
   'STOREFRONT_SETTING_MANAGE': 'Quản lý nội dung cổng khách hàng',
   'FILE_UPLOAD': 'Tải tệp lên'
 }
+
+// ===== PERMISSION → MODULE (nhóm nghiệp vụ) =====
+// Phản chiếu trường `module` của PermissionCode.java (nguồn chân lý từ backend).
+// Dùng làm fallback khi chỉ có mã quyền dạng chuỗi (không kèm module từ API catalog).
+export const PERMISSION_MODULES = {
+  // Bảng điều khiển
+  'DASHBOARD_VIEW': 'Bảng điều khiển',
+  'FINANCIAL_DASHBOARD_VIEW': 'Bảng điều khiển',
+  // Người dùng
+  'USER_VIEW': 'Người dùng',
+  'USER_CREATE': 'Người dùng',
+  'USER_UPDATE': 'Người dùng',
+  'USER_DISABLE': 'Người dùng',
+  // Phân quyền
+  'ROLE_VIEW': 'Phân quyền',
+  'ROLE_CREATE': 'Phân quyền',
+  'ROLE_UPDATE': 'Phân quyền',
+  'ROLE_ASSIGN': 'Phân quyền',
+  'PERMISSION_CATALOG_VIEW': 'Phân quyền',
+  // Phê duyệt
+  'APPROVAL_POLICY_VIEW': 'Phê duyệt',
+  'APPROVAL_POLICY_MANAGE': 'Phê duyệt',
+  'APPROVAL_TASK_VIEW': 'Phê duyệt',
+  'APPROVAL_DECISION_SUBMIT': 'Phê duyệt',
+  // Sản phẩm
+  'PRODUCT_VIEW': 'Sản phẩm',
+  'PRODUCT_CREATE': 'Sản phẩm',
+  'PRODUCT_UPDATE': 'Sản phẩm',
+  'PRODUCT_DEACTIVATE': 'Sản phẩm',
+  // Nhà cung cấp
+  'SUPPLIER_VIEW': 'Nhà cung cấp',
+  'SUPPLIER_CREATE': 'Nhà cung cấp',
+  'SUPPLIER_UPDATE': 'Nhà cung cấp',
+  'SUPPLIER_PAYABLE_VIEW': 'Nhà cung cấp',
+  'SUPPLIER_PAYMENT_RECORD': 'Nhà cung cấp',
+  // Mua hàng
+  'PURCHASE_REQUEST_CREATE': 'Mua hàng',
+  'PURCHASE_REQUEST_VIEW': 'Mua hàng',
+  'PURCHASE_ORDER_VIEW': 'Mua hàng',
+  'PURCHASE_ORDER_CREATE': 'Mua hàng',
+  'PURCHASE_ORDER_UPDATE': 'Mua hàng',
+  'PURCHASE_ORDER_SUBMIT': 'Mua hàng',
+  'PURCHASE_ORDER_APPROVE': 'Mua hàng',
+  'PURCHASE_ORDER_CANCEL': 'Mua hàng',
+  'DELIVERY_SCHEDULE_MANAGE': 'Mua hàng',
+  // Nhận hàng
+  'GOODS_RECEIPT_CREATE': 'Nhận hàng',
+  'GOODS_RECEIPT_COUNT': 'Nhận hàng',
+  'GOODS_RECEIPT_INSPECT': 'Nhận hàng',
+  'GOODS_RECEIPT_CONFIRM': 'Nhận hàng',
+  'RECEIPT_DISCREPANCY_MANAGE': 'Nhận hàng',
+  'SUPPLIER_RETURN_APPROVE': 'Nhận hàng',
+  // Kho
+  'INVENTORY_VIEW': 'Kho',
+  'INVENTORY_HISTORY_VIEW': 'Kho',
+  'INVENTORY_TRANSFER_CREATE': 'Kho',
+  'INVENTORY_TRANSFER_CONFIRM': 'Kho',
+  'STOCKTAKE_CREATE': 'Kho',
+  'STOCKTAKE_COUNT': 'Kho',
+  'INVENTORY_ADJUST_REQUEST': 'Kho',
+  'INVENTORY_ADJUST_APPROVE': 'Kho',
+  // Giá
+  'PRICE_LIST_VIEW': 'Giá',
+  'PRICE_LIST_UPDATE': 'Giá',
+  'CUSTOMER_PRICE_VIEW': 'Giá',
+  'CUSTOMER_PRICE_CREATE': 'Giá',
+  'CUSTOMER_PRICE_UPDATE': 'Giá',
+  'PRICE_EXCEPTION_REQUEST': 'Giá',
+  'PRICE_EXCEPTION_APPROVE': 'Giá',
+  'COST_VIEW': 'Giá',
+  'MARGIN_ALERT_CONFIGURE': 'Giá',
+  // Khách hàng
+  'CUSTOMER_VIEW': 'Khách hàng',
+  'CUSTOMER_CREATE': 'Khách hàng',
+  'CUSTOMER_UPDATE': 'Khách hàng',
+  'CUSTOMER_CREDIT_VIEW': 'Khách hàng',
+  'CUSTOMER_CREDIT_UPDATE': 'Khách hàng',
+  // Bán hàng
+  'SALES_ORDER_CREATE': 'Bán hàng',
+  'SALES_ORDER_VIEW': 'Bán hàng',
+  'SALES_ORDER_UPDATE': 'Bán hàng',
+  'SALES_ORDER_CONFIRM': 'Bán hàng',
+  'SALES_ORDER_CANCEL': 'Bán hàng',
+  'SALES_RETURN_CREATE': 'Bán hàng',
+  'SALES_RETURN_APPROVE': 'Bán hàng',
+  // Giao hàng
+  'DELIVERY_ASSIGN': 'Giao hàng',
+  'DELIVERY_TRIP_CREATE': 'Giao hàng',
+  'DELIVERY_TRIP_UPDATE': 'Giao hàng',
+  'DRIVER_HANDOVER_CONFIRM': 'Giao hàng',
+  'DELIVERY_RESULT_UPDATE': 'Giao hàng',
+  'DELIVERY_RETURN_RECEIVE': 'Giao hàng',
+  'DRIVER_OWN_DELIVERIES_VIEW': 'Giao hàng',
+  // Vỏ bình
+  'CYLINDER_MOVEMENT_VIEW': 'Vỏ bình',
+  'CYLINDER_MOVEMENT_RECORD': 'Vỏ bình',
+  'CYLINDER_RECONCILE': 'Vỏ bình',
+  'CYLINDER_ADJUST_APPROVE': 'Vỏ bình',
+  // Thanh toán
+  'PAYMENT_RECORD': 'Thanh toán',
+  'PAYMENT_VERIFY': 'Thanh toán',
+  'COD_VIEW': 'Thanh toán',
+  'COD_RECONCILE': 'Thanh toán',
+  'COD_SETTLEMENT_CONFIRM': 'Thanh toán',
+  'COD_SHIFT_CLOSE': 'Thanh toán',
+  'CASH_TRANSACTION_CREATE': 'Thanh toán',
+  'CASH_TRANSACTION_APPROVE': 'Thanh toán',
+  'BANK_TRANSACTION_VIEW': 'Thanh toán',
+  'BANK_TRANSACTION_RECONCILE': 'Thanh toán',
+  // Tài chính
+  'REVENUE_VIEW': 'Tài chính',
+  'COGS_VIEW': 'Tài chính',
+  'PROFIT_VIEW': 'Tài chính',
+  'RECEIVABLE_VIEW': 'Tài chính',
+  'PAYABLE_VIEW': 'Tài chính',
+  'EXPENSE_MANAGE': 'Tài chính',
+  // Báo cáo
+  'INVENTORY_REPORT_VIEW': 'Báo cáo',
+  'SALES_REPORT_VIEW': 'Báo cáo',
+  'DELIVERY_REPORT_VIEW': 'Báo cáo',
+  'FINANCE_REPORT_VIEW': 'Báo cáo',
+  // Kiểm toán
+  'AUDIT_LOG_VIEW': 'Kiểm toán',
+  'AUDIT_LOG_EXPORT': 'Kiểm toán',
+  // Nhân sự
+  'SALARY_VIEW': 'Nhân sự',
+  'SALARY_MANAGE': 'Nhân sự',
+  'EMPLOYEE_LOCATION_VIEW': 'Nhân sự',
+  'EMPLOYEE_LOCATION_UPDATE': 'Nhân sự',
+  // Nhóm khác
+  'STOREFRONT_SETTING_MANAGE': 'Cổng khách hàng',
+  'FILE_UPLOAD': 'Hệ thống'
+}
+
+// Thứ tự hiển thị module theo luồng nghiệp vụ (bán → mua → kho → tài chính → hệ thống)
+export const MODULE_ORDER = [
+  'Bảng điều khiển',
+  'Người dùng',
+  'Phân quyền',
+  'Phê duyệt',
+  'Nhà cung cấp',
+  'Mua hàng',
+  'Nhận hàng',
+  'Kho',
+  'Sản phẩm',
+  'Giá',
+  'Khách hàng',
+  'Bán hàng',
+  'Giao hàng',
+  'Vỏ bình',
+  'Thanh toán',
+  'Tài chính',
+  'Báo cáo',
+  'Kiểm toán',
+  'Nhân sự',
+  'Cổng khách hàng',
+  'Hệ thống'
+]
 
 // ===== ACTION TRANSLATIONS =====
 export const ACTION_TRANSLATIONS = {
@@ -269,35 +430,57 @@ export function translateModule(module) {
 }
 
 /**
- * Nhóm quyền theo module
- * @param {string[]} permissions - Mảng mã quyền
- * @returns {Object} Object với key là module, value là mảng quyền
+ * Lấy nhóm nghiệp vụ (module) của một quyền.
+ * Ưu tiên module do backend cung cấp (API catalog), fallback về bảng ánh xạ tĩnh.
+ * @param {string} code - Mã quyền (đã bỏ tiền tố PERM_)
+ * @param {string} [backendModule] - Module từ backend (nếu có)
+ * @returns {string} Tên module tiếng Việt
+ */
+export function resolvePermissionModule(code, backendModule) {
+  if (backendModule) return backendModule
+  const normalized = (code || '').replace(/^PERM_/, '')
+  return PERMISSION_MODULES[normalized] || 'Khác'
+}
+
+/**
+ * Nhóm quyền theo module nghiệp vụ.
+ *
+ * Chấp nhận cả 2 dạng phần tử:
+ *  - Chuỗi mã quyền: "USER_VIEW" (dùng bảng ánh xạ tĩnh PERMISSION_MODULES)
+ *  - Đối tượng catalog: { code, module, description } (dùng module/description từ backend)
+ *
+ * @param {Array<string|{code:string,module?:string,description?:string}>} permissions
+ * @returns {Object} Object với key là tên module, value là mảng { code, name }
  */
 export function groupPermissionsByModule(permissions) {
   const grouped = {}
-  
-  permissions.forEach(permission => {
-    const code = permission.replace(/^PERM_/, '')
-    const parts = code.split('_')
-    
-    // Extract module (everything except last action word)
-    let module = 'Khác'
-    if (parts.length >= 2) {
-      const possibleModule = parts.slice(0, -1).join('_')
-      module = translateModule(possibleModule) || possibleModule
-    }
-    
+
+  ;(permissions || []).forEach(item => {
+    const isObject = item !== null && typeof item === 'object'
+    const rawCode = isObject ? item.code : item
+    if (!rawCode) return
+
+    const code = String(rawCode).replace(/^PERM_/, '')
+    const module = resolvePermissionModule(code, isObject ? item.module : null)
+    const name = (isObject && item.description) || translatePermission(code)
+
     if (!grouped[module]) {
       grouped[module] = []
     }
-    
-    grouped[module].push({
-      code: permission,
-      name: translatePermission(permission)
-    })
+    grouped[module].push({ code, name })
   })
-  
-  return grouped
+
+  // Sắp xếp module theo thứ tự nghiệp vụ chuẩn, module lạ xếp cuối
+  const ordered = {}
+  Object.keys(grouped)
+    .sort((a, b) => {
+      const ia = MODULE_ORDER.indexOf(a)
+      const ib = MODULE_ORDER.indexOf(b)
+      return (ia === -1 ? MODULE_ORDER.length : ia) - (ib === -1 ? MODULE_ORDER.length : ib)
+    })
+    .forEach(module => { ordered[module] = grouped[module] })
+
+  return ordered
 }
 
 /**
@@ -314,22 +497,15 @@ export function formatPermissionDisplay(permissionCode, showCode = false) {
   return translation
 }
 
-/**
- * Get all permissions organized by module with translations
- * @returns {Object} Permissions grouped by Vietnamese module names
- */
-export function getAllPermissionsGrouped() {
-  const allPermissions = Object.keys(PERMISSION_TRANSLATIONS)
-  return groupPermissionsByModule(allPermissions)
-}
-
 export default {
   MODULE_TRANSLATIONS,
   PERMISSION_TRANSLATIONS,
+  PERMISSION_MODULES,
+  MODULE_ORDER,
   ACTION_TRANSLATIONS,
   translatePermission,
   translateModule,
+  resolvePermissionModule,
   groupPermissionsByModule,
-  formatPermissionDisplay,
-  getAllPermissionsGrouped
+  formatPermissionDisplay
 }

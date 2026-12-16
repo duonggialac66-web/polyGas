@@ -41,4 +41,10 @@ public class SalaryInputRequest implements Serializable {
     @NotNull(message = "Thưởng/phụ cấp không được để trống")
     @Min(value = 0, message = "Thưởng/phụ cấp phải >= 0")
     private Double bonus;
+
+    /**
+     * Tổng tiền khấu trừ trong tháng (không bắt buộc). Mặc định giữ nguyên giá trị hiện có.
+     */
+    @Min(value = 0, message = "Khấu trừ phải >= 0")
+    private Double deduction;
 }

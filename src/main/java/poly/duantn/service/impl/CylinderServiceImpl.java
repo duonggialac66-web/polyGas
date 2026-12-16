@@ -149,11 +149,11 @@ public class CylinderServiceImpl implements CylinderService {
 
         CylinderTransaction saved = transactionRepository.save(tx);
 
-        // Vỏ tốt thu về mới cộng vào tồn vỏ rỗng; vỏ hỏng được ghi nhận riêng.
+        // Vỏ tốt thu về cộng vào tồn vỏ rỗng theo loại bình (không phụ thuộc việc có chọn inventoryId).
+        // Vỏ hỏng/vỏ lạ được ghi nhận riêng, không cộng vào tồn vỏ rỗng.
         if (type == CylinderTransactionType.RETURN_IN
-                && condition == CylinderCondition.GOOD
-                && inventory != null) {
-            inventoryService.increaseEmptyQuantity(inventory.getContainerType(), quantity,
+                && condition == CylinderCondition.GOOD) {
+            inventoryService.increaseEmptyQuantity(resolvedType, quantity,
                     "Thu vỏ tốt từ khách " + customer.getName());
         }
 

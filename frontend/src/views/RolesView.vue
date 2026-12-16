@@ -240,7 +240,6 @@
 <script setup>
 import { onMounted, reactive, ref, computed } from 'vue'
 import EmployeeLayout from '../components/layout/EmployeeLayout.vue'
-import PermissionList from '../components/PermissionList.vue'
 import roleService from '../services/roleService.js'
 import userService from '../services/userService.js'
 import { translatePermission, groupPermissionsByModule } from '../utils/permissionTranslations.js'
@@ -302,7 +301,9 @@ async function fetchUsers() {
 }
 
 function selectAllPermissions() {
-  roleModal.form.permissions = [...permissions.value]
+  roleModal.form.permissions = permissions.value
+    .map(p => (typeof p === 'string' ? p : p?.code))
+    .filter(Boolean)
 }
 
 function openCreateRole() {
