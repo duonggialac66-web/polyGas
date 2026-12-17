@@ -311,6 +311,45 @@
             <p class="text-slate-700 whitespace-pre-line">{{ detail.order.notes }}</p>
           </div>
 
+          <!-- Thanh toán và biên lai chuyển khoản -->
+          <div
+            v-if="detail.reportsLoading"
+            class="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-500"
+          >
+            Đang tải thông tin thanh toán...
+          </div>
+          <div
+            v-else-if="detail.reports.length"
+            class="rounded-lg border border-slate-200 p-3"
+          >
+            <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-2">
+              Thanh Toán &amp; Biên Lai
+            </div>
+            <div class="space-y-2">
+              <div
+                v-for="report in detail.reports"
+                :key="report.id"
+                class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2"
+              >
+                <div class="text-xs text-slate-700">
+                  <span class="font-semibold">{{ paymentStatusLabel(report.paymentStatus) }}</span>
+                  <span class="mx-1 text-slate-400">·</span>
+                  Thực thu:
+                  <span class="font-mono font-bold text-slate-900">{{ formatCurrency(report.actualReceived) }}</span>
+                </div>
+                <a
+                  v-if="report.receiptUrl"
+                  :href="resolveImageUrl(report.receiptUrl)"
+                  target="_blank"
+                  rel="noopener"
+                  class="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50"
+                >
+                  Xem biên lai chuyển khoản
+                </a>
+              </div>
+            </div>
+          </div>
+
           <div v-if="detail.order.status === 'CANCELLED'" class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
             <span class="font-semibold">Đơn đã huỷ.</span>
             <span v-if="detail.order.cancelReason"> Lý do: {{ detail.order.cancelReason }}</span>
@@ -810,8 +849,9 @@ import EmployeeLayout from '../components/layout/EmployeeLayout.vue'
 import ShopIcon from '../components/shop/ShopIcon.vue'
 import customerOrderService, { orderStatusMeta, ORDER_PROGRESS_STEPS } from '../services/customerOrderService.js'
 import customerService from '../services/customerService.js'
+import deliveryReportService from '../services/deliveryReportService.js'
 import inventoryService from '../services/inventoryService.js'
-import { formatCurrency, formatDateTime } from '../utils/shop.js'
+import { formatCurrency, formatDateTime, resolveImageUrl } from '../utils/shop.js'
 
 const tabs = [
   { value: 'ALL', label: 'Tất cả' },
@@ -838,7 +878,7 @@ const toast = reactive({ message: '', type: 'success' })
 
 const filters = reactive({ status: 'ALL', fromDate: '', toDate: '', keyword: '' })
 
-const detail = reactive({ isOpen: false, order: null })
+const detail = reactive({ isOpen: false, order: null, reports: [], reportsLoading: false })
 const assignModal = reactive({ isOpen: false, order: null, employeeId: '', error: '' })
 const cancelModal = reactive({ isOpen: false, order: null, reason: '', error: '' })
 const quoteModal = reactive({ isOpen: false, order: null, items: [], error: '', fieldErrors: {} })
@@ -939,9 +979,35 @@ function clearFilters() {
   filters.keyword = ''
 }
 
-function openDetail(order) {
+async function openDetail(order) {
   detail.order = order
+  detail.reports = []
+  detail.reportsLoading = false
   detail.isOpen = true
+  if (!order?.id) return
+
+  detail.reportsLoading = true
+  try {
+    const response = await deliveryReportService.getReportsByOrder(order.id)
+    const data = response?.data?.data !== undefined
+      ? response.data.data
+      : response?.data !== undefined
+        ? response.data
+        : response
+    detail.reports = Array.isArray(data) ? data : []
+  } catch (error) {
+    detail.reports = []
+  } finally {
+    detail.reportsLoading = false
+  }
+}
+
+function paymentStatusLabel(status) {
+  return {
+    PAID: 'Đã thu tiền',
+    DEBT: 'Ghi nợ',
+    TRANSFER: 'Chuyển khoản'
+  }[status] || status || 'Chưa xác định'
 }
 
 function openAssign(order) {

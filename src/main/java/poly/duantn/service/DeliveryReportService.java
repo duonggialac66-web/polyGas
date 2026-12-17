@@ -22,4 +22,9 @@ public interface DeliveryReportService {
      * Lấy chi tiết một báo cáo giao gas
      */
     DeliveryReportResponse getReportById(UUID reportId);
+
+    /**
+     * Lấy các phiếu giao gas theo mã đơn đặt hàng
+     */
+    List<DeliveryReportResponse> getReportsByOrder(UUID orderId);
 }

@@ -20,6 +20,11 @@ const deliveryReportService = {
    */
   getReportById(reportId) {
     return apiClient.get(`/shipper/delivery-reports/${reportId}`)
+  },
+
+  /** Lấy phiếu giao gas theo mã đơn đặt hàng */
+  getReportsByOrder(orderId) {
+    return apiClient.get(`/shipper/delivery-reports/order/${orderId}`)
   }
 }
 

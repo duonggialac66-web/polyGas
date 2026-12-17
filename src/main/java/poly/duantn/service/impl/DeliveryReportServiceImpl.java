@@ -137,4 +137,19 @@ public class DeliveryReportServiceImpl implements DeliveryReportService {
         return DeliveryReportResponse.fromEntity(report);
     }
 
+    @Override
+    public List<DeliveryReportResponse> getReportsByOrder(UUID orderId) {
+        if (orderId == null) {
+            throw new BadRequestException("Mã đơn đặt hàng không được để trống");
+        }
+        return deliveryReportRepository.findByCustomerOrderId(orderId).stream()
+                .sorted((a, b) -> {
+                    if (a.getCreatedAt() == null) return 1;
+                    if (b.getCreatedAt() == null) return -1;
+                    return b.getCreatedAt().compareTo(a.getCreatedAt());
+                })
+                .map(DeliveryReportResponse::fromEntity)
+                .toList();
+    }
+
 }
