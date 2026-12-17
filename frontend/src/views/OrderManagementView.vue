@@ -237,14 +237,6 @@
                   Phân công
                 </button>
                 <button
-                  v-if="order.status === 'ASSIGNED'"
-                  @click="changeStatus(order, { status: 'DELIVERING' })"
-                  :disabled="savingId === order.id"
-                  class="px-2 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-50 border border-blue-200 rounded transition-colors disabled:opacity-50"
-                >
-                  Bắt đầu giao
-                </button>
-                <button
                   @click="openDetail(order)"
                   class="px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 border border-slate-200 rounded transition-colors"
                 >
@@ -452,14 +444,7 @@
               {{ detail.order.assignedEmployeeId ? 'Đổi Shipper' : 'Phân Công Shipper' }}
             </button>
             <button
-              v-if="detail.order.status === 'ASSIGNED'"
-              @click="changeStatus(detail.order, { status: 'DELIVERING' })"
-              :disabled="savingId === detail.order.id"
-              class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50"
-            >
-              Bắt Đầu Giao
-            </button>
-            <button
+              v-if="detail.order.status !== 'DELIVERING'"
               @click="openCancel(detail.order)"
               :disabled="savingId === detail.order.id"
               class="px-3 py-1.5 bg-white hover:bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold rounded-lg transition-colors disabled:opacity-50"
@@ -467,14 +452,6 @@
               Huỷ Đơn
             </button>
           </template>
-          <button
-            v-if="detail.order.status === 'QUOTE_REQUESTED' || detail.order.status === 'PENDING' || detail.order.status === 'CANCELLED'"
-            @click="removeOrder(detail.order)"
-            :disabled="savingId === detail.order.id"
-            class="px-3 py-1.5 bg-white hover:bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold rounded-lg transition-colors disabled:opacity-50"
-          >
-            Xoá Đơn
-          </button>
           <button
             @click="detail.isOpen = false"
             class="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-semibold rounded-lg transition-colors"
@@ -1179,24 +1156,6 @@ async function submitAssign() {
     `Đã giao đơn ${assignModal.order.orderCode} cho ${employee?.name || 'shipper'}`
   )
   if (updated) assignModal.isOpen = false
-}
-
-async function removeOrder(order) {
-  if (!order || savingId.value) return
-  const confirmed = window.confirm(`Xoá đơn ${order.orderCode}?\nĐơn sẽ bị xoá khỏi hệ thống và không thể khôi phục.`)
-  if (!confirmed) return
-  savingId.value = order.id
-  try {
-    await customerOrderService.deleteOrder(order.id)
-    orders.value = orders.value.filter(item => item.id !== order.id)
-    detail.isOpen = false
-    detail.order = null
-    showToast(`Đã xoá đơn ${order.orderCode}`)
-  } catch (err) {
-    showToast(err.message || 'Không xoá được đơn hàng', 'error')
-  } finally {
-    savingId.value = null
-  }
 }
 
 async function submitCancel() {

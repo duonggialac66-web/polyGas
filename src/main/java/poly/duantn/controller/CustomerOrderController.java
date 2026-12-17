@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import poly.duantn.dto.*;
@@ -137,7 +138,14 @@ public class CustomerOrderController {
         boolean isStaff = isStaff(authentication);
         String username = authentication != null ? authentication.getName() : null;
 
-        if (!isStaff) {
+        if (isStaff) {
+            if (request.getStatus() == CustomerOrderStatus.DELIVERING) {
+                throw new AccessDeniedException("Chỉ nhân viên giao hàng được phân công mới có quyền bắt đầu giao đơn");
+            }
+            if (!hasAnyOrderManagePermission(authentication)) {
+                throw new AccessDeniedException("Bạn không có quyền điều phối trạng thái đơn hàng");
+            }
+        } else {
             // Khách hàng chỉ được phép tự hủy đơn đang ở trạng thái QUOTE_REQUESTED hoặc PENDING
             if (request.getStatus() != CustomerOrderStatus.CANCELLED) {
                 throw new BadRequestException("Khách hàng chỉ có quyền hủy đơn hàng đang chờ xác nhận");
@@ -174,7 +182,7 @@ public class CustomerOrderController {
     }
 
     /**
-     * Xóa đơn đặt gas (chỉ khi đơn đang QUOTE_REQUESTED, PENDING, CANCELLED hoặc REJECTED)
+     * Xóa đơn đặt gas (Admin/nhân viên bị chặn ở mọi trạng thái; chỉ khách hàng mới xóa được đơn chưa xử lý của chính mình)
      * DELETE /api/v1/customer-orders/{id}
      */
     @DeleteMapping("/{id}")
@@ -184,7 +192,10 @@ public class CustomerOrderController {
     ) {
         String username = authentication != null ? authentication.getName() : null;
         boolean isStaff = isStaff(authentication);
-        customerOrderService.deleteOrder(id, username, isStaff);
+        if (isStaff) {
+            throw new AccessDeniedException("Quản trị viên và nhân viên không được phép xóa đơn đặt gas của khách hàng");
+        }
+        customerOrderService.deleteOrder(id, username, false);
         return ResponseEntity.ok(ApiResponse.<Void>ok(null, "Xóa đơn đặt gas thành công"));
     }
 
@@ -241,5 +252,18 @@ public class CustomerOrderController {
         // Nhân viên = mọi vai trò trừ CUSTOMER (bao gồm OWNER, ACCOUNTANT, SHIPPER...)
         return authentication.getAuthorities().stream()
                 .noneMatch(a -> "ROLE_CUSTOMER".equals(a.getAuthority()));
+    }
+
+    private boolean hasAnyOrderManagePermission(Authentication authentication) {
+        if (authentication == null) return false;
+        return authentication.getAuthorities().stream()
+                .anyMatch(a -> {
+                    String auth = a.getAuthority();
+                    return "ROLE_OWNER".equals(auth)
+                            || PermissionCode.SALES_ORDER_UPDATE.authority().equals(auth)
+                            || PermissionCode.SALES_ORDER_CONFIRM.authority().equals(auth)
+                            || PermissionCode.SALES_ORDER_CANCEL.authority().equals(auth)
+                            || PermissionCode.DELIVERY_ASSIGN.authority().equals(auth);
+                });
     }
 }
