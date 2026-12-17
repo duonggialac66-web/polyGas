@@ -20,6 +20,19 @@ const deliveryReportService = {
    */
   getReportById(reportId) {
     return apiClient.get(`/shipper/delivery-reports/${reportId}`)
+  },
+
+  /**
+   * Admin: Lấy tất cả báo cáo với bộ lọc
+   * @param {Object} filters - { employeeId, reportDate, fromDate, toDate }
+   */
+  getAllReports(filters = {}) {
+    const params = {}
+    if (filters.employeeId) params.employeeId = filters.employeeId
+    if (filters.reportDate) params.reportDate = filters.reportDate
+    if (filters.fromDate) params.fromDate = filters.fromDate
+    if (filters.toDate) params.toDate = filters.toDate
+    return apiClient.get('/shipper/delivery-reports/all', { params })
   }
 }
 
