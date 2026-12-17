@@ -238,53 +238,67 @@
             ></textarea>
           </div>
 
-          <!-- Payment Method -->
-          <div v-if="!isFailureResult">
-            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Hình thức thanh toán</label>
-            <div class="grid grid-cols-2 gap-2">
-              <button
-                v-for="ps in paymentOptions"
-                :key="ps.value"
-                @click="selectPaymentStatus(ps.value)"
-                class="px-2 py-2 rounded-lg border text-xs font-semibold transition-colors text-center"
-                :class="completeModal.form.paymentStatus === ps.value
-                  ? ps.activeClass
-                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'"
-              >
-                {{ ps.label }}
-              </button>
+          <!-- Thanh toán: shipper nhập riêng tiền mặt và chuyển khoản thực nhận -->
+          <div v-if="!isFailureResult" class="space-y-3">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                  Tiền mặt thực nhận
+                </label>
+                <input
+                  v-model.number="completeModal.form.cashReceived"
+                  type="number"
+                  min="0"
+                  class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono focus:outline-none focus:border-slate-800"
+                  placeholder="Số tiền khách đưa"
+                />
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                  Chuyển khoản thực nhận
+                </label>
+                <input
+                  v-model.number="completeModal.form.transferReceived"
+                  type="number"
+                  min="0"
+                  class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono focus:outline-none focus:border-slate-800"
+                  placeholder="Số tiền trên biên lai"
+                />
+              </div>
             </div>
-          </div>
 
-          <!-- Số tiền thực nhận -->
-          <div v-if="['PAID', 'TRANSFER'].includes(completeModal.form.paymentStatus) && !isFailureResult">
-            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Số tiền thực nhận</label>
-            <input
-              v-model.number="completeModal.form.actualReceived"
-              type="number"
-              min="0"
-              class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:border-slate-800"
-              placeholder="Nhập số tiền thu được"
-            />
-            <p class="text-[10px] text-slate-500 mt-1">
-              <template v-if="completeModal.form.paymentStatus === 'TRANSFER'">
-                Nhập số tiền trên biên lai. Số tiền này được tính vào công nợ đã thu; trạng thái chuyển khoản vẫn chờ đối soát.
-              </template>
-              <template v-else>
-                Tổng đơn: {{ formatCurrency(completeModal.order.totalAmount) }}
-                · Thu đủ → Đã thu tiền, thu thiếu → tự ghi nợ.
-              </template>
+            <!-- Hệ thống tự tính trạng thái thanh toán theo số thực nhận -->
+            <div class="rounded-lg border p-3 text-xs" :class="paymentPreview.borderClass">
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <span class="font-semibold" :class="paymentPreview.textClass">{{ paymentPreview.statusLabel }}</span>
+                <span class="text-slate-500">
+                  Tổng đơn: <span class="font-mono font-bold text-slate-900">{{ formatCurrency(completeModal.order?.totalAmount) }}</span>
+                </span>
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-2 text-[11px] text-slate-600">
+                <div>Tiền mặt: <span class="font-mono font-semibold">{{ formatCurrency(paymentPreview.cashReceived) }}</span></div>
+                <div>Chuyển khoản: <span class="font-mono font-semibold">{{ formatCurrency(paymentPreview.transferReceived) }}</span></div>
+                <div v-if="paymentPreview.foreignExtra > 0">Bù vỏ lạ: <span class="font-mono font-semibold">{{ formatCurrency(paymentPreview.foreignExtra) }}</span></div>
+                <div>Đã thu: <span class="font-mono font-semibold text-emerald-700">{{ formatCurrency(paymentPreview.totalReceived) }}</span></div>
+                <div :class="paymentPreview.remainingDebt > 0 ? 'text-rose-600 font-semibold' : 'text-emerald-600'">
+                  Còn nợ: <span class="font-mono">{{ formatCurrency(paymentPreview.remainingDebt) }}</span>
+                </div>
+              </div>
+            </div>
+
+            <p v-if="paymentPreview.overpay" class="text-[11px] text-rose-600 font-semibold">
+              Tổng tiền mặt + chuyển khoản không được lớn hơn tổng đơn hàng.
+            </p>
+            <p v-else-if="paymentPreview.transferReceived > 0" class="text-[10px] text-blue-600">
+              Chuyển khoản được tính vào đã thu nhưng phiếu vẫn chờ admin đối soát; phần còn thiếu tự ghi vào sổ nợ.
+            </p>
+            <p v-else class="text-[10px] text-slate-500">
+              Tổng đơn: {{ formatCurrency(completeModal.order?.totalAmount) }} · Thu đủ → Đã thu tiền, thu thiếu → tự ghi nợ phần còn lại.
             </p>
           </div>
 
-          <!-- Info for TRANSFER -->
-          <div v-if="completeModal.form.paymentStatus === 'TRANSFER' && !isFailureResult" class="bg-blue-50 border border-blue-200 rounded-lg p-3">
-            <p class="text-xs text-blue-700 font-semibold">Chuyển khoản: Yêu cầu upload biên lai để admin đối soát.</p>
-            <p class="text-[10px] text-blue-600 mt-1">Nhập đúng số tiền trên biên lai; số dư công nợ được tính sau khi ghi nhận.</p>
-          </div>
-
           <!-- Biên lai chuyển khoản: upload ảnh hoặc chụp webcam -->
-          <div v-if="completeModal.form.paymentStatus === 'TRANSFER' && !isFailureResult">
+          <div v-if="paymentPreview.transferReceived > 0 && !isFailureResult">
             <ReceiptUpload v-model="completeModal.form.receiptUrl" label="Biên lai chuyển khoản" />
           </div>
 
@@ -431,11 +445,6 @@ const tabs = [
   { value: 'FAILED', label: 'Thất bại' }
 ]
 
-const paymentOptions = [
-  { value: 'PAID', label: 'Tiền mặt', activeClass: 'bg-emerald-600 border-emerald-600 text-white' },
-  { value: 'TRANSFER', label: 'Chuyển khoản', activeClass: 'bg-blue-600 border-blue-600 text-white' }
-]
-
 const deliveryResultOptions = [
   { value: 'DELIVERED', label: 'Giao đủ', activeClass: 'bg-emerald-600 border-emerald-600 text-white' },
   { value: 'FAILED', label: 'Thất bại', activeClass: 'bg-rose-600 border-rose-600 text-white' },
@@ -446,8 +455,8 @@ const completeModal = reactive({
   isOpen: false,
   order: null,
   form: {
-    paymentStatus: 'PAID',
-    actualReceived: 0,
+    cashReceived: 0,
+    transferReceived: 0,
     receiptUrl: '',
     shellReturns: [],
     notes: '',
@@ -476,6 +485,55 @@ const isFailureResult = computed(() => {
   return result === 'FAILED' || result === 'RETURNED'
 })
 
+// Hệ thống tự tính trạng thái thanh toán từ tiền mặt + chuyển khoản (+ tiền bù vỏ lạ)
+const paymentPreview = computed(() => {
+  const total = Number(completeModal.order?.totalAmount) || 0
+  const cashReceived = Math.max(0, Number(completeModal.form.cashReceived) || 0)
+  const transferReceived = Math.max(0, Number(completeModal.form.transferReceived) || 0)
+  const foreignExtra = (completeModal.form.shellReturns || []).reduce(
+    (sum, s) => sum + (s.isForeign ? (Number(s.extraAmount) || 0) : 0), 0
+  )
+  const totalReceived = cashReceived + transferReceived + foreignExtra
+  const remainingDebt = Math.max(0, total - totalReceived)
+  const overpay = cashReceived + transferReceived > total + 0.01
+
+  let statusLabel = 'Ghi nợ toàn bộ'
+  let borderClass = 'border-rose-200 bg-rose-50'
+  let textClass = 'text-rose-700'
+  if (total > 0 && remainingDebt <= 0) {
+    if (transferReceived > 0) {
+      statusLabel = 'Đã thu đủ · chuyển khoản chờ đối soát'
+      borderClass = 'border-blue-200 bg-blue-50'
+      textClass = 'text-blue-700'
+    } else {
+      statusLabel = 'Đã thu đủ tiền mặt'
+      borderClass = 'border-emerald-200 bg-emerald-50'
+      textClass = 'text-emerald-700'
+    }
+  } else if (totalReceived > 0) {
+    if (transferReceived > 0) {
+      statusLabel = 'Chuyển khoản một phần · còn nợ'
+      borderClass = 'border-blue-200 bg-blue-50'
+      textClass = 'text-blue-700'
+    } else {
+      statusLabel = 'Thu một phần tiền mặt · ghi nợ phần còn lại'
+      borderClass = 'border-amber-200 bg-amber-50'
+      textClass = 'text-amber-700'
+    }
+  }
+  return {
+    cashReceived,
+    transferReceived,
+    foreignExtra,
+    totalReceived,
+    remainingDebt,
+    overpay,
+    statusLabel,
+    borderClass,
+    textClass
+  }
+})
+
 function countByStatus(status) {
   return orders.value.filter(o => o.status === status).length
 }
@@ -498,21 +556,12 @@ function formatDate(dateStr) {
   return d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
-function selectPaymentStatus(status) {
-  completeModal.form.paymentStatus = status
-  if (status === 'TRANSFER') {
-    completeModal.form.actualReceived = 0
-  } else {
-    completeModal.form.actualReceived = completeModal.order?.totalAmount || 0
-  }
-}
-
 function selectDeliveryResult(result) {
   completeModal.form.deliveryResult = result
   if (result === 'FAILED' || result === 'RETURNED') {
-    completeModal.form.actualReceived = 0
-  } else if (completeModal.form.paymentStatus === 'PAID') {
-    completeModal.form.actualReceived = completeModal.order?.totalAmount || 0
+    completeModal.form.cashReceived = 0
+    completeModal.form.transferReceived = 0
+    completeModal.form.receiptUrl = ''
   }
 }
 
@@ -546,8 +595,8 @@ async function acceptOrder(order) {
 function openCompleteModal(order) {
   completeModal.order = order
   completeModal.form = {
-    paymentStatus: 'PAID',
-    actualReceived: order.totalAmount || 0,
+    cashReceived: order.totalAmount || 0,
+    transferReceived: 0,
     receiptUrl: '',
     shellReturns: [],
     notes: '',
@@ -585,6 +634,7 @@ async function submitComplete() {
   if (!completeModal.order) return
 
   const form = completeModal.form
+  const preview = paymentPreview.value
   if (isFailureResult.value) {
     if (!form.failureReason || !form.failureReason.trim()) {
       toast.message = 'Vui lòng nhập lý do giao thất bại / hoàn hàng'
@@ -592,7 +642,12 @@ async function submitComplete() {
       return
     }
   } else {
-    if (form.paymentStatus === 'TRANSFER' && (!form.receiptUrl || !form.receiptUrl.trim())) {
+    if (preview.overpay) {
+      toast.message = 'Tổng tiền mặt + chuyển khoản không được lớn hơn tổng đơn hàng'
+      toast.type = 'error'
+      return
+    }
+    if (preview.transferReceived > 0 && (!form.receiptUrl || !form.receiptUrl.trim())) {
       toast.message = 'Chuyển khoản bắt buộc phải có biên lai'
       toast.type = 'error'
       return
@@ -612,14 +667,22 @@ async function submitComplete() {
         damagedQty: s.damagedQty || 0
       }))
 
+  const cash = isFailureResult.value ? 0 : (Number(form.cashReceived) || 0)
+  const transfer = isFailureResult.value ? 0 : (Number(form.transferReceived) || 0)
+  const actualReceived = cash + transfer
+  const orderTotal = Number(completeModal.order.totalAmount) || 0
+  const derivedPaymentStatus = isFailureResult.value
+    ? 'PAID'
+    : (transfer > 0 ? 'TRANSFER' : (actualReceived >= orderTotal ? 'PAID' : 'DEBT'))
+
   completing.value = true
   try {
     await customerOrderService.completeOrder(completeModal.order.id, {
-      paymentStatus: form.paymentStatus,
-      actualReceived: (!isFailureResult.value && ['PAID', 'TRANSFER'].includes(form.paymentStatus))
-        ? (Number(form.actualReceived) || 0)
-        : 0,
-      receiptUrl: (!isFailureResult.value && form.paymentStatus === 'TRANSFER') ? form.receiptUrl.trim() : null,
+      paymentStatus: derivedPaymentStatus,
+      cashReceived: cash,
+      transferReceived: transfer,
+      actualReceived,
+      receiptUrl: (!isFailureResult.value && transfer > 0) ? form.receiptUrl.trim() : null,
       shellReturns: validShellReturns,
       deliveryResult: form.deliveryResult,
       failureReason: isFailureResult.value ? form.failureReason.trim() : null,

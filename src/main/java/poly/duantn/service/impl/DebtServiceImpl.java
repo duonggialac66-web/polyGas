@@ -119,6 +119,23 @@ public class DebtServiceImpl implements DebtService {
         double newActual = currentActual + amountPaid;
         report.setActualReceived(newActual);
 
+        // Chưa có tách tiền mặt/chuyển khoản (dữ liệu cũ) thì suy ra từ trạng thái trước khi cộng thêm.
+        // Khoản thu nợ không ghi rõ phương thức nên mặc định cộng vào phần tiền mặt.
+        double oldCash;
+        double oldTransfer;
+        if (report.getCashReceived() != null || report.getTransferReceived() != null) {
+            oldCash = report.getCashReceived() != null ? report.getCashReceived() : 0.0;
+            oldTransfer = report.getTransferReceived() != null ? report.getTransferReceived() : 0.0;
+        } else if (report.getPaymentStatus() == PaymentStatus.TRANSFER) {
+            oldCash = 0.0;
+            oldTransfer = currentActual;
+        } else {
+            oldCash = currentActual;
+            oldTransfer = 0.0;
+        }
+        report.setCashReceived(oldCash + amountPaid);
+        report.setTransferReceived(oldTransfer);
+
         // Logic cốt lõi: Nếu actualReceived >= total thì tự động đổi payment_status sang PaymentStatus.PAID
         if (newActual >= total) {
             report.setPaymentStatus(PaymentStatus.PAID);

@@ -46,6 +46,14 @@ public class DeliveryReportRequest {
     @DecimalMin(value = "0", inclusive = true, message = "Số tiền thực nhận không được âm")
     private Double actualReceived;
 
+    /** Số tiền khách trả bằng tiền mặt (tùy chọn; nếu gửi sẽ tự tính lại actualReceived/paymentStatus). */
+    @DecimalMin(value = "0", inclusive = true, message = "Số tiền thực nhận không được âm")
+    private Double cashReceived;
+
+    /** Số tiền khách trả bằng chuyển khoản (tùy chọn; > 0 sẽ require receiptUrl và đánh dấu TRANSFER). */
+    @DecimalMin(value = "0", inclusive = true, message = "Số tiền thực nhận không được âm")
+    private Double transferReceived;
+
     private String notes;
 
     private String receiptUrl;

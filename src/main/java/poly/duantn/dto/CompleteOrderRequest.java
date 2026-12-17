@@ -1,7 +1,6 @@
 package poly.duantn.dto;
 
 import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -23,16 +22,32 @@ import java.util.List;
 public class CompleteOrderRequest {
 
     /**
-     * Số tiền shipper ghi nhận đã thu từ khách hàng (tiền mặt hoặc số tiền trên biên lai chuyển khoản)
+     * Số tiền shipper ghi nhận đã thu từ khách hàng.
+     * Giữ lại để tương thích ngược; khi có cashReceived/transferReceived thì hệ thống
+     * tự tính lại actualReceived = tiền mặt + chuyển khoản (+ tiền bù vỏ lạ nếu có).
      */
     @Min(value = 0, message = "Số tiền thực nhận không được là số âm")
     @Builder.Default
     private Double actualReceived = 0.0;
 
     /**
-     * Trạng thái thanh toán: PAID (đã thu), DEBT (ghi nợ), TRANSFER (chuyển khoản)
+     * Số tiền khách thực trả bằng tiền mặt (shipper đang giữ).
      */
-    @NotNull(message = "Vui lòng chọn trạng thái thanh toán")
+    @Min(value = 0, message = "Số tiền thực nhận không được là số âm")
+    private Double cashReceived;
+
+    /**
+     * Số tiền khách thực trả bằng chuyển khoản (theo biên lai).
+     * Khi > 0 bắt buộc phải có receiptUrl và phiếu sẽ ở trạng thái TRANSFER chờ đối soát.
+     */
+    @Min(value = 0, message = "Số tiền thực nhận không được là số âm")
+    private Double transferReceived;
+
+    /**
+     * Trạng thái thanh toán: PAID (đã thu), DEBT (ghi nợ), TRANSFER (chuyển khoản).
+     * Khi gửi cashReceived/transferReceived, backend tự tính lại trạng thái theo số tiền thực nhận.
+     * Với payload cũ không gửi 2 trường trên, bắt buộc phải chọn trạng thái.
+     */
     private PaymentStatus paymentStatus;
 
     /**

@@ -91,10 +91,45 @@ public class DeliveryReportServiceImpl implements DeliveryReportService {
         }
 
         double total = request.getTotal() != null ? request.getTotal() : (request.getQuantity() * request.getUnitPrice());
-        double actualReceived = request.getActualReceived() != null ? request.getActualReceived() : 0.0;
+        double legacyActualReceived = request.getActualReceived() != null ? request.getActualReceived() : 0.0;
+        PaymentStatus requestedStatus = request.getPaymentStatus() != null
+                ? PaymentStatus.valueOf(request.getPaymentStatus())
+                : null;
+        boolean splitInput = request.getCashReceived() != null || request.getTransferReceived() != null;
 
+        double cashReceived;
+        double transferReceived;
+        boolean legacyTransfer = false;
+        if (splitInput) {
+            cashReceived = request.getCashReceived() != null ? request.getCashReceived() : 0.0;
+            transferReceived = request.getTransferReceived() != null ? request.getTransferReceived() : 0.0;
+            if (cashReceived < 0 || transferReceived < 0) {
+                throw new BadRequestException("Số tiền thực nhận không được là số âm");
+            }
+        } else if (requestedStatus == PaymentStatus.TRANSFER) {
+            // Dữ liệu cũ: chọn chuyển khoản thì actualReceived là số tiền chuyển khoản.
+            legacyTransfer = true;
+            cashReceived = 0.0;
+            transferReceived = legacyActualReceived;
+        } else {
+            cashReceived = legacyActualReceived;
+            transferReceived = 0.0;
+        }
+
+        double actualReceived = cashReceived + transferReceived;
         if (actualReceived > total) {
             throw new BadRequestException("Số tiền thực nhận không được lớn hơn thành tiền");
+        }
+        boolean requiresReceipt = transferReceived > 0 || legacyTransfer;
+        if (requiresReceipt && (request.getReceiptUrl() == null || request.getReceiptUrl().isBlank())) {
+            throw new BadRequestException("Chuyển khoản bắt buộc phải upload biên lai chuyển khoản");
+        }
+
+        PaymentStatus paymentStatus;
+        if (transferReceived > 0 || legacyTransfer) {
+            paymentStatus = PaymentStatus.TRANSFER;
+        } else {
+            paymentStatus = actualReceived >= total ? PaymentStatus.PAID : PaymentStatus.DEBT;
         }
 
         DeliveryReport report = DeliveryReport.builder()
@@ -108,7 +143,9 @@ public class DeliveryReportServiceImpl implements DeliveryReportService {
                 .unitPrice(request.getUnitPrice())
                 .total(total)
                 .actualReceived(actualReceived)
-                .paymentStatus(request.getPaymentStatus() != null ? PaymentStatus.valueOf(request.getPaymentStatus()) : PaymentStatus.PAID)
+                .cashReceived(cashReceived)
+                .transferReceived(transferReceived)
+                .paymentStatus(paymentStatus)
                 .reportDate(request.getReportDate() != null ? request.getReportDate() : LocalDate.now())
                 .notes(request.getNotes())
                 .receiptUrl(request.getReceiptUrl())

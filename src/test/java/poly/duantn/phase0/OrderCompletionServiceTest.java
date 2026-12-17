@@ -19,6 +19,7 @@ import poly.duantn.entity.InventoryTransaction;
 import poly.duantn.entity.User;
 import poly.duantn.entity.enums.CustomerOrderStatus;
 import poly.duantn.entity.enums.CylinderCondition;
+import poly.duantn.entity.enums.PaymentMethod;
 import poly.duantn.entity.enums.PaymentStatus;
 import poly.duantn.exception.BadRequestException;
 import poly.duantn.repository.CustomerOrderRepository;
@@ -43,6 +44,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
@@ -193,6 +196,169 @@ class OrderCompletionServiceTest {
         assertEquals(CustomerOrderStatus.COMPLETED, order.getStatus());
         verify(paymentService, never()).recordCollection(
                 any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("Khách trả hỗn hợp tiền mặt + chuyển khoản + còn nợ một phần → tự tính đúng")
+    void completeOrder_mixedCashTransferPartialAutoCalculates() {
+        UUID orderId = UUID.randomUUID();
+        UUID inventoryId = UUID.randomUUID();
+        User shipper = User.builder().id(UUID.randomUUID()).username("shipper01").name("Shipper 01").build();
+        Inventory inventory = Inventory.builder()
+                .id(inventoryId).containerType("12kg").fullQuantity(10).emptyQuantity(0).build();
+        CustomerOrderEntity order = buildOrder(orderId, shipper, inventory, 3, 100_000.0);
+
+        // Không gửi paymentStatus: backend tự tính từ cashReceived + transferReceived
+        CompleteOrderRequest request = CompleteOrderRequest.builder()
+                .cashReceived(100_000.0)
+                .transferReceived(150_000.0)
+                .receiptUrl("/uploads/receipts/transfer.jpg")
+                .build();
+
+        when(customerOrderRepository.findById(orderId)).thenReturn(Optional.of(order));
+        when(userRepository.findByUsername("shipper01")).thenReturn(Optional.of(shipper));
+        when(deliveryReportRepository.save(any(DeliveryReport.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        stubDecrease(inventory, "12kg");
+
+        DeliveryReportResponse response = service.complete(orderId, request, "shipper01");
+
+        assertEquals(CustomerOrderStatus.COMPLETED, order.getStatus());
+        assertEquals(PaymentStatus.TRANSFER, response.getPaymentStatus());
+        assertEquals(300_000.0, response.getTotal(), 0.001);
+        assertEquals(250_000.0, response.getActualReceived(), 0.001);
+        assertEquals(100_000.0, response.getCashReceived(), 0.001);
+        assertEquals(150_000.0, response.getTransferReceived(), 0.001);
+        assertEquals(50_000.0, response.getRemainingDebt(), 0.001);
+
+        ArgumentCaptor<DeliveryReport> captor = ArgumentCaptor.forClass(DeliveryReport.class);
+        verify(deliveryReportRepository).save(captor.capture());
+        DeliveryReport saved = captor.getValue();
+        assertEquals(100_000.0, saved.getCashReceived(), 0.001);
+        assertEquals(150_000.0, saved.getTransferReceived(), 0.001);
+        assertEquals(250_000.0, saved.getActualReceived(), 0.001);
+        assertEquals(PaymentStatus.TRANSFER, saved.getPaymentStatus());
+
+        // Chỉ phần tiền mặt vào sổ COD; phần chuyển khoản chờ admin đối soát
+        verify(paymentService).recordCollection(
+                eq(orderId), eq(100_000.0), eq(PaymentMethod.CASH), isNull(), anyString(),
+                eq("shipper01"), startsWith("PAYMENT:ORDER:" + orderId));
+    }
+
+    @Test
+    @DisplayName("Khách trả tiền mặt một phần + chuyển khoản đủ phần còn lại → đã thu đủ, vẫn chờ đối soát CK")
+    void completeOrder_mixedCashTransferFull_hasNoRemainingDebt() {
+        UUID orderId = UUID.randomUUID();
+        UUID inventoryId = UUID.randomUUID();
+        User shipper = User.builder().id(UUID.randomUUID()).username("shipper01").name("Shipper 01").build();
+        Inventory inventory = Inventory.builder()
+                .id(inventoryId).containerType("12kg").fullQuantity(10).emptyQuantity(0).build();
+        CustomerOrderEntity order = buildOrder(orderId, shipper, inventory, 2, 100_000.0);
+
+        CompleteOrderRequest request = CompleteOrderRequest.builder()
+                .cashReceived(50_000.0)
+                .transferReceived(150_000.0)
+                .receiptUrl("/uploads/receipts/transfer.jpg")
+                .build();
+
+        when(customerOrderRepository.findById(orderId)).thenReturn(Optional.of(order));
+        when(userRepository.findByUsername("shipper01")).thenReturn(Optional.of(shipper));
+        when(deliveryReportRepository.save(any(DeliveryReport.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        stubDecrease(inventory, "12kg");
+
+        DeliveryReportResponse response = service.complete(orderId, request, "shipper01");
+
+        assertEquals(PaymentStatus.TRANSFER, response.getPaymentStatus());
+        assertEquals(200_000.0, response.getActualReceived(), 0.001);
+        assertEquals(50_000.0, response.getCashReceived(), 0.001);
+        assertEquals(150_000.0, response.getTransferReceived(), 0.001);
+        assertEquals(0.0, response.getRemainingDebt(), 0.001);
+        verify(paymentService).recordCollection(
+                eq(orderId), eq(50_000.0), eq(PaymentMethod.CASH), isNull(), anyString(),
+                eq("shipper01"), startsWith("PAYMENT:ORDER:" + orderId));
+    }
+
+    @Test
+    @DisplayName("Chỉ trả tiền mặt một phần → tự chuyển DEBT, phần còn lại vào sổ nợ")
+    void completeOrder_cashPartialSplit_autoDebt() {
+        UUID orderId = UUID.randomUUID();
+        UUID inventoryId = UUID.randomUUID();
+        User shipper = User.builder().id(UUID.randomUUID()).username("shipper01").name("Shipper 01").build();
+        Inventory inventory = Inventory.builder()
+                .id(inventoryId).containerType("12kg").fullQuantity(10).emptyQuantity(0).build();
+        CustomerOrderEntity order = buildOrder(orderId, shipper, inventory, 3, 100_000.0);
+
+        CompleteOrderRequest request = CompleteOrderRequest.builder()
+                .cashReceived(120_000.0)
+                .transferReceived(0.0)
+                .build();
+
+        when(customerOrderRepository.findById(orderId)).thenReturn(Optional.of(order));
+        when(userRepository.findByUsername("shipper01")).thenReturn(Optional.of(shipper));
+        when(deliveryReportRepository.save(any(DeliveryReport.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        stubDecrease(inventory, "12kg");
+
+        DeliveryReportResponse response = service.complete(orderId, request, "shipper01");
+
+        assertEquals(PaymentStatus.DEBT, response.getPaymentStatus());
+        assertEquals(120_000.0, response.getActualReceived(), 0.001);
+        assertEquals(120_000.0, response.getCashReceived(), 0.001);
+        assertEquals(0.0, response.getTransferReceived(), 0.001);
+        assertEquals(180_000.0, response.getRemainingDebt(), 0.001);
+        verify(paymentService).recordCollection(
+                eq(orderId), eq(120_000.0), eq(PaymentMethod.CASH), isNull(), anyString(),
+                eq("shipper01"), startsWith("PAYMENT:ORDER:" + orderId));
+    }
+
+    @Test
+    @DisplayName("Chuyển khoản một phần nhưng thiếu biên lai → chặn hoàn thành")
+    void completeOrder_transferSplitWithoutReceipt_isRejected() {
+        UUID orderId = UUID.randomUUID();
+        UUID inventoryId = UUID.randomUUID();
+        User shipper = User.builder().id(UUID.randomUUID()).username("shipper01").name("Shipper 01").build();
+        Inventory inventory = Inventory.builder()
+                .id(inventoryId).containerType("12kg").fullQuantity(10).emptyQuantity(0).build();
+        CustomerOrderEntity order = buildOrder(orderId, shipper, inventory, 2, 100_000.0);
+
+        CompleteOrderRequest request = CompleteOrderRequest.builder()
+                .cashReceived(50_000.0)
+                .transferReceived(50_000.0)
+                .build();
+
+        when(customerOrderRepository.findById(orderId)).thenReturn(Optional.of(order));
+        when(userRepository.findByUsername("shipper01")).thenReturn(Optional.of(shipper));
+
+        BadRequestException ex = assertThrows(BadRequestException.class,
+                () -> service.complete(orderId, request, "shipper01"));
+        assertTrue(ex.getMessage().contains("biên lai"));
+        verify(deliveryReportRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Tổng tiền mặt + chuyển khoản vượt quá thành tiền → chặn hoàn thành")
+    void completeOrder_paymentsExceedOrderTotal_isRejected() {
+        UUID orderId = UUID.randomUUID();
+        UUID inventoryId = UUID.randomUUID();
+        User shipper = User.builder().id(UUID.randomUUID()).username("shipper01").name("Shipper 01").build();
+        Inventory inventory = Inventory.builder()
+                .id(inventoryId).containerType("12kg").fullQuantity(10).emptyQuantity(0).build();
+        CustomerOrderEntity order = buildOrder(orderId, shipper, inventory, 3, 100_000.0);
+
+        CompleteOrderRequest request = CompleteOrderRequest.builder()
+                .cashReceived(250_000.0)
+                .transferReceived(100_000.0)
+                .receiptUrl("/uploads/receipts/transfer.jpg")
+                .build();
+
+        when(customerOrderRepository.findById(orderId)).thenReturn(Optional.of(order));
+        when(userRepository.findByUsername("shipper01")).thenReturn(Optional.of(shipper));
+
+        BadRequestException ex = assertThrows(BadRequestException.class,
+                () -> service.complete(orderId, request, "shipper01"));
+        assertTrue(ex.getMessage().contains("không được lớn hơn"));
+        verify(deliveryReportRepository, never()).save(any());
     }
 
     @Test

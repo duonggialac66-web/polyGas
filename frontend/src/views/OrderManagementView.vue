@@ -332,10 +332,23 @@
                 class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2"
               >
                 <div class="text-xs text-slate-700">
-                  <span class="font-semibold">{{ paymentStatusLabel(report.paymentStatus) }}</span>
-                  <span class="mx-1 text-slate-400">·</span>
-                  Thực thu:
-                  <span class="font-mono font-bold text-slate-900">{{ formatCurrency(report.actualReceived) }}</span>
+                  <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <span class="font-semibold">{{ paymentStatusLabel(report.paymentStatus) }}</span>
+                    <span class="text-slate-400">·</span>
+                    Thực thu:
+                    <span class="font-mono font-bold text-slate-900">{{ formatCurrency(report.actualReceived) }}</span>
+                    <span v-if="reportRemainingDebt(report) > 0" class="text-rose-600 font-semibold">
+                      · Còn nợ: <span class="font-mono">{{ formatCurrency(reportRemainingDebt(report)) }}</span>
+                    </span>
+                  </div>
+                  <div
+                    v-if="(report.cashReceived || 0) > 0 || (report.transferReceived || 0) > 0"
+                    class="mt-0.5 text-[11px] text-slate-500"
+                  >
+                    Tiền mặt: <span class="font-mono">{{ formatCurrency(report.cashReceived || 0) }}</span>
+                    <span class="mx-1">·</span>
+                    Chuyển khoản: <span class="font-mono">{{ formatCurrency(report.transferReceived || 0) }}</span>
+                  </div>
                 </div>
                 <a
                   v-if="report.receiptUrl"
@@ -1008,6 +1021,11 @@ function paymentStatusLabel(status) {
     DEBT: 'Ghi nợ',
     TRANSFER: 'Chuyển khoản'
   }[status] || status || 'Chưa xác định'
+}
+
+function reportRemainingDebt(report) {
+  if (!report) return 0
+  return Math.max(0, (Number(report.total) || 0) - (Number(report.actualReceived) || 0))
 }
 
 function openAssign(order) {

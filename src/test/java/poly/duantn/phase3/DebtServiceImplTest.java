@@ -5,6 +5,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import poly.duantn.dto.PayDebtRequest;
 import poly.duantn.entity.CustomerOrderEntity;
 import poly.duantn.entity.DeliveryReport;
 import poly.duantn.entity.enums.PaymentStatus;
@@ -13,9 +14,11 @@ import poly.duantn.repository.DeliveryReportRepository;
 import poly.duantn.service.impl.DebtServiceImpl;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -89,5 +92,68 @@ class DebtServiceImplTest {
         var debts = debtService.getDebts(null, null);
 
         assertEquals("ORD-20261217-FD7824", debts.get(0).getOrderCode());
+    }
+
+    @Test
+    void getDebts_partialMixedPaymentReturnsRemainingAndBreakdown() {
+        UUID orderId = UUID.randomUUID();
+        DeliveryReport mixedReport = DeliveryReport.builder()
+                .id(UUID.randomUUID())
+                .customerOrderId(orderId)
+                .paymentStatus(PaymentStatus.TRANSFER)
+                .total(300_000.0)
+                .actualReceived(250_000.0)
+                .cashReceived(100_000.0)
+                .transferReceived(150_000.0)
+                .build();
+        when(deliveryReportRepository.findByPaymentStatusIn(
+                List.of(PaymentStatus.DEBT, PaymentStatus.TRANSFER)))
+                .thenReturn(List.of(mixedReport));
+        when(customerOrderRepository.findAllById(List.of(orderId)))
+                .thenReturn(List.of(CustomerOrderEntity.builder()
+                        .id(orderId)
+                        .orderCode("ORD-MIXED-001")
+                        .build()));
+
+        var debts = debtService.getDebts(null, null);
+
+        assertEquals(1, debts.size());
+        assertEquals(50_000.0, debts.get(0).getRemainingDebt());
+        assertEquals(250_000.0, debts.get(0).getActualReceived());
+        assertEquals(100_000.0, debts.get(0).getCashReceived());
+        assertEquals(150_000.0, debts.get(0).getTransferReceived());
+        assertEquals(PaymentStatus.TRANSFER, debts.get(0).getPaymentStatus());
+        assertEquals("ORD-MIXED-001", debts.get(0).getOrderCode());
+    }
+
+    @Test
+    void payDebt_addsCollectionToCashPartAndSettlesSplitReport() {
+        UUID reportId = UUID.randomUUID();
+        UUID orderId = UUID.randomUUID();
+        DeliveryReport mixedReport = DeliveryReport.builder()
+                .id(reportId)
+                .customerOrderId(orderId)
+                .paymentStatus(PaymentStatus.TRANSFER)
+                .total(300_000.0)
+                .actualReceived(250_000.0)
+                .cashReceived(100_000.0)
+                .transferReceived(150_000.0)
+                .build();
+        when(deliveryReportRepository.findById(reportId)).thenReturn(Optional.of(mixedReport));
+        when(deliveryReportRepository.save(any(DeliveryReport.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        when(customerOrderRepository.findById(orderId))
+                .thenReturn(Optional.of(CustomerOrderEntity.builder()
+                        .id(orderId).orderCode("ORD-MIXED-001").build()));
+
+        var result = debtService.payDebt(reportId,
+                PayDebtRequest.builder().amountPaid(50_000.0).notes("Thu nốt").build());
+
+        assertEquals(PaymentStatus.PAID, result.getPaymentStatus());
+        assertEquals(0.0, result.getRemainingDebt());
+        assertEquals(300_000.0, result.getActualReceived());
+        assertEquals(150_000.0, result.getCashReceived());
+        assertEquals(150_000.0, result.getTransferReceived());
+        assertEquals("ORD-MIXED-001", result.getOrderCode());
     }
 }

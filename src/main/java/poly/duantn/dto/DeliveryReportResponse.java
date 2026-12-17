@@ -32,6 +32,9 @@ public class DeliveryReportResponse {
     private Double unitPrice;
     private Double total;
     private Double actualReceived;
+    private Double cashReceived;
+    private Double transferReceived;
+    private Double remainingDebt;
     private Integer returnedShells;
     private Integer debtShells;
     private String shellStatus;
@@ -58,6 +61,20 @@ public class DeliveryReportResponse {
         int damagedEmpty = (report.getDamagedEmptyQty() != null) ? report.getDamagedEmptyQty() : 0;
         double total = (report.getTotal() != null) ? report.getTotal() : 0.0;
         double actual = (report.getActualReceived() != null) ? report.getActualReceived() : 0.0;
+        double cashReceived;
+        double transferReceived;
+        if (report.getCashReceived() != null || report.getTransferReceived() != null) {
+            cashReceived = report.getCashReceived() != null ? report.getCashReceived() : 0.0;
+            transferReceived = report.getTransferReceived() != null ? report.getTransferReceived() : 0.0;
+        } else if (report.getPaymentStatus() == PaymentStatus.TRANSFER) {
+            // Dữ liệu cũ: phiếu chuyển khoản chỉ lưu tổng thực nhận.
+            cashReceived = 0.0;
+            transferReceived = actual;
+        } else {
+            cashReceived = actual;
+            transferReceived = 0.0;
+        }
+        double remainingDebt = Math.max(0.0, total - actual);
         int debtShells = Math.max(0, qty - emptyReturned - damagedEmpty);
         String shellStatus = debtShells == 0 ? "RETURNED" : "DEBT";
 
@@ -111,6 +128,9 @@ public class DeliveryReportResponse {
                 .unitPrice(report.getUnitPrice())
                 .total(total)
                 .actualReceived(actual)
+                .cashReceived(cashReceived)
+                .transferReceived(transferReceived)
+                .remainingDebt(remainingDebt)
                 .returnedShells(emptyReturned)
                 .debtShells(debtShells)
                 .shellStatus(shellStatus)
