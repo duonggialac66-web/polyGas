@@ -70,6 +70,13 @@ export function formatDateTime(value) {
   })
 }
 
+export function formatDate(value) {
+  if (!value) return '—'
+  const date = typeof value === 'string' && value.length === 10 ? value : new Date(value).toISOString().slice(0, 10)
+  const [y, m, d] = date.split('-')
+  return `${d}/${m}/${y}`
+}
+
 /**
  * Nhãn + tông màu cho từng trạng thái đơn đặt gas
  */

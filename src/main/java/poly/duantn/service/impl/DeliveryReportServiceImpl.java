@@ -137,4 +137,40 @@ public class DeliveryReportServiceImpl implements DeliveryReportService {
         return DeliveryReportResponse.fromEntity(report);
     }
 
+    @Override
+    public List<DeliveryReportResponse> getAllReportsFiltered(UUID employeeId, LocalDate reportDate, LocalDate fromDate, LocalDate toDate) {
+        List<DeliveryReport> reports;
+
+        // Nếu có reportDate cụ thể, ưu tiên lọc theo ngày đó
+        if (reportDate != null) {
+            if (employeeId != null) {
+                reports = deliveryReportRepository.findByEmployeeIdAndReportDate(employeeId, reportDate);
+            } else {
+                reports = deliveryReportRepository.findAllByReportDateWithDetails(reportDate);
+            }
+        }
+        // Nếu có khoảng thời gian
+        else if (fromDate != null && toDate != null) {
+            if (employeeId != null) {
+                reports = deliveryReportRepository.findByEmployeeIdAndReportDateBetweenWithDetails(employeeId, fromDate, toDate);
+            } else {
+                reports = deliveryReportRepository.findAllByReportDateBetweenWithDetails(fromDate, toDate);
+            }
+        }
+        // Nếu chỉ có nhân viên mà không có ngày -> lấy tất cả báo cáo của nhân viên đó
+        else if (employeeId != null) {
+            User employee = userRepository.findById(employeeId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Nhân viên không tồn tại"));
+            reports = deliveryReportRepository.findByEmployeeOrderByReportDateDesc(employee);
+        }
+        // Không có filter gì -> lấy tất cả
+        else {
+            reports = deliveryReportRepository.findAllWithDetails();
+        }
+
+        return reports.stream()
+                .map(DeliveryReportResponse::fromEntity)
+                .toList();
+    }
+
 }
