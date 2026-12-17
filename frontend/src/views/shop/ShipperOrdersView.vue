@@ -256,8 +256,8 @@
             </div>
           </div>
 
-          <!-- Actual Received (thu tiền mặt) -->
-          <div v-if="completeModal.form.paymentStatus === 'PAID' && !isFailureResult">
+          <!-- Số tiền thực nhận -->
+          <div v-if="['PAID', 'TRANSFER'].includes(completeModal.form.paymentStatus) && !isFailureResult">
             <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Số tiền thực nhận</label>
             <input
               v-model.number="completeModal.form.actualReceived"
@@ -267,15 +267,20 @@
               placeholder="Nhập số tiền thu được"
             />
             <p class="text-[10px] text-slate-500 mt-1">
-              Tổng đơn: {{ formatCurrency(completeModal.order.totalAmount) }}
-              · Thu đủ → Đã thu tiền, thu thiếu → tự ghi nợ.
+              <template v-if="completeModal.form.paymentStatus === 'TRANSFER'">
+                Nhập số tiền trên biên lai. Số tiền này được tính vào công nợ đã thu; trạng thái chuyển khoản vẫn chờ đối soát.
+              </template>
+              <template v-else>
+                Tổng đơn: {{ formatCurrency(completeModal.order.totalAmount) }}
+                · Thu đủ → Đã thu tiền, thu thiếu → tự ghi nợ.
+              </template>
             </p>
           </div>
 
           <!-- Info for TRANSFER -->
           <div v-if="completeModal.form.paymentStatus === 'TRANSFER' && !isFailureResult" class="bg-blue-50 border border-blue-200 rounded-lg p-3">
             <p class="text-xs text-blue-700 font-semibold">Chuyển khoản: Yêu cầu upload biên lai để admin đối soát.</p>
-            <p class="text-[10px] text-blue-600 mt-1">Thực nhận = 0 cho đến khi admin xác nhận chuyển khoản.</p>
+            <p class="text-[10px] text-blue-600 mt-1">Nhập đúng số tiền trên biên lai; số dư công nợ được tính sau khi ghi nhận.</p>
           </div>
 
           <!-- Biên lai chuyển khoản: upload ảnh hoặc chụp webcam -->
@@ -611,7 +616,9 @@ async function submitComplete() {
   try {
     await customerOrderService.completeOrder(completeModal.order.id, {
       paymentStatus: form.paymentStatus,
-      actualReceived: (!isFailureResult.value && form.paymentStatus === 'PAID') ? (Number(form.actualReceived) || 0) : 0,
+      actualReceived: (!isFailureResult.value && ['PAID', 'TRANSFER'].includes(form.paymentStatus))
+        ? (Number(form.actualReceived) || 0)
+        : 0,
       receiptUrl: (!isFailureResult.value && form.paymentStatus === 'TRANSFER') ? form.receiptUrl.trim() : null,
       shellReturns: validShellReturns,
       deliveryResult: form.deliveryResult,

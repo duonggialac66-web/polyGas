@@ -33,10 +33,16 @@ public class DebtServiceImpl implements DebtService {
     public List<DebtResponse> getDebts(String customer, UUID employeeId) {
         log.info("Lấy danh sách sổ nợ với filter: customer='{}', employeeId={}", customer, employeeId);
 
-        // Lấy toàn bộ đơn đang có trạng thái ghi nợ
-        List<DeliveryReport> debtReports = deliveryReportRepository.findByPaymentStatus(PaymentStatus.DEBT);
+        // Chuyển khoản chưa được xác nhận cũng là khoản phải thu cho đến khi đủ tiền.
+        List<DeliveryReport> debtReports = deliveryReportRepository.findByPaymentStatusIn(
+                List.of(PaymentStatus.DEBT, PaymentStatus.TRANSFER));
 
         return debtReports.stream()
+                .filter(report -> {
+                    double total = report.getTotal() != null ? report.getTotal() : 0.0;
+                    double actualReceived = report.getActualReceived() != null ? report.getActualReceived() : 0.0;
+                    return total > actualReceived;
+                })
                 // Lọc theo shipper nếu có truyền employeeId
                 .filter(report -> {
                     if (employeeId == null) return true;

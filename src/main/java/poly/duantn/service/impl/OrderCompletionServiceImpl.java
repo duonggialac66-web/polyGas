@@ -249,15 +249,14 @@ public class OrderCompletionServiceImpl implements OrderCompletionService {
         }
         customerOrderRepository.save(order);
 
-        // P3-3: ghi nhận COD shipper đã thu (nếu có)
-        if (lastReport != null && totalActualReceived > 0) {
-            PaymentMethod method = paymentStatus == PaymentStatus.TRANSFER
-                    ? PaymentMethod.TRANSFER : PaymentMethod.CASH;
+        // Chỉ ghi giao dịch tiền mặt vào sổ COD; chuyển khoản được theo dõi trên phiếu giao.
+        if (lastReport != null && totalActualReceived > 0
+                && requestedPaymentStatus != PaymentStatus.TRANSFER) {
             paymentService.recordCollection(
                     orderId,
                     totalActualReceived,
-                    method,
-                    request.getReceiptUrl(),
+                    PaymentMethod.CASH,
+                    null,
                     "Thu tiền khi giao đơn " + order.getOrderCode(),
                     currentUsername,
                     "PAYMENT:ORDER:" + orderId + ":" + lastReport.getId()

@@ -44,9 +44,14 @@ public interface DeliveryReportRepository extends JpaRepository<DeliveryReport, 
     List<DeliveryReport> findByEmployeeIdAndReportDate(UUID employeeId, LocalDate reportDate);
 
     /**
-     * Lấy danh sách đơn theo trạng thái thanh toán (PAID hoặc DEBT)
+     * Lấy danh sách đơn theo nhiều trạng thái thanh toán
      */
     List<DeliveryReport> findByPaymentStatus(PaymentStatus paymentStatus);
+
+    /**
+     * Lấy danh sách đơn theo nhiều trạng thái thanh toán
+     */
+    List<DeliveryReport> findByPaymentStatusIn(List<PaymentStatus> paymentStatuses);
 
     /**
      * Lấy danh sách đơn nợ hoặc đã thanh toán của một nhân viên cụ thể

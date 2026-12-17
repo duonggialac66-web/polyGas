@@ -23,7 +23,7 @@ import java.util.List;
 public class CompleteOrderRequest {
 
     /**
-     * Số tiền thực thu từ khách hàng
+     * Số tiền shipper ghi nhận đã thu từ khách hàng (tiền mặt hoặc số tiền trên biên lai chuyển khoản)
      */
     @Min(value = 0, message = "Số tiền thực nhận không được là số âm")
     @Builder.Default

@@ -165,6 +165,37 @@ class OrderCompletionServiceTest {
     }
 
     @Test
+    @DisplayName("Chuyển khoản lưu số tiền shipper báo, vẫn giữ trạng thái chờ đối soát")
+    void completeOrder_transferStoresReportedAmountWithoutCashCollection() {
+        UUID orderId = UUID.randomUUID();
+        UUID inventoryId = UUID.randomUUID();
+        User shipper = User.builder().id(UUID.randomUUID()).username("shipper01").name("Shipper 01").build();
+        Inventory inventory = Inventory.builder()
+                .id(inventoryId).containerType("12kg").fullQuantity(10).emptyQuantity(0).build();
+        CustomerOrderEntity order = buildOrder(orderId, shipper, inventory, 2, 100_000.0);
+        CompleteOrderRequest request = CompleteOrderRequest.builder()
+                .paymentStatus(PaymentStatus.TRANSFER)
+                .actualReceived(150_000.0)
+                .receiptUrl("/uploads/receipts/transfer.jpg")
+                .build();
+
+        when(customerOrderRepository.findById(orderId)).thenReturn(Optional.of(order));
+        when(userRepository.findByUsername("shipper01")).thenReturn(Optional.of(shipper));
+        when(deliveryReportRepository.save(any(DeliveryReport.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        stubDecrease(inventory, "12kg");
+
+        DeliveryReportResponse response = service.complete(orderId, request, "shipper01");
+
+        assertEquals(150_000.0, response.getActualReceived(), 0.001);
+        assertEquals(PaymentStatus.TRANSFER, response.getPaymentStatus());
+        assertEquals("/uploads/receipts/transfer.jpg", response.getReceiptUrl());
+        assertEquals(CustomerOrderStatus.COMPLETED, order.getStatus());
+        verify(paymentService, never()).recordCollection(
+                any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
     @DisplayName("TC-P0-6: Thiếu tồn bình đầy phải chặn hoàn thành, không ghi report")
     void completeOrder_throwsWhenNotEnoughStock() {
         UUID orderId = UUID.randomUUID();
