@@ -5,8 +5,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import poly.duantn.entity.CustomerOrderEntity;
 import poly.duantn.entity.DeliveryReport;
 import poly.duantn.entity.enums.PaymentStatus;
+import poly.duantn.repository.CustomerOrderRepository;
 import poly.duantn.repository.DeliveryReportRepository;
 import poly.duantn.service.impl.DebtServiceImpl;
 
@@ -22,6 +24,9 @@ class DebtServiceImplTest {
 
     @Mock
     private DeliveryReportRepository deliveryReportRepository;
+
+    @Mock
+    private CustomerOrderRepository customerOrderRepository;
 
     @InjectMocks
     private DebtServiceImpl debtService;
@@ -60,5 +65,29 @@ class DebtServiceImplTest {
                 .thenReturn(List.of(transferReport));
 
         assertEquals(0, debtService.getDebts(null, null).size());
+    }
+
+    @Test
+    void getDebts_includesLinkedCustomerOrderCode() {
+        UUID orderId = UUID.randomUUID();
+        DeliveryReport transferReport = DeliveryReport.builder()
+                .id(UUID.randomUUID())
+                .customerOrderId(orderId)
+                .paymentStatus(PaymentStatus.TRANSFER)
+                .total(200_000.0)
+                .actualReceived(0.0)
+                .build();
+        when(deliveryReportRepository.findByPaymentStatusIn(
+                List.of(PaymentStatus.DEBT, PaymentStatus.TRANSFER)))
+                .thenReturn(List.of(transferReport));
+        when(customerOrderRepository.findAllById(List.of(orderId)))
+                .thenReturn(List.of(CustomerOrderEntity.builder()
+                        .id(orderId)
+                        .orderCode("ORD-20261217-FD7824")
+                        .build()));
+
+        var debts = debtService.getDebts(null, null);
+
+        assertEquals("ORD-20261217-FD7824", debts.get(0).getOrderCode());
     }
 }

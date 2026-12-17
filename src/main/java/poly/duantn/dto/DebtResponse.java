@@ -28,11 +28,16 @@ public class DebtResponse {
     private LocalDate reportDate;
 
     // Các trường thông tin bổ sung
+    private String orderCode;
     private String containerType;
     private Integer quantity;
     private String notes;
 
     public static DebtResponse fromEntity(DeliveryReport report) {
+        return fromEntity(report, null);
+    }
+
+    public static DebtResponse fromEntity(DeliveryReport report, String orderCode) {
         if (report == null) return null;
 
         double total = (report.getTotal() != null) ? report.getTotal() : 0.0;
@@ -63,6 +68,7 @@ public class DebtResponse {
                 .actualReceived(actualReceived)
                 .remainingDebt(remainingDebt)
                 .reportDate(report.getReportDate())
+                .orderCode(orderCode)
                 .containerType(containerType)
                 .quantity(report.getQuantity())
                 .notes(report.getNotes())

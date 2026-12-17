@@ -87,6 +87,9 @@
             <span class="px-2 py-0.5 bg-sky-50 text-sky-800 border border-sky-200 rounded text-[11px] font-semibold">
               {{ item.containerType }} (x{{ item.quantity }})
             </span>
+            <span class="px-2 py-0.5 bg-slate-50 text-slate-600 border border-slate-200 rounded text-[11px] font-mono">
+              Mã đơn: {{ item.orderCode || 'Giao trực tiếp' }}
+            </span>
           </div>
 
           <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs text-slate-500 mt-2">
