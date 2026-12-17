@@ -27,7 +27,7 @@ public class DebtController {
     private final DebtService debtService;
 
     /**
-     * Lấy danh sách toàn bộ các đơn hàng đang bị nợ (payment_status = 'DEBT')
+     * Lấy danh sách công nợ còn dư, bao gồm cả chuyển khoản chưa xác nhận đủ tiền.
      * GET /api/v1/debts?customer=...&employeeId=...
      *
      * @param customer Từ khóa tìm kiếm theo tên hoặc SĐT khách hàng

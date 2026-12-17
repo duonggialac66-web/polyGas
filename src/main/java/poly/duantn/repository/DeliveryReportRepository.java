@@ -44,9 +44,14 @@ public interface DeliveryReportRepository extends JpaRepository<DeliveryReport, 
     List<DeliveryReport> findByEmployeeIdAndReportDate(UUID employeeId, LocalDate reportDate);
 
     /**
-     * Lấy danh sách đơn theo trạng thái thanh toán (PAID hoặc DEBT)
+     * Lấy danh sách đơn theo nhiều trạng thái thanh toán
      */
     List<DeliveryReport> findByPaymentStatus(PaymentStatus paymentStatus);
+
+    /**
+     * Lấy danh sách đơn theo nhiều trạng thái thanh toán
+     */
+    List<DeliveryReport> findByPaymentStatusIn(List<PaymentStatus> paymentStatuses);
 
     /**
      * Lấy danh sách đơn nợ hoặc đã thanh toán của một nhân viên cụ thể
@@ -67,6 +72,11 @@ public interface DeliveryReportRepository extends JpaRepository<DeliveryReport, 
      * Kiểm tra đơn khách đã có phiếu giao gas hay chưa (tránh trừ tồn kho hai lần)
      */
     boolean existsByCustomerOrderId(UUID customerOrderId);
+
+    /**
+     * Lấy các phiếu giao gas theo mã đơn đặt hàng
+     */
+    List<DeliveryReport> findByCustomerOrderId(UUID customerOrderId);
 
     /**
      * Đếm số phiếu giao gas đã tạo cho một đơn (dùng sinh khóa giao bù).

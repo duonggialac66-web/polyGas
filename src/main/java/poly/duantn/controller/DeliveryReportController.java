@@ -75,5 +75,16 @@ public class DeliveryReportController {
         List<DeliveryReportResponse> reports = deliveryReportService.getAllReportsFiltered(employeeId, reportDate, fromDate, toDate);
         return ResponseEntity.ok(ApiResponse.ok(reports, "Lấy danh sách báo cáo thành công"));
     }
+
+    /**
+     * Lấy các phiếu báo cáo giao gas theo mã đơn đặt hàng
+     */
+    @GetMapping("/order/{orderId}")
+    @RequirePermission(PermissionCode.DELIVERY_REPORT_VIEW)
+    public ResponseEntity<ApiResponse<List<DeliveryReportResponse>>> getReportsByOrder(
+            @PathVariable UUID orderId) {
+        List<DeliveryReportResponse> reports = deliveryReportService.getReportsByOrder(orderId);
+        return ResponseEntity.ok(ApiResponse.ok(reports));
+    }
 }
 

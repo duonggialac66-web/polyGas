@@ -31,4 +31,9 @@ public interface DeliveryReportService {
      * @param toDate Đến ngày (nếu không có reportDate)
      */
     List<DeliveryReportResponse> getAllReportsFiltered(UUID employeeId, java.time.LocalDate reportDate, java.time.LocalDate fromDate, java.time.LocalDate toDate);
+
+    /**
+     * Lấy các phiếu giao gas theo mã đơn đặt hàng
+     */
+    List<DeliveryReportResponse> getReportsByOrder(UUID orderId);
 }

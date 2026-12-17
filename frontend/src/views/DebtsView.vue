@@ -87,6 +87,9 @@
             <span class="px-2 py-0.5 bg-sky-50 text-sky-800 border border-sky-200 rounded text-[11px] font-semibold">
               {{ item.containerType }} (x{{ item.quantity }})
             </span>
+            <span class="px-2 py-0.5 bg-slate-50 text-slate-600 border border-slate-200 rounded text-[11px] font-mono">
+              Mã đơn: {{ item.orderCode || 'Giao trực tiếp' }}
+            </span>
           </div>
 
           <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs text-slate-500 mt-2">
@@ -101,6 +104,12 @@
             <div>
               <span class="text-slate-400">Đã trả:</span> 
               <span class="font-medium text-emerald-700 ml-1 font-mono">{{ formatCurrency(item.actualReceived) }}</span>
+              <span
+                v-if="(item.cashReceived || 0) > 0 || (item.transferReceived || 0) > 0"
+                class="block text-[10px] text-slate-400 mt-0.5"
+              >
+                TM {{ formatCurrency(item.cashReceived || 0) }} · CK {{ formatCurrency(item.transferReceived || 0) }}
+              </span>
             </div>
           </div>
 
@@ -167,6 +176,9 @@
             <div class="text-right text-xs text-slate-500">
               <div>Tổng đơn: {{ formatCurrency(selectedDebt?.total) }}</div>
               <div>Đã trả: {{ formatCurrency(selectedDebt?.actualReceived) }}</div>
+              <div v-if="(selectedDebt?.transferReceived || 0) > 0" class="text-[10px]">
+                TM {{ formatCurrency(selectedDebt?.cashReceived || 0) }} · CK {{ formatCurrency(selectedDebt?.transferReceived) }}
+              </div>
             </div>
           </div>
 

@@ -12,7 +12,7 @@ import java.util.UUID;
 public interface DebtService {
 
     /**
-     * Lấy danh sách toàn bộ các đơn hàng đang bị nợ (payment_status = 'DEBT')
+     * Lấy các phiếu DEBT hoặc chuyển khoản chưa thu đủ, đang có số dư phải thu.
      * Có thể lọc theo tên/SĐT khách hàng hoặc theo nhân viên phụ trách (shipper).
      *
      * @param customer Từ khóa tên hoặc số điện thoại khách hàng (tùy chọn)
