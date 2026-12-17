@@ -61,6 +61,22 @@ public class DeliveryReportController {
     }
 
     /**
+     * Admin: Lấy tất cả báo cáo giao gas với bộ lọc (ngày, nhân viên)
+     * GET /api/v1/shipper/delivery-reports/all?employeeId=&reportDate=&fromDate=&toDate=
+     */
+    @GetMapping("/all")
+    @RequirePermission(PermissionCode.DELIVERY_REPORT_VIEW)
+    public ResponseEntity<ApiResponse<List<DeliveryReportResponse>>> getAllReports(
+            @RequestParam(required = false) UUID employeeId,
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate reportDate,
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate fromDate,
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate toDate
+    ) {
+        List<DeliveryReportResponse> reports = deliveryReportService.getAllReportsFiltered(employeeId, reportDate, fromDate, toDate);
+        return ResponseEntity.ok(ApiResponse.ok(reports, "Lấy danh sách báo cáo thành công"));
+    }
+
+    /**
      * Lấy các phiếu báo cáo giao gas theo mã đơn đặt hàng
      */
     @GetMapping("/order/{orderId}")
@@ -71,3 +87,4 @@ public class DeliveryReportController {
         return ResponseEntity.ok(ApiResponse.ok(reports));
     }
 }
+

@@ -31,6 +31,7 @@ const ShopProfileView = () => import('../views/shop/ShopProfileView.vue')
 const ShopRegisterView = () => import('../views/shop/ShopRegisterView.vue')
 const ShipperOrdersView = () => import('../views/shop/ShipperOrdersView.vue')
 const DeliveryReportsView = () => import('../views/DeliveryReportsView.vue')
+const AdminDeliveryReportsView = () => import('../views/AdminDeliveryReportsView.vue')
 const InventoryHistoryView = () => import('../views/InventoryHistoryView.vue')
 const GoodsReceiptView = () => import('../views/GoodsReceiptView.vue')
 const CodReconciliationView = () => import('../views/CodReconciliationView.vue')
@@ -284,6 +285,12 @@ const routes = [
     name: 'Roles',
     component: RolesView,
     meta: { title: 'Vai Trò & Danh Mục Quyền - PolyGas Enterprise', requiresAuth: true, permission: 'ROLE_VIEW' }
+  },
+  {
+    path: '/admin/delivery-reports',
+    name: 'AdminDeliveryReports',
+    component: AdminDeliveryReportsView,
+    meta: { title: 'Quản Lý Báo Cáo Giao Gas - PolyGas', requiresAuth: true, permission: 'DELIVERY_REPORT_VIEW' }
   },
   {
     path: '/shipper/orders',
