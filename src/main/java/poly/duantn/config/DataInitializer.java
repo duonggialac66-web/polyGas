@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import poly.duantn.entity.*;
 import poly.duantn.entity.enums.CustomerOrderStatus;
+import poly.duantn.entity.enums.ExpenseStatus;
 import poly.duantn.entity.enums.PaymentStatus;
 import poly.duantn.entity.enums.PermissionCode;
 import poly.duantn.entity.enums.PurchaseOrderStatus;
@@ -49,6 +50,7 @@ public class DataInitializer implements CommandLineRunner {
     private final CustomerRepository customerRepository;
     private final DeliveryReportRepository deliveryReportRepository;
     private final ExpenseRepository expenseRepository;
+    private final ExpenseCategoryRepository expenseCategoryRepository;
     private final MonthlySalaryInputRepository monthlySalaryInputRepository;
     private final SupplierRepository supplierRepository;
     private final PurchaseOrderRepository purchaseOrderRepository;
@@ -101,6 +103,7 @@ public class DataInitializer implements CommandLineRunner {
             seedSupplierCylinderTransactions();
             seedPurchaseOrders();
             seedDeliveryReports();
+            seedExpenseCategories();
             seedExpenses();
             seedNotifications();
             seedCustomerOrders();
@@ -1173,6 +1176,31 @@ public class DataInitializer implements CommandLineRunner {
         log.info("-> Đã nạp các phiếu báo cáo giao gas trong ngày vào CSDL");
     }
 
+    private static final List<String> DEFAULT_EXPENSE_CATEGORIES = List.of(
+            "Xăng xe", "Cầu đường", "Gửi xe", "Sửa xe", "Bốc xếp",
+            "Tiền điện", "Tiền nước", "Internet", "Thuê mặt bằng"
+    );
+
+    /**
+     * Đồng bộ danh mục loại chi phí mặc định (chỉ bổ sung loại còn thiếu, không xóa dữ liệu cũ).
+     */
+    private void seedExpenseCategories() {
+        try {
+            for (String name : DEFAULT_EXPENSE_CATEGORIES) {
+                String key = ExpenseCategory.buildKey(name);
+                if (!expenseCategoryRepository.existsByNormalizedName(key)) {
+                    expenseCategoryRepository.save(ExpenseCategory.builder()
+                            .name(ExpenseCategory.cleanName(name))
+                            .normalizedName(key)
+                            .build());
+                }
+            }
+            log.info("-> Đã đồng bộ danh mục loại chi phí mặc định vào CSDL");
+        } catch (Exception ex) {
+            log.warn("-> Bỏ qua đồng bộ danh mục loại chi phí mặc định: {}", ex.getMessage());
+        }
+    }
+
     private void seedExpenses() {
         if (expenseRepository.count() > 0) {
             return;
@@ -1185,6 +1213,8 @@ public class DataInitializer implements CommandLineRunner {
                 .employee(shipper)
                 .expenseDate(LocalDate.now())
                 .description("Đổ xăng xe máy giao gas ca sáng")
+                .category(expenseCategoryRepository.findByNormalizedName(ExpenseCategory.buildKey("Xăng xe")).orElse(null))
+                .status(ExpenseStatus.ACTIVE)
                 .amount(65000.0)
                 .notes("Cây xăng Petrolimex số 3")
                 .build());
@@ -1193,6 +1223,8 @@ public class DataInitializer implements CommandLineRunner {
                 .employee(shipper)
                 .expenseDate(LocalDate.now())
                 .description("Vá săm xe máy đường Lê Lợi")
+                .category(expenseCategoryRepository.findByNormalizedName(ExpenseCategory.buildKey("Sửa xe")).orElse(null))
+                .status(ExpenseStatus.ACTIVE)
                 .amount(30000.0)
                 .notes("Cán đinh khi đang chở bình 45kg")
                 .build());

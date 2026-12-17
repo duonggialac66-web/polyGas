@@ -245,7 +245,7 @@ public class CashSettlementServiceImpl implements CashSettlementService {
 
         // Lấy danh sách delivery reports và expenses
         List<DeliveryReport> deliveries = deliveryReportRepository.findByEmployeeIdAndReportDate(employeeId, date);
-        List<Expense> expenses = expenseRepository.findByEmployeeIdAndExpenseDate(employeeId, date);
+        List<Expense> expenses = expenseRepository.findActiveByEmployeeIdAndExpenseDate(employeeId, date);
 
         // Tính tổng số đơn giao, tổng thu, tổng chi
         int deliveryCount = deliveries.size();

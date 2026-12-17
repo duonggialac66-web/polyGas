@@ -1,5 +1,6 @@
 package poly.duantn.service;
 
+import poly.duantn.dto.CancelExpenseRequest;
 import poly.duantn.dto.ExpenseRequest;
 import poly.duantn.dto.ExpenseResponse;
 
@@ -10,17 +11,27 @@ import java.util.UUID;
 public interface ExpenseService {
 
     /**
-     * Ghi nhận chi phí phát sinh trong ngày
+     * Ghi nhận chi phí phát sinh trong ngày cho chính tài khoản đang đăng nhập.
      */
-    ExpenseResponse createExpense(ExpenseRequest request);
+    ExpenseResponse createExpense(ExpenseRequest request, String username);
 
     /**
-     * Xem các khoản chi trong ngày của shipper/nhân viên
+     * Xem danh sách chi phí theo ngày.
+     * - OWNER/ADMIN/ACCOUNTANT: xem toàn bộ (có thể lọc theo employeeId).
+     * - Vai trò khác (SHIPPER...): chỉ xem chi phí của chính mình.
      */
-    List<ExpenseResponse> getDailyExpenses(UUID employeeId, LocalDate date);
+    List<ExpenseResponse> getExpenses(LocalDate date, UUID employeeId, boolean includeCancelled, String username);
 
     /**
-     * Lấy toàn bộ chi phí theo ngày (hỗ trợ lọc khi không truyền employeeId)
+     * Sửa khoản chi phí đang có hiệu lực.
+     * - OWNER/ADMIN/ACCOUNTANT: sửa mọi khoản.
+     * - SHIPPER: chỉ sửa khoản do chính mình tạo.
      */
-    List<ExpenseResponse> getExpensesByDate(LocalDate date);
+    ExpenseResponse updateExpense(UUID id, ExpenseRequest request, String username);
+
+    /**
+     * Hủy khoản chi phí (soft-cancel, lưu vết kế toán).
+     * Chỉ OWNER/ADMIN/ACCOUNTANT được phép hủy.
+     */
+    ExpenseResponse cancelExpense(UUID id, CancelExpenseRequest request, String username);
 }
