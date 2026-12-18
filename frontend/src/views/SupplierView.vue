@@ -12,6 +12,7 @@
       </div>
 
       <button
+        v-if="canCreate"
         @click="openCreateModal"
         class="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg shadow-2xs transition-colors self-start sm:self-auto"
       >
@@ -164,12 +165,14 @@
                   {{ expandedId === item.id ? 'Ẩn' : 'Loại hàng' }}
                 </button>
                 <button
+                  v-if="canUpdate"
                   @click="openEditModal(item)"
                   class="px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 border border-slate-200 rounded transition-colors mr-1.5"
                 >
                   Sửa
                 </button>
                 <button
+                  v-if="canUpdate"
                   @click="confirmDelete(item)"
                   class="px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 border border-rose-200 rounded transition-colors"
                 >
@@ -184,6 +187,7 @@
                   <div class="flex items-center justify-between mb-3">
                     <h4 class="text-xs font-bold text-slate-700 uppercase tracking-wider">Loại Hàng Cung Cấp</h4>
                     <button
+                      v-if="canUpdate"
                       @click="openItemModal(expandedId)"
                       class="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-semibold rounded transition-colors"
                     >
@@ -221,8 +225,8 @@
                           </span>
                         </td>
                         <td class="py-2 px-3 text-right whitespace-nowrap">
-                          <button @click="openEditItemModal(si)" class="px-2 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-slate-100 border border-slate-200 rounded transition-colors mr-1">Sửa</button>
-                          <button @click="confirmDeleteItem(si)" class="px-2 py-0.5 text-[10px] font-semibold text-rose-700 hover:bg-rose-50 border border-rose-200 rounded transition-colors">Xoá</button>
+                          <button v-if="canUpdate" @click="openEditItemModal(si)" class="px-2 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-slate-100 border border-slate-200 rounded transition-colors mr-1">Sửa</button>
+                          <button v-if="canUpdate" @click="confirmDeleteItem(si)" class="px-2 py-0.5 text-[10px] font-semibold text-rose-700 hover:bg-rose-50 border border-rose-200 rounded transition-colors">Xoá</button>
                         </td>
                       </tr>
                     </tbody>
@@ -238,7 +242,7 @@
 
     <!-- Modal -->
     <div
-      v-if="modal.isOpen"
+      v-if="modal.isOpen && (modal.isEdit ? canUpdate : canCreate)"
       class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs"
       @click.self="closeModal"
     >
@@ -359,7 +363,7 @@
 
     <!-- Modal for supplier items -->
     <div
-      v-if="itemModal.isOpen"
+      v-if="itemModal.isOpen && canUpdate"
       class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs"
       @click.self="closeItemModal"
     >
@@ -461,7 +465,13 @@ import ShopIcon from '../components/shop/ShopIcon.vue'
 import supplierService from '../services/supplierService.js'
 import { supplierItemService } from '../services/supplierItemService.js'
 import { inventoryService } from '../services/inventoryService.js'
+import { usePermissions } from '../composables/usePermissions.js'
 import { formatCurrency } from '../utils/shop.js'
+
+const { hasPermission } = usePermissions()
+const canCreate = computed(() => hasPermission('SUPPLIER_CREATE'))
+const canUpdate = computed(() => hasPermission('SUPPLIER_UPDATE'))
+const canViewInventory = computed(() => hasPermission('INVENTORY_VIEW'))
 
 const suppliers = ref([])
 const inventories = ref([])
@@ -547,6 +557,7 @@ function resetForm() {
 }
 
 function openCreateModal() {
+  if (!canCreate.value) return
   resetForm()
   modal.isEdit = false
   modal.editingId = null
@@ -554,6 +565,7 @@ function openCreateModal() {
 }
 
 function openEditModal(item) {
+  if (!canUpdate.value) return
   resetForm()
   modal.isEdit = true
   modal.editingId = item.id
@@ -588,6 +600,7 @@ function validateForm() {
 }
 
 async function submitForm() {
+  if (modal.isEdit ? !canUpdate.value : !canCreate.value) return
   if (!validateForm()) return
 
   submitting.value = true
@@ -625,6 +638,7 @@ async function submitForm() {
 }
 
 async function confirmDelete(item) {
+  if (!canUpdate.value) return
   const accepted = window.confirm(
     `Xoá nhà cung cấp "${item.name}"?\n\nLưu ý: nhà cung cấp đã phát sinh phiếu đặt hàng sẽ chỉ được chuyển sang trạng thái "Ngừng hoạt động" để bảo toàn lịch sử.`
   )
@@ -650,6 +664,10 @@ onBeforeUnmount(() => {
 })
 
 async function fetchInventories() {
+  if (!canViewInventory.value) {
+    inventories.value = []
+    return
+  }
   try {
     const res = await inventoryService.getInventories()
     inventories.value = res.data || res || []
@@ -678,6 +696,7 @@ async function toggleExpand(supplierId) {
 }
 
 function openItemModal(supplierId) {
+  if (!canUpdate.value) return
   resetItemForm()
   itemModal.supplierId = supplierId
   itemModal.isEdit = false
@@ -686,6 +705,7 @@ function openItemModal(supplierId) {
 }
 
 function openEditItemModal(si) {
+  if (!canUpdate.value) return
   resetItemForm()
   itemModal.isEdit = true
   itemModal.editingId = si.id
@@ -721,6 +741,7 @@ function validateItemForm() {
 }
 
 async function submitItemForm() {
+  if (!canUpdate.value) return
   if (!validateItemForm()) return
   itemSubmitting.value = true
   itemErrors.value = {}
@@ -757,6 +778,7 @@ async function submitItemForm() {
 }
 
 async function confirmDeleteItem(si) {
+  if (!canUpdate.value) return
   const accepted = window.confirm(`Xoá loại hàng "${si.containerType || 'này'}" khỏi NCC?`)
   if (!accepted) return
   try {

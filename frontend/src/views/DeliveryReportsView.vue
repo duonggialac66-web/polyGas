@@ -14,6 +14,7 @@
       </div>
       <div class="flex items-center gap-2">
         <button
+          v-if="canViewCod && canCloseShift"
           @click="openCloseShiftModal"
           class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-lg transition-colors"
         >
@@ -23,6 +24,7 @@
           <span>Kết ca</span>
         </button>
         <button
+          v-if="canCreateReport"
           @click="openCreateModal"
           class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg transition-colors"
         >
@@ -215,7 +217,7 @@
 
     <!-- ===== CREATE REPORT MODAL ===== -->
     <div
-      v-if="createModal.isOpen"
+      v-if="createModal.isOpen && canCreateReport"
       class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
       @click.self="createModal.isOpen = false"
     >
@@ -322,7 +324,7 @@
             <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Trạng thái thanh toán *</label>
             <div class="grid grid-cols-3 gap-2">
               <button
-                v-for="ps in paymentOptions"
+                v-for="ps in availablePaymentOptions"
                 :key="ps.value"
                 @click="selectPaymentStatus(ps.value)"
                 class="px-2 py-2 rounded-lg border text-xs font-semibold transition-colors text-center"
@@ -366,7 +368,7 @@
           </div>
 
           <!-- Biên lai chuyển khoản: upload ảnh hoặc chụp webcam -->
-          <div v-if="createModal.form.paymentStatus === 'TRANSFER'">
+          <div v-if="createModal.form.paymentStatus === 'TRANSFER' && canUploadReceipt">
             <ReceiptUpload v-model="createModal.form.receiptUrl" label="Biên lai chuyển khoản" />
           </div>
 
@@ -477,7 +479,7 @@
 
     <!-- ===== CLOSE SHIFT MODAL ===== -->
     <div
-      v-if="closeShiftModal.isOpen"
+      v-if="closeShiftModal.isOpen && canViewCod && canCloseShift"
       class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
       @click.self="closeShiftModal.isOpen = false"
     >
@@ -658,6 +660,16 @@ import customerService from '../services/customerService'
 import inventoryService from '../services/inventoryService'
 import { resolveImageUrl } from '../utils/shop.js'
 import { getUserId } from '../stores/auth.js'
+import { usePermissions } from '../composables/usePermissions.js'
+
+const { hasPermission, hasAnyPermission } = usePermissions()
+const canCreateReport = computed(() => hasPermission('DELIVERY_RESULT_UPDATE'))
+const canViewCod = computed(() => hasPermission('COD_VIEW'))
+const canCloseShift = computed(() => hasAnyPermission(['COD_RECONCILE', 'COD_SHIFT_CLOSE']))
+const canUploadReceipt = computed(() => hasPermission('FILE_UPLOAD'))
+const canViewCustomers = computed(() => hasPermission('CUSTOMER_VIEW'))
+const canViewInventory = computed(() => hasPermission('INVENTORY_VIEW'))
+const hasOwnDeliveries = computed(() => hasPermission('DRIVER_OWN_DELIVERIES_VIEW'))
 
 const loading = ref(false)
 const creating = ref(false)
@@ -680,6 +692,10 @@ const paymentOptions = [
   { value: 'DEBT', label: 'Ghi nợ', activeClass: 'bg-rose-600 border-rose-600 text-white' },
   { value: 'TRANSFER', label: 'Chuyển khoản', activeClass: 'bg-blue-600 border-blue-600 text-white' }
 ]
+
+const availablePaymentOptions = computed(() =>
+  canUploadReceipt.value ? paymentOptions : paymentOptions.filter(p => p.value !== 'TRANSFER')
+)
 
 const DELIVERY_RESULT_META = {
   DELIVERED: { label: 'Giao đủ', badge: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
@@ -745,6 +761,7 @@ const closeShiftDifference = computed(() => {
 })
 
 function openCloseShiftModal() {
+  if (!canViewCod.value || !canCloseShift.value) return
   closeShiftModal.settlementDate = new Date().toISOString().split('T')[0]
   closeShiftModal.shiftData = null
   closeShiftModal.submittedAmount = null
@@ -754,6 +771,7 @@ function openCloseShiftModal() {
 }
 
 async function loadShiftData() {
+  if (!canViewCod.value || !canCloseShift.value) return
   const employeeId = getUserId()
   if (!employeeId) {
     toast.message = 'Không xác định được nhân viên đăng nhập'
@@ -775,6 +793,7 @@ async function loadShiftData() {
 }
 
 async function submitCloseShift() {
+  if (!canViewCod.value || !canCloseShift.value) return
   const data = closeShiftModal.shiftData
   if (!data) return
   const employeeId = getUserId()
@@ -841,6 +860,7 @@ function formatDateTime(dateStr) {
 }
 
 function selectPaymentStatus(status) {
+  if (status === 'TRANSFER' && !canUploadReceipt.value) return
   createModal.form.paymentStatus = status
   actualReceivedTouched.value = false
   if (status === 'DEBT' || status === 'TRANSFER') {
@@ -877,6 +897,7 @@ function removeShellReturn(idx) {
 }
 
 function openCreateModal() {
+  if (!canCreateReport.value) return
   const today = new Date().toISOString().split('T')[0]
   createModal.errors = {}
   actualReceivedTouched.value = false
@@ -897,6 +918,7 @@ function openCreateModal() {
 }
 
 async function submitCreate() {
+  if (!canCreateReport.value) return
   const form = createModal.form
   createModal.errors = {}
 
@@ -989,7 +1011,9 @@ async function submitCreate() {
 async function loadReports() {
   loading.value = true
   try {
-    const result = await deliveryReportService.getMyReports()
+    const result = hasOwnDeliveries.value
+      ? await deliveryReportService.getMyReports()
+      : await deliveryReportService.getAllReports()
     reports.value = result?.data || result || []
   } catch (err) {
     toast.message = 'Lỗi tải báo cáo: ' + (err?.response?.data?.message || err.message)
@@ -1000,6 +1024,10 @@ async function loadReports() {
 }
 
 async function loadCustomers() {
+  if (!canViewCustomers.value) {
+    customers.value = []
+    return
+  }
   try {
     const result = await customerService.getAll()
     customers.value = result?.data || result || []
@@ -1009,6 +1037,10 @@ async function loadCustomers() {
 }
 
 async function loadInventories() {
+  if (!canViewInventory.value) {
+    inventories.value = []
+    return
+  }
   try {
     const result = await inventoryService.getInventories()
     inventories.value = result?.data || result || []

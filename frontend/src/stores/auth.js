@@ -27,19 +27,24 @@ export function setUser(userData) {
       name: userData.name || userData.username || '',
       role: userData.role || ''
     }
-    // Set permissions if provided
-    if (userData.permissions && Array.isArray(userData.permissions)) {
-      authState.permissions = userData.permissions
-      setUserPermissions(userData.permissions)
-    }
-    
+    // Luôn đồng bộ danh sách quyền theo user mới (tránh sót quyền của phiên trước)
+    const permissions = Array.isArray(userData.permissions) ? userData.permissions : []
+    authState.permissions = permissions
+    setUserPermissions(permissions)
+
     // Connect WebSocket for real-time permission updates
     if (authState.user.id) {
       connectWebSocket(authState.user.id)
     }
   }
-  authState.initialized = true
+  // Không đánh dấu initialized ở đây: chỉ đánh dấu khi quyền đã nạp xong
+  // (initAuth finally hoặc markAuthInitialized sau loadUserPermissions khi login).
   return authState.user
+}
+
+/** Đánh dấu auth + permissions đã sẵn sàng (gọi sau khi loadUserPermissions khi đăng nhập). */
+export function markAuthInitialized() {
+  authState.initialized = true
 }
 
 export function clearUser() {

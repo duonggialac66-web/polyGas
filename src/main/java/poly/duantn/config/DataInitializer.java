@@ -759,8 +759,6 @@ public class DataInitializer implements CommandLineRunner {
         Map<String, Map<PermissionCode, poly.duantn.entity.enums.DataScope>> matrix = new LinkedHashMap<>();
 
         Map<PermissionCode, poly.duantn.entity.enums.DataScope> shipper = new EnumMap<>(PermissionCode.class);
-        shipper.put(PermissionCode.SALES_ORDER_VIEW, poly.duantn.entity.enums.DataScope.ASSIGNED_RECORDS);
-        shipper.put(PermissionCode.SALES_ORDER_UPDATE, poly.duantn.entity.enums.DataScope.ASSIGNED_RECORDS);
         shipper.put(PermissionCode.DELIVERY_RESULT_UPDATE, poly.duantn.entity.enums.DataScope.ASSIGNED_RECORDS);
         shipper.put(PermissionCode.DRIVER_OWN_DELIVERIES_VIEW, poly.duantn.entity.enums.DataScope.ASSIGNED_RECORDS);
         shipper.put(PermissionCode.DELIVERY_REPORT_VIEW, poly.duantn.entity.enums.DataScope.ASSIGNED_RECORDS);
@@ -821,6 +819,7 @@ public class DataInitializer implements CommandLineRunner {
         Set<PermissionCode> set = EnumSet.noneOf(PermissionCode.class);
         switch (roleCode) {
             case "ACCOUNTANT" -> set.addAll(EnumSet.of(
+                    PermissionCode.DASHBOARD_VIEW, PermissionCode.FINANCIAL_DASHBOARD_VIEW,
                     PermissionCode.PAYMENT_RECORD, PermissionCode.PAYMENT_VERIFY,
                     PermissionCode.COD_VIEW, PermissionCode.COD_RECONCILE,
                     PermissionCode.COD_SETTLEMENT_CONFIRM,
@@ -828,8 +827,10 @@ public class DataInitializer implements CommandLineRunner {
                     PermissionCode.BANK_TRANSACTION_VIEW, PermissionCode.BANK_TRANSACTION_RECONCILE,
                     PermissionCode.RECEIVABLE_VIEW, PermissionCode.PAYABLE_VIEW,
                     PermissionCode.REVENUE_VIEW, PermissionCode.COGS_VIEW, PermissionCode.PROFIT_VIEW,
+                    PermissionCode.COST_VIEW,
                     PermissionCode.FINANCE_REPORT_VIEW, PermissionCode.EXPENSE_MANAGE,
                     PermissionCode.SUPPLIER_PAYABLE_VIEW, PermissionCode.SUPPLIER_PAYMENT_RECORD,
+                    PermissionCode.SUPPLIER_VIEW,
                     PermissionCode.PURCHASE_ORDER_VIEW,
                     PermissionCode.APPROVAL_TASK_VIEW, PermissionCode.APPROVAL_DECISION_SUBMIT,
                     PermissionCode.SALARY_VIEW));

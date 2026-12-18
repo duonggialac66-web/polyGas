@@ -79,6 +79,8 @@
         </div>
       </div>
 
+      <!-- Chỉ hiển thị khối tài chính khi có quyền FINANCIAL_DASHBOARD_VIEW -->
+      <template v-if="hasPermission('FINANCIAL_DASHBOARD_VIEW')">
       <div v-if="financialError" class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
         {{ financialError }}
       </div>
@@ -183,6 +185,7 @@
           </div>
         </div>
       </div>
+      </template>
     </div>
 
     <!-- Executive KPI Row: 4 Metric Cards -->
@@ -218,7 +221,7 @@
       </div>
 
       <!-- 3. Tổng Công Nợ Sổ Nợ -->
-      <div class="bg-white border border-slate-200 p-4 rounded-xl shadow-2xs" :class="systemDebtMetrics.totalRemainingDebt > 0 ? 'border-rose-300 bg-rose-50/15' : ''">
+      <div v-if="hasAnyPermission(['CUSTOMER_CREDIT_VIEW', 'FINANCIAL_DASHBOARD_VIEW'])" class="bg-white border border-slate-200 p-4 rounded-xl shadow-2xs" :class="systemDebtMetrics.totalRemainingDebt > 0 ? 'border-rose-300 bg-rose-50/15' : ''">
         <div class="flex items-center justify-between mb-1">
           <span class="text-[11px] font-semibold tracking-wider text-rose-600 uppercase">Tổng Công Nợ Sổ Nợ</span>
           <span class="text-[10px] px-1.5 py-0.5 rounded font-bold bg-rose-50 text-rose-700 border border-rose-200">Toàn hệ thống</span>
@@ -232,7 +235,7 @@
       </div>
 
       <!-- 4. Tổng Vỏ Bình Khách Nợ Toàn Hệ Thống -->
-      <div class="bg-white border border-slate-200 p-4 rounded-xl shadow-2xs" :class="systemShellMetrics.totalOwedShells > 0 ? 'border-amber-300 bg-amber-50/15' : ''">
+      <div v-if="hasPermission('CUSTOMER_VIEW')" class="bg-white border border-slate-200 p-4 rounded-xl shadow-2xs" :class="systemShellMetrics.totalOwedShells > 0 ? 'border-amber-300 bg-amber-50/15' : ''">
         <div class="flex items-center justify-between mb-1">
           <span class="text-[11px] font-semibold tracking-wider text-amber-700 uppercase">Vỏ Bình Khách Đang Nợ</span>
           <span class="text-[10px] px-1.5 py-0.5 rounded font-bold bg-amber-50 text-amber-700 border border-amber-200">Toàn hệ thống</span>
@@ -251,7 +254,7 @@
       <!-- Cột Trái (2 cols): Tồn Kho Gas & Đơn Hàng Online -->
       <div class="lg:col-span-2 space-y-6">
         <!-- Bảng Tồn Kho -->
-        <div class="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
+        <div v-if="hasPermission('INVENTORY_VIEW')" class="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
           <div class="p-4 border-b border-slate-100 flex items-center justify-between">
             <div>
               <h3 class="text-sm font-bold text-slate-900 uppercase tracking-tight flex items-center gap-2">
@@ -336,7 +339,7 @@
         </div>
 
         <!-- Đơn Đặt Gas Online từ /shop -->
-        <div class="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
+        <div v-if="hasAnyPermission(['SALES_ORDER_VIEW', 'DRIVER_OWN_DELIVERIES_VIEW'])" class="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
           <div class="p-4 border-b border-slate-100 flex items-center justify-between gap-2">
             <div>
               <h3 class="text-sm font-bold text-slate-900 uppercase tracking-tight flex items-center gap-2">
@@ -347,7 +350,7 @@
                 {{ orderMetrics.pendingCount }} đơn chờ điều phối · {{ orderMetrics.inProgressCount }} đơn đang xử lý giao
               </p>
             </div>
-            <router-link to="/orders" class="text-xs font-semibold text-orange-700 hover:underline">
+            <router-link v-if="hasPermission('SALES_ORDER_VIEW')" to="/orders" class="text-xs font-semibold text-orange-700 hover:underline">
               Điều Phối Đơn &rarr;
             </router-link>
           </div>
@@ -383,11 +386,12 @@
     </div>
 
     <!-- Phân Hệ Quản Trị Trung Tâm -->
-    <div>
+    <div v-if="hasAnyPermission(['SALES_ORDER_VIEW', 'INVENTORY_VIEW', 'STOREFRONT_SETTING_MANAGE', 'USER_VIEW'])">
       <h3 class="text-sm font-bold text-slate-900 uppercase tracking-tight mb-3">Lối Tắt Nghiệp Vụ Quản Trị</h3>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         <router-link
+          v-if="hasPermission('SALES_ORDER_VIEW')"
           to="/orders"
           class="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs hover:border-slate-400 transition-all flex flex-col justify-between group"
         >
@@ -403,6 +407,7 @@
         </router-link>
 
         <router-link
+          v-if="hasPermission('INVENTORY_VIEW')"
           to="/inventory"
           class="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs hover:border-slate-400 transition-all flex flex-col justify-between group"
         >
@@ -418,6 +423,7 @@
         </router-link>
 
         <router-link
+          v-if="hasPermission('STOREFRONT_SETTING_MANAGE')"
           to="/storefront-settings"
           class="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs hover:border-orange-500 transition-all flex flex-col justify-between group"
         >
@@ -433,6 +439,7 @@
         </router-link>
 
         <router-link
+          v-if="hasPermission('USER_VIEW')"
           to="/users"
           class="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs hover:border-slate-400 transition-all flex flex-col justify-between group"
         >
@@ -460,7 +467,10 @@ import debtService from '../services/debtService.js'
 import { expenseService } from '../services/expenseService.js'
 import { inventoryService } from '../services/inventoryService.js'
 import dashboardService from '../services/dashboardService.js'
+import { usePermissions } from '../composables/usePermissions.js'
 import { FALLBACK_IMAGE, formatDateTime, resolveImageUrl } from '../utils/shop.js'
+
+const { hasPermission, hasAnyPermission } = usePermissions()
 
 const currentDate = ref(new Date().toISOString().split('T')[0])
 const inventoryList = ref([])
@@ -592,18 +602,35 @@ async function loadAllData() {
       return fallback
     })
 
+  const canInventory = hasPermission('INVENTORY_VIEW')
+  const canExpenses = hasPermission('EXPENSE_MANAGE')
+  const canOrders = hasAnyPermission(['SALES_ORDER_VIEW', 'DRIVER_OWN_DELIVERIES_VIEW'])
+  const canDebts = hasPermission('CUSTOMER_CREDIT_VIEW')
+  const canCustomers = hasPermission('CUSTOMER_VIEW')
+  const canSummary = hasPermission('DASHBOARD_VIEW')
+  const canFinancial = hasPermission('FINANCIAL_DASHBOARD_VIEW')
+
+  // Chỉ gọi các API người dùng thực sự có quyền, tránh lỗi 403 giả trong dashboard.
+  if (!canInventory) inventoryList.value = []
+  if (!canExpenses) expensesList.value = []
+  if (!canOrders) customerOrders.value = []
+  if (!canDebts) debtsList.value = []
+  if (!canCustomers) customersList.value = []
+  if (!canSummary) { dashboardSummary.value = null; summaryError.value = '' }
+  if (!canFinancial) { financialData.value = {}; financialError.value = '' }
+
   try {
     const [invRes, expRes, ordersRes, debtsRes, custRes] = await Promise.all([
-      track(inventoryService.getInventories(), { data: [] }),
-      track(expenseService.getTodayExpenses(currentDate.value), { data: [] }),
-      track(customerOrderService.getOrders(), []),
-      track(debtService.getDebts(), []),
-      track(customerService.getAll(), { data: [] }),
-      loadSummary(),
-      loadFinancial()
+      canInventory ? track(inventoryService.getInventories(), { data: [] }) : Promise.resolve({ data: [] }),
+      canExpenses ? track(expenseService.getTodayExpenses(currentDate.value), { data: [] }) : Promise.resolve({ data: [] }),
+      canOrders ? track(customerOrderService.getOrders(), []) : Promise.resolve([]),
+      canDebts ? track(debtService.getDebts(), []) : Promise.resolve([]),
+      canCustomers ? track(customerService.getAll(), { data: [] }) : Promise.resolve({ data: [] }),
+      canSummary ? loadSummary() : Promise.resolve(),
+      canFinancial ? loadFinancial() : Promise.resolve()
     ])
 
-    inventoryList.value = invRes?.data || [];
+    inventoryList.value = invRes?.data || []
     expensesList.value = expRes?.data || []
     customerOrders.value = Array.isArray(ordersRes) ? ordersRes : []
     debtsList.value = Array.isArray(debtsRes) ? debtsRes : []

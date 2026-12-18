@@ -11,8 +11,8 @@
         <p class="text-xs text-slate-500 mt-0.5">Theo dõi số vỏ khách đang nợ theo từng loại bình, ghi nhận giao / thu vỏ và đối chiếu thực tế.</p>
       </div>
       <div class="flex items-center gap-2 self-start sm:self-auto">
-        <button @click="openRecordModal" class="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg">+ Ghi nhận giao dịch vỏ</button>
-        <button @click="openReconcileModal" class="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-lg">Đối chiếu thực tế</button>
+        <button v-if="canRecord" @click="openRecordModal" class="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg">+ Ghi nhận giao dịch vỏ</button>
+        <button v-if="canReconcile" @click="openReconcileModal" class="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-lg">Đối chiếu thực tế</button>
       </div>
     </div>
 
@@ -46,7 +46,7 @@
 
     <!-- Filter -->
     <div class="bg-white p-2.5 rounded-xl border border-slate-200 mb-4 shadow-2xs flex flex-col sm:flex-row sm:items-end gap-2">
-      <label class="flex flex-col gap-1 flex-1">
+      <label v-if="canViewCustomers" class="flex flex-col gap-1 flex-1">
         <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Lọc theo khách hàng</span>
         <select v-model="filterCustomerId" @change="fetchDebts" class="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg">
           <option value="">Tất cả khách hàng</option>
@@ -98,6 +98,7 @@
                 <td class="py-3 px-4">
                   <div class="flex items-center justify-end gap-1.5">
                     <button
+                      v-if="canRecord"
                       @click.stop="openCollectModal(d)"
                       class="px-2 py-1 text-[11px] font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded"
                     >Thu vỏ</button>
@@ -144,7 +145,7 @@
     </div>
 
     <!-- ===== Record Modal ===== -->
-    <div v-if="recordModal.isOpen" class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 bg-slate-900/40 backdrop-blur-xs" @click.self="recordModal.isOpen = false">
+    <div v-if="recordModal.isOpen && canRecord" class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 bg-slate-900/40 backdrop-blur-xs" @click.self="recordModal.isOpen = false">
       <div class="bg-white w-full max-w-lg rounded-xl shadow-lg border border-slate-200 my-6">
         <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
           <h3 class="text-sm font-bold text-slate-900 uppercase tracking-tight">Ghi Nhận Giao Dịch Vỏ</h3>
@@ -204,7 +205,7 @@
     </div>
 
     <!-- ===== Reconcile Modal ===== -->
-    <div v-if="reconcileModal.isOpen" class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 bg-slate-900/40 backdrop-blur-xs" @click.self="reconcileModal.isOpen = false">
+    <div v-if="reconcileModal.isOpen && canReconcile" class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 bg-slate-900/40 backdrop-blur-xs" @click.self="reconcileModal.isOpen = false">
       <div class="bg-white w-full max-w-lg rounded-xl shadow-lg border border-slate-200 my-6">
         <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
           <h3 class="text-sm font-bold text-slate-900 uppercase tracking-tight">Đối Chiếu Công Nợ Vỏ Thực Tế</h3>
@@ -245,7 +246,7 @@
     </div>
 
     <!-- ===== Collect Modal (Thu vỏ) ===== -->
-    <div v-if="collectModal.isOpen" class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 bg-slate-900/40 backdrop-blur-xs" @click.self="collectModal.isOpen = false">
+    <div v-if="collectModal.isOpen && canRecord" class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 bg-slate-900/40 backdrop-blur-xs" @click.self="collectModal.isOpen = false">
       <div class="bg-white w-full max-w-md rounded-xl shadow-lg border border-slate-200 my-6">
         <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-emerald-50">
           <h3 class="text-sm font-bold text-slate-900 uppercase tracking-tight">Thu Vỏ Về Kho</h3>
@@ -298,7 +299,14 @@ import cylinderService, {
 } from '../services/cylinderService.js'
 import customerService from '../services/customerService.js'
 import { inventoryService } from '../services/inventoryService.js'
+import { usePermissions } from '../composables/usePermissions.js'
 import { formatCurrency, formatDateTime } from '../utils/shop.js'
+
+const { hasPermission } = usePermissions()
+const canRecord = computed(() => hasPermission('CYLINDER_MOVEMENT_RECORD'))
+const canReconcile = computed(() => hasPermission('CYLINDER_RECONCILE'))
+const canViewCustomers = computed(() => hasPermission('CUSTOMER_VIEW'))
+const canViewInventory = computed(() => hasPermission('INVENTORY_VIEW'))
 
 const loading = ref(false)
 const loadingTransactions = ref(false)
@@ -378,6 +386,10 @@ async function loadTransactions(customerId) {
 }
 
 async function fetchCustomers() {
+  if (!canViewCustomers.value) {
+    customers.value = []
+    return
+  }
   try {
     const res = await customerService.getAll()
     customers.value = Array.isArray(res?.data) ? res.data : []
@@ -387,6 +399,10 @@ async function fetchCustomers() {
 }
 
 async function fetchInventories() {
+  if (!canViewInventory.value) {
+    inventories.value = []
+    return
+  }
   try {
     const res = await inventoryService.getInventories()
     inventories.value = res?.data || []
@@ -396,6 +412,7 @@ async function fetchInventories() {
 }
 
 function openRecordModal() {
+  if (!canRecord.value) return
   recordModal.error = ''
   recordModal.form = {
     customerId: filterCustomerId.value || selectedCustomerId.value || '',
@@ -410,6 +427,7 @@ function openRecordModal() {
 }
 
 function openReconcileModal() {
+  if (!canReconcile.value) return
   reconcileModal.error = ''
   reconcileModal.form = {
     customerId: filterCustomerId.value || selectedCustomerId.value || '',
@@ -427,6 +445,7 @@ function inventoryIdFor(cylinderType) {
 }
 
 function openCollectModal(debt) {
+  if (!canRecord.value) return
   collectModal.error = ''
   collectModal.customerId = debt.customerId
   collectModal.customerName = debt.customerName || ''
@@ -441,6 +460,7 @@ function openCollectModal(debt) {
 }
 
 async function submitRecord() {
+  if (!canRecord.value) return
   recordModal.error = ''
   recordModal.submitting = true
   try {
@@ -469,6 +489,7 @@ async function submitRecord() {
 }
 
 async function submitReconcile() {
+  if (!canReconcile.value) return
   reconcileModal.error = ''
   reconcileModal.submitting = true
   try {
@@ -491,6 +512,7 @@ async function submitReconcile() {
 }
 
 async function submitCollect() {
+  if (!canRecord.value) return
   collectModal.error = ''
   collectModal.submitting = true
   try {

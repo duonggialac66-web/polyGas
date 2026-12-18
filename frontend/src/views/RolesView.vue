@@ -11,8 +11,8 @@
         <p class="text-xs text-slate-500 mt-0.5">Quản lý vai trò theo mô hình RBAC, gán quyền chi tiết và cấp / thu hồi vai trò cho người dùng.</p>
       </div>
       <div class="flex items-center gap-2 self-start sm:self-auto">
-        <router-link to="/users" class="px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg">&larr; Nhân sự</router-link>
-        <button @click="openCreateRole" class="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg">+ Tạo vai trò</button>
+        <router-link v-if="canViewUsers" to="/users" class="px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg">&larr; Nhân sự</router-link>
+        <button v-if="canCreateRole" @click="openCreateRole" class="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg">+ Tạo vai trò</button>
       </div>
     </div>
 
@@ -25,8 +25,8 @@
     <!-- Tabs -->
     <div class="bg-white p-2.5 rounded-xl border border-slate-200 mb-4 shadow-2xs flex flex-wrap items-center gap-2">
       <button @click="activeTab = 'roles'" class="px-3 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors" :class="activeTab === 'roles' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'">Vai trò ({{ roles.length }})</button>
-      <button @click="activeTab = 'assign'" class="px-3 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors" :class="activeTab === 'assign' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'">Gán / Thu hồi vai trò</button>
-      <button @click="activeTab = 'catalog'" class="px-3 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors" :class="activeTab === 'catalog' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'">Danh mục quyền ({{ permissions.length }})</button>
+      <button v-if="canAssignRole && canViewUsers" @click="activeTab = 'assign'" class="px-3 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors" :class="activeTab === 'assign' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'">Gán / Thu hồi vai trò</button>
+      <button v-if="canViewPermissions" @click="activeTab = 'catalog'" class="px-3 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors" :class="activeTab === 'catalog' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'">Danh mục quyền ({{ permissions.length }})</button>
     </div>
 
     <!-- ===== ROLES TAB ===== -->
@@ -49,7 +49,7 @@
               </div>
               <p class="text-[11px] text-slate-500 mt-1">{{ role.description || 'Không có mô tả' }}</p>
             </div>
-            <button @click="openEditRole(role)" class="px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 border border-slate-300 rounded shrink-0">Sửa quyền</button>
+            <button v-if="canUpdateRole" @click="openEditRole(role)" class="px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 border border-slate-300 rounded shrink-0">Sửa quyền</button>
           </div>
           <div class="mt-3 pt-3 border-t border-slate-100">
             <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Quyền được cấp ({{ (role.permissions || []).length }})</div>
@@ -70,7 +70,7 @@
     </template>
 
     <!-- ===== ASSIGN TAB ===== -->
-    <template v-else-if="activeTab === 'assign'">
+    <template v-else-if="activeTab === 'assign' && canAssignRole && canViewUsers">
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <!-- Assign role -->
         <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
@@ -142,7 +142,7 @@
     </template>
 
     <!-- ===== PERMISSION CATALOG TAB ===== -->
-    <template v-else>
+    <template v-else-if="canViewPermissions">
       <div class="bg-white border border-slate-200 rounded-xl p-5 shadow-2xs">
         <div class="mb-4 flex items-center justify-between">
           <h3 class="text-sm font-bold text-slate-900">Danh Mục Quyền Hệ Thống</h3>
@@ -176,7 +176,7 @@
     </template>
 
     <!-- ===== Role Form Modal ===== -->
-    <div v-if="roleModal.isOpen" class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 bg-slate-900/40 backdrop-blur-xs" @click.self="roleModal.isOpen = false">
+    <div v-if="roleModal.isOpen && (roleModal.isEdit ? canUpdateRole : canCreateRole)" class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 bg-slate-900/40 backdrop-blur-xs" @click.self="roleModal.isOpen = false">
       <div class="bg-white w-full max-w-2xl rounded-xl shadow-lg border border-slate-200 my-6">
         <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
           <h3 class="text-sm font-bold text-slate-900 uppercase tracking-tight">{{ roleModal.isEdit ? 'Cập Nhật Vai Trò & Quyền' : 'Tạo Vai Trò Mới' }}</h3>
@@ -197,7 +197,7 @@
             <label class="block font-semibold text-slate-700 mb-1">Mô tả</label>
             <input v-model="roleModal.form.description" type="text" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
           </div>
-          <div>
+          <div v-if="canViewPermissions">
             <div class="flex items-center justify-between mb-1.5">
               <span class="font-semibold text-slate-700">Phân quyền chi tiết ({{ roleModal.form.permissions.length }} quyền được chọn)</span>
               <div class="flex items-center gap-2">
@@ -243,6 +243,14 @@ import EmployeeLayout from '../components/layout/EmployeeLayout.vue'
 import roleService from '../services/roleService.js'
 import userService from '../services/userService.js'
 import { translatePermission, groupPermissionsByModule } from '../utils/permissionTranslations.js'
+import { usePermissions } from '../composables/usePermissions.js'
+
+const { hasPermission } = usePermissions()
+const canCreateRole = computed(() => hasPermission('ROLE_CREATE'))
+const canUpdateRole = computed(() => hasPermission('ROLE_UPDATE'))
+const canAssignRole = computed(() => hasPermission('ROLE_ASSIGN'))
+const canViewPermissions = computed(() => hasPermission('PERMISSION_CATALOG_VIEW'))
+const canViewUsers = computed(() => hasPermission('USER_VIEW'))
 
 const activeTab = ref('roles')
 const loadingRoles = ref(false)
@@ -288,10 +296,18 @@ async function fetchRoles() {
 }
 
 async function fetchPermissions() {
+  if (!canViewPermissions.value) {
+    permissions.value = []
+    return
+  }
   try { permissions.value = await roleService.getPermissions() } catch (err) { permissions.value = [] }
 }
 
 async function fetchUsers() {
+  if (!canViewUsers.value) {
+    users.value = []
+    return
+  }
   try {
     const res = await userService.getUsers()
     users.value = res?.data || []
@@ -307,16 +323,18 @@ function selectAllPermissions() {
 }
 
 function openCreateRole() {
+  if (!canCreateRole.value) return
   roleModal.isEdit = false
   roleModal.editId = null
   roleModal.systemRole = false
   roleModal.error = ''
   roleModal.form = { code: '', name: '', description: '', permissions: [] }
   roleModal.isOpen = true
-  if (!permissions.value.length) fetchPermissions()
+  if (!permissions.value.length && canViewPermissions.value) fetchPermissions()
 }
 
 function openEditRole(role) {
+  if (!canUpdateRole.value) return
   roleModal.isEdit = true
   roleModal.editId = role.id
   roleModal.systemRole = Boolean(role.systemRole)
@@ -328,10 +346,11 @@ function openEditRole(role) {
     permissions: [...(role.permissions || [])]
   }
   roleModal.isOpen = true
-  if (!permissions.value.length) fetchPermissions()
+  if (!permissions.value.length && canViewPermissions.value) fetchPermissions()
 }
 
 async function submitRole() {
+  if (roleModal.isEdit ? !canUpdateRole.value : !canCreateRole.value) return
   roleModal.error = ''
   roleModal.submitting = true
   try {
@@ -358,6 +377,7 @@ async function submitRole() {
 }
 
 async function submitAssignRole() {
+  if (!canAssignRole.value) return
   assignForm.submitting = true
   try {
     await roleService.assignRole(assignForm.userId, {
@@ -383,6 +403,7 @@ async function submitAssignRole() {
 }
 
 async function submitRevokeRole() {
+  if (!canAssignRole.value) return
   if (!window.confirm('Bạn chắc chắn muốn thu hồi vai trò này khỏi người dùng?')) return
   revokeForm.submitting = true
   try {

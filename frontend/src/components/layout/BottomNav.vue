@@ -98,6 +98,21 @@
         <span class="text-[10px] tracking-tight">Chi Phí</span>
       </router-link>
 
+      <!-- Tab: Báo Cáo Giao Gas -->
+      <router-link
+        v-if="hasPermission('DELIVERY_REPORT_VIEW')"
+        :to="reportsTarget"
+        class="flex flex-col items-center py-1.5 px-1 rounded-lg transition-colors duration-150 group"
+        :class="isActive(reportsTarget) 
+          ? 'text-slate-900 font-bold bg-slate-100' 
+          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'"
+      >
+        <svg class="w-5 h-5 mb-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-6m3 6v-4m3 4V7M5 21h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v14a2 2 0 002 2z" />
+        </svg>
+        <span class="text-[10px] tracking-tight">Báo cáo</span>
+      </router-link>
+
       <!-- Tab: Cửa Hàng 3D (chỉ admin) -->
       <router-link
         v-if="hasPermission('STOREFRONT_SETTING_MANAGE')"
@@ -112,6 +127,25 @@
         </svg>
         <span class="text-[10px] tracking-tight">Cửa Hàng</span>
       </router-link>
+
+      <!-- Tab: Thông báo (mọi tài khoản đã đăng nhập) -->
+      <router-link
+        to="/notifications"
+        class="flex flex-col items-center py-1.5 px-1 rounded-lg transition-colors duration-150 group"
+        :class="isActive('/notifications') 
+          ? 'text-slate-900 font-bold bg-slate-100' 
+          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'"
+      >
+        <span class="relative">
+          <svg class="w-5 h-5 mb-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+          </svg>
+          <span v-if="notificationState.unreadCount > 0" class="absolute -top-1 -right-2 min-w-[15px] px-1 bg-rose-600 text-white text-[9px] font-bold rounded-full leading-tight text-center">
+            {{ notificationState.unreadCount > 99 ? '99+' : notificationState.unreadCount }}
+          </span>
+        </span>
+        <span class="text-[10px] tracking-tight">Thông báo</span>
+      </router-link>
     </div>
   </nav>
 </template>
@@ -120,6 +154,7 @@
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { usePermissions } from '../../composables/usePermissions.js'
+import { notificationState } from '../../services/notificationService.js'
 
 defineProps({
   debtCount: {
@@ -136,6 +171,7 @@ const canViewSalesOrders = computed(() => hasPermission('SALES_ORDER_VIEW'))
 const canViewOwnDeliveries = computed(() => hasPermission('DRIVER_OWN_DELIVERIES_VIEW'))
 const ordersTarget = computed(() => (canViewSalesOrders.value ? '/orders' : '/shipper/orders'))
 const ordersLabel = computed(() => (canViewSalesOrders.value ? 'Đơn Khách' : 'Đơn Tôi'))
+const reportsTarget = computed(() => (canViewSalesOrders.value ? '/admin/delivery-reports' : '/shipper/delivery-reports'))
 
 // Count visible tabs dynamically
 const visibleTabsCount = computed(() => {
@@ -146,7 +182,9 @@ const visibleTabsCount = computed(() => {
   if (hasPermission('INVENTORY_VIEW')) count++
   if (hasPermission('CUSTOMER_CREDIT_VIEW')) count++
   if (hasPermission('EXPENSE_MANAGE')) count++
+  if (hasPermission('DELIVERY_REPORT_VIEW')) count++
   if (hasPermission('STOREFRONT_SETTING_MANAGE')) count++
+  count++ // Thông báo luôn hiển thị
   return Math.max(count, 4) // Minimum 4 columns
 })
 

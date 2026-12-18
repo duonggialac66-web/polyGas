@@ -29,8 +29,9 @@ import java.util.UUID;
 /**
  * REST Controller nghiệp vụ mua vỏ bình rỗng (/api/v1/empty-shell-purchases).
  *
- * <p>Quyền dùng mã có sẵn trong catalog: ghi nhận phiếu mua vỏ cho ADMIN/OWNER (toàn quyền),
- * thủ kho (GOODS_RECEIPT_CREATE / INVENTORY_ADJUST_APPROVE) và kế toán (EXPENSE_MANAGE).</p>
+ * <p>Quyền dùng mã có sẵn trong catalog: ghi nhận phiếu mua vỏ cho ADMIN/OWNER (toàn quyền)
+ * và thủ kho (GOODS_RECEIPT_CREATE / INVENTORY_ADJUST_APPROVE). Xem danh sách/chi tiết
+ * cho phép thêm kế toán (SUPPLIER_PAYABLE_VIEW) để đối chiếu công nợ NCC.</p>
  */
 @RestController
 @RequestMapping("/api/v1/empty-shell-purchases")
@@ -42,8 +43,7 @@ public class EmptyShellPurchaseController {
 
     @PostMapping
     @RequirePermission(
-            value = {PermissionCode.INVENTORY_ADJUST_APPROVE, PermissionCode.EXPENSE_MANAGE,
-                    PermissionCode.GOODS_RECEIPT_CREATE},
+            value = {PermissionCode.GOODS_RECEIPT_CREATE, PermissionCode.INVENTORY_ADJUST_APPROVE},
             logical = RequirePermission.Logical.OR)
     @Audit(action = "EMPTY_SHELL_PURCHASE_CREATE", entity = "EmptyShellPurchase")
     public ResponseEntity<ApiResponse<EmptyShellPurchaseResponse>> create(
@@ -62,8 +62,8 @@ public class EmptyShellPurchaseController {
 
     @GetMapping
     @RequirePermission(
-            value = {PermissionCode.INVENTORY_VIEW, PermissionCode.EXPENSE_MANAGE,
-                    PermissionCode.SUPPLIER_PAYABLE_VIEW, PermissionCode.INVENTORY_ADJUST_APPROVE},
+            value = {PermissionCode.GOODS_RECEIPT_CREATE, PermissionCode.INVENTORY_ADJUST_APPROVE,
+                    PermissionCode.SUPPLIER_PAYABLE_VIEW},
             logical = RequirePermission.Logical.OR)
     public ResponseEntity<ApiResponse<List<EmptyShellPurchaseResponse>>> getAll(
             @RequestParam(required = false)
@@ -80,8 +80,8 @@ public class EmptyShellPurchaseController {
 
     @GetMapping("/{id}")
     @RequirePermission(
-            value = {PermissionCode.INVENTORY_VIEW, PermissionCode.EXPENSE_MANAGE,
-                    PermissionCode.SUPPLIER_PAYABLE_VIEW, PermissionCode.INVENTORY_ADJUST_APPROVE},
+            value = {PermissionCode.GOODS_RECEIPT_CREATE, PermissionCode.INVENTORY_ADJUST_APPROVE,
+                    PermissionCode.SUPPLIER_PAYABLE_VIEW},
             logical = RequirePermission.Logical.OR)
     public ResponseEntity<ApiResponse<EmptyShellPurchaseResponse>> getById(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.ok(

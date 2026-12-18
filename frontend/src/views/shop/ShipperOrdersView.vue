@@ -142,7 +142,7 @@
           <div class="flex flex-col gap-1.5 shrink-0">
             <!-- ASSIGNED: Nhận đơn -->
             <button
-              v-if="order.status === 'ASSIGNED'"
+              v-if="order.status === 'ASSIGNED' && canHandleOwnDeliveries"
               @click="acceptOrder(order)"
               :disabled="processingId === order.id"
               class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50"
@@ -152,7 +152,7 @@
 
             <!-- DELIVERING: Hoàn thành đơn -->
             <button
-              v-if="order.status === 'DELIVERING'"
+              v-if="order.status === 'DELIVERING' && canHandleOwnDeliveries"
               @click="openCompleteModal(order)"
               class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg transition-colors"
             >
@@ -173,7 +173,7 @@
 
     <!-- Complete Order Modal -->
     <div
-      v-if="completeModal.isOpen"
+      v-if="completeModal.isOpen && canHandleOwnDeliveries"
       class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
       @click.self="completeModal.isOpen = false"
     >
@@ -253,7 +253,7 @@
                   placeholder="Số tiền khách đưa"
                 />
               </div>
-              <div>
+              <div v-if="canUploadFile">
                 <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
                   Chuyển khoản thực nhận
                 </label>
@@ -298,12 +298,12 @@
           </div>
 
           <!-- Biên lai chuyển khoản: upload ảnh hoặc chụp webcam -->
-          <div v-if="paymentPreview.transferReceived > 0 && !isFailureResult">
+          <div v-if="paymentPreview.transferReceived > 0 && !isFailureResult && canUploadFile">
             <ReceiptUpload v-model="completeModal.form.receiptUrl" label="Biên lai chuyển khoản" />
           </div>
 
           <!-- Shell Collection - Theo từng loại vỏ -->
-          <div v-if="!isFailureResult">
+          <div v-if="!isFailureResult && canViewInventory">
             <div class="flex items-center justify-between mb-1.5">
               <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500">Thu vỏ (theo loại)</label>
               <button
@@ -427,6 +427,12 @@ import EmployeeLayout from '../../components/layout/EmployeeLayout.vue'
 import ReceiptUpload from '../../components/ReceiptUpload.vue'
 import { customerOrderService, CUSTOMER_ORDER_STATUS_META } from '../../services/customerOrderService'
 import inventoryService from '../../services/inventoryService'
+import { usePermissions } from '../../composables/usePermissions.js'
+
+const { hasPermission } = usePermissions()
+const canHandleOwnDeliveries = computed(() => hasPermission('DRIVER_OWN_DELIVERIES_VIEW'))
+const canViewInventory = computed(() => hasPermission('INVENTORY_VIEW'))
+const canUploadFile = computed(() => hasPermission('FILE_UPLOAD'))
 
 const loading = ref(false)
 const completing = ref(false)
@@ -566,6 +572,10 @@ function selectDeliveryResult(result) {
 }
 
 async function loadOrders() {
+  if (!canHandleOwnDeliveries.value) {
+    orders.value = []
+    return
+  }
   loading.value = true
   try {
     orders.value = await customerOrderService.getShipperOrders()
@@ -578,6 +588,7 @@ async function loadOrders() {
 }
 
 async function acceptOrder(order) {
+  if (!canHandleOwnDeliveries.value) return
   processingId.value = order.id
   try {
     await customerOrderService.acceptOrder(order.id)
@@ -593,6 +604,7 @@ async function acceptOrder(order) {
 }
 
 function openCompleteModal(order) {
+  if (!canHandleOwnDeliveries.value) return
   completeModal.order = order
   completeModal.form = {
     cashReceived: order.totalAmount || 0,
@@ -631,6 +643,7 @@ function onShellTypeChange(shell) {
 }
 
 async function submitComplete() {
+  if (!canHandleOwnDeliveries.value) return
   if (!completeModal.order) return
 
   const form = completeModal.form
@@ -702,6 +715,10 @@ async function submitComplete() {
 }
 
 async function loadInventories() {
+  if (!canViewInventory.value) {
+    inventoryList.value = []
+    return
+  }
   try {
     const result = await inventoryService.getInventories()
     inventoryList.value = result?.data || result || []

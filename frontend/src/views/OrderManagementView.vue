@@ -15,6 +15,7 @@
 
       <div class="flex items-center gap-2 self-start sm:self-auto">
         <button
+          v-if="canCreate"
           @click="openCreateModal"
           class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg transition-colors"
         >
@@ -221,7 +222,7 @@
             <td class="py-3 px-4">
               <div class="flex items-center justify-end gap-1 whitespace-nowrap">
                 <button
-                  v-if="['QUOTE_REQUESTED', 'PENDING'].includes(order.status)"
+                  v-if="canQuote && ['QUOTE_REQUESTED', 'PENDING'].includes(order.status)"
                   @click="openQuoteModal(order)"
                   :disabled="savingId === order.id"
                   class="px-2 py-1 text-[11px] font-semibold text-violet-700 hover:bg-violet-50 border border-violet-200 rounded transition-colors disabled:opacity-50"
@@ -229,7 +230,7 @@
                   Cập nhật giá
                 </button>
                 <button
-                  v-if="['PENDING', 'CONFIRMED', 'FAILED'].includes(order.status)"
+                  v-if="canManageOrder && ['PENDING', 'CONFIRMED', 'FAILED'].includes(order.status)"
                   @click="openAssign(order)"
                   :disabled="savingId === order.id"
                   class="px-2 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50 border border-indigo-200 rounded transition-colors disabled:opacity-50"
@@ -428,7 +429,7 @@
         <div class="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-end gap-2">
           <template v-if="!isTerminal(detail.order.status)">
             <button
-              v-if="['QUOTE_REQUESTED', 'PENDING'].includes(detail.order.status)"
+              v-if="canQuote && ['QUOTE_REQUESTED', 'PENDING'].includes(detail.order.status)"
               @click="openQuoteModal(detail.order)"
               :disabled="savingId === detail.order.id"
               class="px-3 py-1.5 bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50"
@@ -436,7 +437,7 @@
               Cập Nhật Giá
             </button>
             <button
-              v-if="['PENDING', 'CONFIRMED', 'FAILED'].includes(detail.order.status)"
+              v-if="canManageOrder && ['PENDING', 'CONFIRMED', 'FAILED'].includes(detail.order.status)"
               @click="openAssign(detail.order)"
               :disabled="savingId === detail.order.id"
               class="px-3 py-1.5 bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-semibold rounded-lg transition-colors disabled:opacity-50"
@@ -444,7 +445,7 @@
               {{ detail.order.assignedEmployeeId ? 'Đổi Shipper' : 'Phân Công Shipper' }}
             </button>
             <button
-              v-if="detail.order.status !== 'DELIVERING'"
+              v-if="canCancel && detail.order.status !== 'DELIVERING'"
               @click="openCancel(detail.order)"
               :disabled="savingId === detail.order.id"
               class="px-3 py-1.5 bg-white hover:bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold rounded-lg transition-colors disabled:opacity-50"
@@ -464,7 +465,7 @@
 
     <!-- ===== Assign Modal ===== -->
     <div
-      v-if="assignModal.isOpen && assignModal.order"
+      v-if="assignModal.isOpen && assignModal.order && canManageOrder"
       class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 bg-slate-900/40 backdrop-blur-xs"
       @click.self="assignModal.isOpen = false"
     >
@@ -528,7 +529,7 @@
 
     <!-- ===== Cancel Modal ===== -->
     <div
-      v-if="cancelModal.isOpen && cancelModal.order"
+      v-if="cancelModal.isOpen && cancelModal.order && canCancel"
       class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 bg-slate-900/40 backdrop-blur-xs"
       @click.self="cancelModal.isOpen = false"
     >
@@ -583,7 +584,7 @@
 
     <!-- ===== Quote Modal ===== -->
     <div
-      v-if="quoteModal.isOpen && quoteModal.order"
+      v-if="quoteModal.isOpen && quoteModal.order && canQuote"
       class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 bg-slate-900/40 backdrop-blur-xs"
       @click.self="quoteModal.isOpen = false"
     >
@@ -665,7 +666,7 @@
 
     <!-- ===== Create Modal ===== -->
     <div
-      v-if="createModal.isOpen"
+      v-if="createModal.isOpen && canCreate"
       class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 bg-slate-900/40 backdrop-blur-xs"
       @click.self="createModal.isOpen = false"
     >
@@ -782,7 +783,7 @@
           </div>
 
           <!-- Phân công shipper (tuỳ chọn) -->
-          <div>
+          <div v-if="canAssignOnCreate">
             <label class="block font-semibold text-slate-700 mb-1">Phân Công Shipper (tuỳ chọn)</label>
             <select
               v-model="createModal.assignedEmployeeId"
@@ -841,7 +842,20 @@ import customerOrderService, { orderStatusMeta, ORDER_PROGRESS_STEPS } from '../
 import customerService from '../services/customerService.js'
 import deliveryReportService from '../services/deliveryReportService.js'
 import inventoryService from '../services/inventoryService.js'
+import { usePermissions } from '../composables/usePermissions.js'
 import { formatCurrency, formatDateTime, resolveImageUrl } from '../utils/shop.js'
+
+const { hasPermission, hasAnyPermission } = usePermissions()
+const canCreate = computed(() => hasPermission('SALES_ORDER_CREATE'))
+const canQuote = computed(() => hasPermission('SALES_ORDER_CONFIRM'))
+const canCancel = computed(() => hasPermission('SALES_ORDER_CANCEL'))
+const canManageOrder = computed(() => hasAnyPermission([
+  'SALES_ORDER_UPDATE', 'SALES_ORDER_CONFIRM', 'SALES_ORDER_CANCEL', 'DELIVERY_ASSIGN'
+]))
+const canAssignOnCreate = computed(() => hasAnyPermission(['DELIVERY_ASSIGN', 'SALES_ORDER_UPDATE']))
+const canViewReports = computed(() => hasPermission('DELIVERY_REPORT_VIEW'))
+const canViewCustomers = computed(() => hasPermission('CUSTOMER_VIEW'))
+const canViewInventory = computed(() => hasPermission('INVENTORY_VIEW'))
 
 const tabs = [
   { value: 'ALL', label: 'Tất cả' },
@@ -974,7 +988,7 @@ async function openDetail(order) {
   detail.reports = []
   detail.reportsLoading = false
   detail.isOpen = true
-  if (!order?.id) return
+  if (!order?.id || !canViewReports.value) return
 
   detail.reportsLoading = true
   try {
@@ -1006,6 +1020,7 @@ function reportRemainingDebt(report) {
 }
 
 function openAssign(order) {
+  if (!canManageOrder.value) return
   assignModal.order = order
   assignModal.employeeId = order.assignedEmployeeId || ''
   assignModal.error = ''
@@ -1013,6 +1028,7 @@ function openAssign(order) {
 }
 
 function openCancel(order) {
+  if (!canCancel.value) return
   cancelModal.order = order
   cancelModal.reason = ''
   cancelModal.error = ''
@@ -1020,6 +1036,7 @@ function openCancel(order) {
 }
 
 function openQuoteModal(order) {
+  if (!canQuote.value) return
   quoteModal.order = order
   quoteModal.error = ''
   quoteModal.fieldErrors = {}
@@ -1033,6 +1050,7 @@ function openQuoteModal(order) {
 }
 
 async function submitQuote() {
+  if (!canQuote.value) return
   if (!quoteModal.order) return
   quoteModal.error = ''
   quoteModal.fieldErrors = {}
@@ -1103,6 +1121,10 @@ async function fetchStaff() {
 }
 
 async function fetchCustomers() {
+  if (!canViewCustomers.value) {
+    customers.value = []
+    return
+  }
   try {
     customers.value = (await customerService.getCustomers()) || []
   } catch (err) {
@@ -1111,6 +1133,10 @@ async function fetchCustomers() {
 }
 
 async function fetchInventories() {
+  if (!canViewInventory.value) {
+    inventories.value = []
+    return
+  }
   try {
     const result = await inventoryService.getInventories()
     inventories.value = Array.isArray(result?.data) ? result.data : []
@@ -1143,6 +1169,7 @@ async function changeStatus(order, payload, successMessage) {
 }
 
 async function submitAssign() {
+  if (!canManageOrder.value) return
   if (!assignModal.order) return
   if (!assignModal.employeeId) {
     assignModal.error = 'Vui lòng chọn nhân viên giao hàng'
@@ -1159,6 +1186,7 @@ async function submitAssign() {
 }
 
 async function submitCancel() {
+  if (!canCancel.value) return
   if (!cancelModal.order) return
   const reason = cancelModal.reason.trim()
   if (reason.length < 5) {
@@ -1171,6 +1199,7 @@ async function submitCancel() {
 }
 
 function openCreateModal() {
+  if (!canCreate.value) return
   createModal.customerId = ''
   createModal.assignedEmployeeId = ''
   createModal.deliveryAddress = ''
@@ -1207,6 +1236,7 @@ function onCreateInventoryChange(line) {
 }
 
 async function submitCreate() {
+  if (!canCreate.value) return
   if (createModal.saving) return
   if (!createModal.customerId) {
     createModal.error = 'Vui lòng chọn khách hàng'
@@ -1236,7 +1266,7 @@ async function submitCreate() {
   try {
     const payload = {
       customerId: createModal.customerId,
-      assignedEmployeeId: createModal.assignedEmployeeId || null,
+      assignedEmployeeId: canAssignOnCreate.value ? (createModal.assignedEmployeeId || null) : null,
       deliveryAddress: address,
       notes: createModal.notes.trim() || null,
       items: createModal.items.map(line => ({

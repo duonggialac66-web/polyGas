@@ -42,6 +42,11 @@ public class CustomerOrderController {
     ) {
         String username = authentication != null ? authentication.getName() : null;
         boolean isStaff = isStaff(authentication);
+        if (isStaff && !hasAnyPermission(authentication,
+                PermissionCode.SALES_ORDER_VIEW, PermissionCode.DRIVER_OWN_DELIVERIES_VIEW,
+                PermissionCode.COD_VIEW)) {
+            throw new AccessDeniedException("Bạn không có quyền xem danh sách đơn đặt gas");
+        }
         List<CustomerOrderResponse> orders = customerOrderService.getOrders(status, customerId, employeeId, username, isStaff);
         return ResponseEntity.ok(ApiResponse.ok(orders, "Lấy danh sách đơn đặt gas thành công"));
     }
@@ -65,7 +70,9 @@ public class CustomerOrderController {
      * GET /api/v1/customer-orders/assignable-shippers
      */
     @GetMapping("/assignable-shippers")
-    @RequirePermission(PermissionCode.SALES_ORDER_VIEW)
+    @RequirePermission(
+            value = {PermissionCode.SALES_ORDER_VIEW, PermissionCode.COD_VIEW},
+            logical = RequirePermission.Logical.OR)
     public ResponseEntity<ApiResponse<List<UserResponse>>> getAssignableShippers() {
         return ResponseEntity.ok(ApiResponse.ok(
                 customerOrderService.getAssignableShippers(),
@@ -84,6 +91,10 @@ public class CustomerOrderController {
     ) {
         String username = authentication != null ? authentication.getName() : null;
         boolean isStaff = isStaff(authentication);
+        if (isStaff && !hasAnyPermission(authentication,
+                PermissionCode.SALES_ORDER_VIEW, PermissionCode.DRIVER_OWN_DELIVERIES_VIEW)) {
+            throw new AccessDeniedException("Bạn không có quyền xem chi tiết đơn đặt gas");
+        }
         return ResponseEntity.ok(ApiResponse.ok(
                 customerOrderService.getOrderById(id, username, isStaff),
                 "Lấy chi tiết đơn đặt gas thành công"
@@ -103,6 +114,14 @@ public class CustomerOrderController {
     ) {
         String username = authentication != null ? authentication.getName() : null;
         boolean isStaff = isStaff(authentication);
+        if (isStaff && !hasAnyPermission(authentication, PermissionCode.SALES_ORDER_CREATE)) {
+            throw new AccessDeniedException("Bạn không có quyền tạo đơn đặt gas");
+        }
+        if (isStaff && request.getAssignedEmployeeId() != null
+                && !hasAnyPermission(authentication,
+                        PermissionCode.DELIVERY_ASSIGN, PermissionCode.SALES_ORDER_UPDATE)) {
+            throw new AccessDeniedException("Bạn không có quyền phân công shipper khi tạo đơn");
+        }
         log.info("API POST /api/v1/customer-orders - user={}, isStaff={}", username, isStaff);
         CustomerOrderResponse created = customerOrderService.createOrder(request, username, isStaff);
         return ResponseEntity.status(HttpStatus.CREATED)
@@ -121,6 +140,10 @@ public class CustomerOrderController {
     ) {
         String username = authentication != null ? authentication.getName() : null;
         boolean isStaff = isStaff(authentication);
+        if (isStaff && !hasAnyPermission(authentication,
+                PermissionCode.SALES_ORDER_UPDATE, PermissionCode.SALES_ORDER_CONFIRM)) {
+            throw new AccessDeniedException("Bạn không có quyền cập nhật đơn đặt gas");
+        }
         CustomerOrderResponse updated = customerOrderService.updateOrder(id, request, username, isStaff);
         return ResponseEntity.ok(ApiResponse.ok(updated, "Cập nhật đơn đặt gas thành công"));
     }
@@ -255,15 +278,28 @@ public class CustomerOrderController {
     }
 
     private boolean hasAnyOrderManagePermission(Authentication authentication) {
+        return hasAnyPermission(authentication,
+                PermissionCode.SALES_ORDER_UPDATE,
+                PermissionCode.SALES_ORDER_CONFIRM,
+                PermissionCode.SALES_ORDER_CANCEL,
+                PermissionCode.DELIVERY_ASSIGN);
+    }
+
+    /** Kiểm tra người dùng có ROLE_OWNER hoặc bất kỳ mã quyền nào trong danh sách. */
+    private boolean hasAnyPermission(Authentication authentication, PermissionCode... permissions) {
         if (authentication == null) return false;
         return authentication.getAuthorities().stream()
                 .anyMatch(a -> {
                     String auth = a.getAuthority();
-                    return "ROLE_OWNER".equals(auth)
-                            || PermissionCode.SALES_ORDER_UPDATE.authority().equals(auth)
-                            || PermissionCode.SALES_ORDER_CONFIRM.authority().equals(auth)
-                            || PermissionCode.SALES_ORDER_CANCEL.authority().equals(auth)
-                            || PermissionCode.DELIVERY_ASSIGN.authority().equals(auth);
+                    if ("ROLE_OWNER".equals(auth)) {
+                        return true;
+                    }
+                    for (PermissionCode permission : permissions) {
+                        if (permission.authority().equals(auth)) {
+                            return true;
+                        }
+                    }
+                    return false;
                 });
     }
 }

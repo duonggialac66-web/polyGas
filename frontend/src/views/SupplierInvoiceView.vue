@@ -10,7 +10,7 @@
         </div>
         <p class="text-xs text-slate-500 mt-0.5">Ghi nhận hóa đơn kèm VAT, đối chiếu với phiếu nhận hàng GRN và theo dõi công nợ phải trả nhà cung cấp.</p>
       </div>
-      <button @click="openCreateModal" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg self-start sm:self-auto">+ Tạo hóa đơn NCC</button>
+      <button v-if="canRecord" @click="openCreateModal" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg self-start sm:self-auto">+ Tạo hóa đơn NCC</button>
     </div>
 
     <!-- Toast -->
@@ -59,7 +59,7 @@
             <option v-for="(meta, key) in SUPPLIER_INVOICE_STATUS_META" :key="key" :value="key">{{ meta.label }}</option>
           </select>
         </label>
-        <label class="flex flex-col gap-1 min-w-[200px]">
+        <label v-if="canViewSuppliers" class="flex flex-col gap-1 min-w-[200px]">
           <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Nhà cung cấp</span>
           <select v-model="filters.supplierId" @change="fetchInvoices" class="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg">
             <option value="">Tất cả NCC</option>
@@ -119,8 +119,8 @@
                 </td>
                 <td class="py-3 px-4 text-right">
                   <div class="flex flex-wrap items-center justify-end gap-1">
-                    <button v-if="inv.status === 'DRAFT'" @click="doRecord(inv)" class="px-2 py-1 text-[11px] font-semibold text-amber-700 hover:bg-amber-50 border border-amber-200 rounded">Ghi nhận</button>
-                    <button v-if="inv.status === 'RECORDED'" @click="doPay(inv)" class="px-2 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 border border-emerald-200 rounded">Thanh toán</button>
+                    <button v-if="canRecord && inv.status === 'DRAFT'" @click="doRecord(inv)" class="px-2 py-1 text-[11px] font-semibold text-amber-700 hover:bg-amber-50 border border-amber-200 rounded">Ghi nhận</button>
+                    <button v-if="canRecord && inv.status === 'RECORDED'" @click="doPay(inv)" class="px-2 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 border border-emerald-200 rounded">Thanh toán</button>
                     <button @click="openDetail(inv)" class="px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 border border-slate-300 rounded">Chi tiết</button>
                   </div>
                 </td>
@@ -163,7 +163,7 @@
                   <span class="inline-flex rounded border px-2 py-0.5 text-[10px] font-semibold" :class="supplierInvoiceStatusMeta(inv.status).classes">{{ inv.statusLabel || supplierInvoiceStatusMeta(inv.status).label }}</span>
                 </td>
                 <td class="py-3 px-4 text-right">
-                  <button @click="doPay(inv)" class="px-2 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 border border-emerald-200 rounded">Đánh dấu đã trả</button>
+                  <button v-if="canRecord" @click="doPay(inv)" class="px-2 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 border border-emerald-200 rounded">Đánh dấu đã trả</button>
                 </td>
               </tr>
             </tbody>
@@ -173,7 +173,7 @@
     </template>
 
     <!-- ===== Create Invoice Modal ===== -->
-    <div v-if="createModal.isOpen" class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 bg-slate-900/40 backdrop-blur-xs" @click.self="createModal.isOpen = false">
+    <div v-if="createModal.isOpen && canRecord" class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 bg-slate-900/40 backdrop-blur-xs" @click.self="createModal.isOpen = false">
       <div class="bg-white w-full max-w-3xl rounded-xl shadow-lg border border-slate-200 my-6">
         <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
           <h3 class="text-sm font-bold text-slate-900 uppercase tracking-tight">Tạo Hóa Đơn Nhà Cung Cấp</h3>
@@ -189,14 +189,14 @@
               <label class="block font-semibold text-slate-700 mb-1">Ngày hóa đơn <span class="text-rose-500">*</span></label>
               <input v-model="createModal.form.invoiceDate" type="date" required class="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono" />
             </div>
-            <div>
+            <div v-if="canViewReceipts">
               <label class="block font-semibold text-slate-700 mb-1">Phiếu nhận hàng (GRN đã xác nhận)</label>
               <select v-model="createModal.form.goodsReceiptId" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg">
                 <option value="">— Không gắn GRN (nhập thủ công) —</option>
                 <option v-for="g in confirmedReceipts" :key="g.id" :value="g.id">{{ g.receiptCode }} · {{ g.supplierName || 'NCC' }} · {{ formatCurrency(g.totalGoodAmount) }}</option>
               </select>
             </div>
-            <div>
+            <div v-if="canViewSuppliers">
               <label class="block font-semibold text-slate-700 mb-1">
                 Nhà cung cấp
                 <span v-if="!createModal.form.goodsReceiptId" class="text-rose-500">*</span>
@@ -327,10 +327,10 @@
         </div>
 
         <div class="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-end gap-2">
-          <button v-if="detail.invoice.goodsReceiptId" @click="runReconcile" :disabled="detail.loading" class="px-3 py-1.5 bg-white hover:bg-sky-50 border border-sky-200 text-sky-700 text-xs font-semibold rounded-lg">{{ detail.loading ? 'Đang đối chiếu...' : 'Đối Chiếu GRN' }}</button>
-          <button v-if="detail.invoice.status === 'DRAFT'" @click="doRecord(detail.invoice)" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-lg">Ghi Nhận Công Nợ</button>
-          <button v-if="detail.invoice.status === 'RECORDED'" @click="doPay(detail.invoice)" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg">Đánh Dấu Đã Trả</button>
-          <template v-if="detail.invoice.status === 'DRAFT' || detail.invoice.status === 'RECORDED'">
+          <button v-if="detail.invoice.goodsReceiptId && canViewPayables" @click="runReconcile" :disabled="detail.loading" class="px-3 py-1.5 bg-white hover:bg-sky-50 border border-sky-200 text-sky-700 text-xs font-semibold rounded-lg">{{ detail.loading ? 'Đang đối chiếu...' : 'Đối Chiếu GRN' }}</button>
+          <button v-if="canRecord && detail.invoice.status === 'DRAFT'" @click="doRecord(detail.invoice)" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-lg">Ghi Nhận Công Nợ</button>
+          <button v-if="canRecord && detail.invoice.status === 'RECORDED'" @click="doPay(detail.invoice)" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg">Đánh Dấu Đã Trả</button>
+          <template v-if="canRecord && (detail.invoice.status === 'DRAFT' || detail.invoice.status === 'RECORDED')">
             <button @click="doCancel(detail.invoice)" class="px-3 py-1.5 bg-white hover:bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold rounded-lg">Hủy Hóa Đơn</button>
           </template>
           <button @click="closeDetail" class="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-semibold rounded-lg">Đóng</button>
@@ -349,7 +349,14 @@ import supplierInvoiceService, {
 } from '../services/supplierInvoiceService.js'
 import goodsReceiptService from '../services/goodsReceiptService.js'
 import supplierService from '../services/supplierService.js'
+import { usePermissions } from '../composables/usePermissions.js'
 import { formatCurrency } from '../utils/shop.js'
+
+const { hasPermission } = usePermissions()
+const canViewPayables = computed(() => hasPermission('SUPPLIER_PAYABLE_VIEW'))
+const canRecord = computed(() => hasPermission('SUPPLIER_PAYMENT_RECORD'))
+const canViewSuppliers = computed(() => hasPermission('SUPPLIER_VIEW'))
+const canViewReceipts = computed(() => hasPermission('INVENTORY_VIEW'))
 
 const activeTab = ref('invoices')
 const loading = ref(false)
@@ -438,10 +445,18 @@ async function fetchPayables() {
 }
 
 async function fetchSuppliers() {
+  if (!canViewSuppliers.value) {
+    suppliers.value = []
+    return
+  }
   try { suppliers.value = await supplierService.getSuppliers() } catch (err) { suppliers.value = [] }
 }
 
 async function fetchReceipts() {
+  if (!canViewReceipts.value) {
+    receipts.value = []
+    return
+  }
   try { receipts.value = await goodsReceiptService.getAll() } catch (err) { receipts.value = [] }
 }
 
@@ -459,6 +474,7 @@ function removeItemRow(idx) {
 }
 
 function openCreateModal() {
+  if (!canRecord.value) return
   createModal.error = ''
   createModal.form = {
     invoiceNumber: '',
@@ -474,10 +490,13 @@ function openCreateModal() {
 }
 
 async function submitCreate() {
+  if (!canRecord.value) return
   createModal.error = ''
   const f = createModal.form
   if (!f.goodsReceiptId && !f.supplierId) {
-    createModal.error = 'Vui lòng chọn nhà cung cấp hoặc phiếu nhận hàng'
+    createModal.error = !canViewSuppliers.value
+      ? 'Bạn không có quyền xem danh sách nhà cung cấp để tạo hóa đơn thủ công'
+      : 'Vui lòng chọn nhà cung cấp hoặc phiếu nhận hàng'
     return
   }
   const payload = {
@@ -532,6 +551,7 @@ async function refreshDetail(id) {
 }
 
 async function runReconcile() {
+  if (!canViewPayables.value) return
   if (!detail.invoice) return
   detail.loading = true
   detail.error = ''
@@ -545,6 +565,7 @@ async function runReconcile() {
 }
 
 async function doRecord(inv) {
+  if (!canRecord.value) return
   if (!window.confirm(`Ghi nhận hóa đơn ${inv.invoiceNumber} vào công nợ phải trả?`)) return
   try {
     await supplierInvoiceService.record(inv.id)
@@ -558,6 +579,7 @@ async function doRecord(inv) {
 }
 
 async function doPay(inv) {
+  if (!canRecord.value) return
   if (!window.confirm(`Đánh dấu hóa đơn ${inv.invoiceNumber} đã thanh toán cho NCC?`)) return
   try {
     await supplierInvoiceService.pay(inv.id)
@@ -571,6 +593,7 @@ async function doPay(inv) {
 }
 
 async function doCancel(inv) {
+  if (!canRecord.value) return
   const reason = window.prompt(`Nhập lý do hủy hóa đơn ${inv.invoiceNumber}:`, '')
   if (reason === null) return
   try {

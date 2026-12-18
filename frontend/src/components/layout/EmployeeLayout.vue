@@ -27,6 +27,7 @@
           <SidebarLink v-if="hasPermission('CUSTOMER_VIEW')" to="/customers" icon="users" label="Khách hàng" />
           <SidebarLink v-if="hasPermission('CUSTOMER_CREDIT_VIEW')" to="/debts" icon="wallet" label="Sổ nợ" :badge="debtCount || null" />
           <SidebarLink v-if="hasPermission('CYLINDER_MOVEMENT_VIEW')" to="/cylinder-debts" icon="arrow-left-right" label="Công nợ vỏ khách" />
+          <SidebarLink v-if="hasPermission('DELIVERY_REPORT_VIEW') && hasPermission('SALES_ORDER_VIEW')" to="/admin/delivery-reports" icon="chart" label="Báo cáo giao gas" />
         </SidebarGroup>
 
         <!-- Kho & Nhà cung cấp -->
@@ -35,9 +36,9 @@
           <SidebarLink v-if="hasPermission('INVENTORY_HISTORY_VIEW')" to="/inventory-history" icon="history" label="Nhật ký biến động kho" />
           <SidebarLink v-if="hasPermission('PURCHASE_ORDER_VIEW')" to="/purchase-orders" icon="cart" label="Đặt hàng NCC" />
           <SidebarLink v-if="hasPermission('GOODS_RECEIPT_CREATE')" to="/goods-receipts" icon="receipt" label="Phiếu nhận hàng GRN" />
-          <SidebarLink v-if="hasAnyPermission(['GOODS_RECEIPT_CREATE', 'EXPENSE_MANAGE', 'INVENTORY_ADJUST_APPROVE'])" to="/empty-shell-purchases" icon="receipt" label="Mua vỏ NCC" />
+          <SidebarLink v-if="hasAnyPermission(['GOODS_RECEIPT_CREATE', 'INVENTORY_ADJUST_APPROVE', 'SUPPLIER_PAYABLE_VIEW'])" to="/empty-shell-purchases" icon="receipt" label="Mua vỏ NCC" />
           <SidebarLink v-if="hasPermission('SUPPLIER_VIEW')" to="/suppliers" icon="building" label="Nhà cung cấp" />
-          <SidebarLink v-if="hasPermission('SUPPLIER_PAYABLE_VIEW')" to="/supplier-debts" icon="arrow-left-right" label="Công nợ vỏ NCC" />
+          <SidebarLink v-if="hasAnyPermission(['SUPPLIER_PAYABLE_VIEW', 'CYLINDER_MOVEMENT_VIEW'])" to="/supplier-debts" icon="arrow-left-right" label="Công nợ vỏ NCC" />
           <SidebarLink v-if="hasPermission('STOCKTAKE_CREATE')" to="/stocktakes" icon="checklist" label="Kiểm kê kho" />
         </SidebarGroup>
 
@@ -56,13 +57,15 @@
           <SidebarLink v-if="hasPermission('SALARY_VIEW')" to="/salary" icon="cash" label="Lương & Hoa hồng" />
           <SidebarLink v-if="hasPermission('EMPLOYEE_LOCATION_VIEW')" to="/locations" icon="map" label="Vị trí shipper" />
           <SidebarLink v-if="hasPermission('STOREFRONT_SETTING_MANAGE')" to="/storefront-settings" icon="store" label="Cửa hàng 3D" highlight />
-          <SidebarLink to="/notifications" icon="bell" label="Thông báo" :badge="notificationState.unreadCount || null" />
         </SidebarGroup>
 
-        <!-- Shipper menu - hiện khi có quyền DELIVERY hoặc không thuộc các nhóm trên -->
-        <template v-if="hasPermission('DRIVER_OWN_DELIVERIES_VIEW')">
+        <!-- Thông báo: mọi tài khoản đã đăng nhập đều xem được (route chỉ yêu cầu requiresAuth) -->
+        <SidebarLink to="/notifications" icon="bell" label="Thông báo" :badge="notificationState.unreadCount || null" />
+
+        <!-- Shipper menu - chỉ hiện với tài khoản thuần giao hàng (không có quyền điều phối đơn) -->
+        <template v-if="hasPermission('DRIVER_OWN_DELIVERIES_VIEW') && !hasPermission('SALES_ORDER_VIEW')">
           <SidebarLink to="/shipper/orders" icon="clipboard" label="Đơn của tôi" />
-          <SidebarLink to="/shipper/delivery-reports" icon="checklist" label="Báo cáo giao gas" />
+          <SidebarLink v-if="hasPermission('DELIVERY_REPORT_VIEW')" to="/shipper/delivery-reports" icon="checklist" label="Báo cáo giao gas" />
         </template>
       </nav>
 
@@ -223,7 +226,8 @@ const PAGE_TITLES = {
   '/notifications': 'Thông báo',
   '/profile': 'Hồ sơ',
   '/shipper/orders': 'Đơn của tôi',
-  '/shipper/delivery-reports': 'Báo cáo giao gas'
+  '/shipper/delivery-reports': 'Báo cáo giao gas',
+  '/admin/delivery-reports': 'Quản lý báo cáo giao gas'
 }
 
 const currentPageTitle = computed(() => {

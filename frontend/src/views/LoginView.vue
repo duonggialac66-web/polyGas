@@ -117,7 +117,7 @@
 import { ref, reactive } from 'vue'
 import { useRouter } from 'vue-router'
 import apiClient, { saveAuthData } from '../services/api.js'
-import { loadUserPermissions } from '../stores/auth.js'
+import { loadUserPermissions, markAuthInitialized } from '../stores/auth.js'
 
 const router = useRouter()
 
@@ -152,6 +152,7 @@ async function handleLogin() {
     // Nạp danh sách quyền thật từ backend trước khi điều hướng,
     // để menu và trang mặc định phản ánh đúng quyền được cấp.
     await loadUserPermissions()
+    markAuthInitialized()
 
     const role = res.data.role
     if (role === 'CUSTOMER' || role === 'ROLE_CUSTOMER') {

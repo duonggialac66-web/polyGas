@@ -128,7 +128,7 @@
             <div class="text-[10px] text-slate-400">Tổng đơn: {{ formatCurrency(item.total) }}</div>
           </div>
 
-          <div class="flex items-center gap-2">
+          <div v-if="canRecordPayment" class="flex items-center gap-2">
             <!-- Nút Thu Đủ Nhanh -->
             <button 
               @click="quickFullPay(item)"
@@ -152,7 +152,7 @@
 
     <!-- MODAL THU TIỀN NỢ -->
     <div 
-      v-if="showPayModal" 
+      v-if="showPayModal && canRecordPayment" 
       class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-fade-in"
     >
       <div class="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md overflow-hidden animate-scale-up">
@@ -271,6 +271,10 @@
 import { ref, computed, onMounted } from 'vue'
 import EmployeeLayout from '../components/layout/EmployeeLayout.vue'
 import debtService from '../services/debtService.js'
+import { usePermissions } from '../composables/usePermissions.js'
+
+const { hasPermission } = usePermissions()
+const canRecordPayment = computed(() => hasPermission('PAYMENT_RECORD'))
 
 const debtList = ref([])
 const loading = ref(false)
@@ -318,6 +322,7 @@ function onSearchInput() {
 }
 
 function openPayModal(item) {
+  if (!canRecordPayment.value) return
   selectedDebt.value = item
   payForm.value = {
     amountPaid: item.remainingDebt || item.total,
@@ -327,6 +332,7 @@ function openPayModal(item) {
 }
 
 async function quickFullPay(item) {
+  if (!canRecordPayment.value) return
   const amount = item.remainingDebt || item.total
   if (!confirm(`Xác nhận đã thu đủ ${formatCurrency(amount)} từ khách "${item.customerName}"?`)) {
     return
@@ -343,6 +349,7 @@ async function quickFullPay(item) {
 }
 
 async function submitPayDebt() {
+  if (!canRecordPayment.value) return
   if (!selectedDebt.value || !payForm.value.amountPaid || payForm.value.amountPaid <= 0) {
     alert('Vui lòng nhập số tiền thu hợp lệ')
     return

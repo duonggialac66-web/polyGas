@@ -13,6 +13,7 @@
 
       <div class="flex items-center gap-2">
         <button 
+          v-if="canCreate"
           @click="openCreateModal"
           class="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg shadow-2xs transition-colors"
         >
@@ -155,6 +156,7 @@
               </td>
               <td class="py-3 px-4 text-center">
                 <button 
+                  v-if="canDisable"
                   @click="handleToggleStatus(u)"
                   :disabled="u.username === currentUsername"
                   class="px-2 py-0.5 rounded text-[10px] font-bold border transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
@@ -163,11 +165,18 @@
                 >
                   {{ u.status === 'ACTIVE' ? 'HOẠT ĐỘNG' : 'TẠM KHÓA' }}
                 </button>
+                <span 
+                  v-else
+                  class="px-2 py-0.5 rounded text-[10px] font-bold border"
+                  :class="u.status === 'ACTIVE' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200'"
+                >
+                  {{ u.status === 'ACTIVE' ? 'HOẠT ĐỘNG' : 'TẠM KHÓA' }}
+                </span>
               </td>
               <td class="py-3 px-4 text-right whitespace-nowrap">
                 <span v-if="isCustomerUser(u.role)" class="text-[11px] text-slate-400 italic">Quản lý ở Danh bạ KH</span>
                 <button 
-                  v-else
+                  v-else-if="canUpdate"
                   @click="openEditModal(u)"
                   class="text-slate-600 hover:text-slate-900 font-semibold px-2 py-1 rounded hover:bg-slate-100 transition-colors mr-1"
                 >
@@ -182,7 +191,7 @@
 
     <!-- Modal Thêm / Sửa Nhân Viên -->
     <div 
-      v-if="modal.isOpen" 
+      v-if="modal.isOpen && (modal.isEdit ? canUpdate : canCreate)" 
       class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs"
     >
       <div class="bg-white rounded-xl shadow-xl border border-slate-200 max-w-md w-full p-6 overflow-hidden">
@@ -259,7 +268,7 @@
           </div>
 
           <!-- Role Selection with Checkboxes -->
-          <div>
+          <div v-if="canAssignRole">
             <label class="block font-semibold text-slate-700 mb-2">Phân quyền *</label>
             <div class="bg-slate-50 border border-slate-200 rounded-lg p-3 max-h-64 overflow-y-auto">
               <div v-if="roles.length === 0" class="text-xs text-slate-400 italic">
@@ -338,6 +347,14 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import EmployeeLayout from '../components/layout/EmployeeLayout.vue'
 import apiClient from '../services/api.js'
 import { getUsername } from '../stores/auth.js'
+import { usePermissions } from '../composables/usePermissions.js'
+
+const { hasPermission } = usePermissions()
+const canCreate = computed(() => hasPermission('USER_CREATE'))
+const canUpdate = computed(() => hasPermission('USER_UPDATE'))
+const canDisable = computed(() => hasPermission('USER_DISABLE'))
+const canViewRoles = computed(() => hasPermission('ROLE_VIEW'))
+const canAssignRole = computed(() => hasPermission('ROLE_ASSIGN'))
 
 const users = ref([])
 const roles = ref([]) // All available roles from backend
@@ -443,6 +460,10 @@ async function fetchUsers() {
 }
 
 async function fetchRoles() {
+  if (!canViewRoles.value) {
+    roles.value = []
+    return
+  }
   try {
     const res = await apiClient.get('/roles')
     // Filter out CUSTOMER roles and system OWNER role
@@ -460,6 +481,7 @@ async function fetchRoles() {
 }
 
 function openCreateModal() {
+  if (!canCreate.value) return
   modal.isOpen = true
   modal.isEdit = false
   modal.editId = null
@@ -474,6 +496,7 @@ function openCreateModal() {
 }
 
 async function openEditModal(u) {
+  if (!canUpdate.value) return
   if (isCustomerUser(u.role)) {
     alert('Tài khoản khách hàng được quản lý riêng tại mục Khách Hàng, không sửa vai trò tại màn Nhân sự.')
     return
@@ -492,13 +515,17 @@ async function openEditModal(u) {
   form.baseSalary = Number.isFinite(salaryNum) ? salaryNum : 0
   
   // Load user's current roles
-  try {
-    const res = await apiClient.get(`/users/${u.id}/roles`)
-    const userRoles = res.data || res || []
-    form.selectedRoles = userRoles.map(r => r.id || r.roleId)
-    console.log('✅ Loaded user roles:', form.selectedRoles)
-  } catch (err) {
-    console.error('Lỗi tải vai trò của user:', err)
+  if (canAssignRole.value) {
+    try {
+      const res = await apiClient.get(`/users/${u.id}/roles`)
+      const userRoles = res.data || res || []
+      form.selectedRoles = userRoles.map(r => r.id || r.roleId)
+      console.log('✅ Loaded user roles:', form.selectedRoles)
+    } catch (err) {
+      console.error('Lỗi tải vai trò của user:', err)
+      form.selectedRoles = []
+    }
+  } else {
     form.selectedRoles = []
   }
 }
@@ -509,6 +536,7 @@ function closeModal() {
 }
 
 async function submitForm() {
+  if (modal.isEdit ? !canUpdate.value : !canCreate.value) return
   modal.error = ''
   modal.submitting = true
   try {
@@ -528,7 +556,7 @@ async function submitForm() {
       await apiClient.put(`/users/${modal.editId}`, payload)
       
       // Update user roles (replace all)
-      if (form.selectedRoles.length > 0) {
+      if (canAssignRole.value && form.selectedRoles.length > 0) {
         await apiClient.put(`/users/${modal.editId}/roles`, {
           roleIds: form.selectedRoles
         })
@@ -539,7 +567,7 @@ async function submitForm() {
       const newUserId = res.data?.id || res.id
       
       // Assign roles to new user
-      if (newUserId && form.selectedRoles.length > 0) {
+      if (canAssignRole.value && newUserId && form.selectedRoles.length > 0) {
         for (const roleId of form.selectedRoles) {
           try {
             await apiClient.post(`/users/${newUserId}/roles`, {
@@ -563,6 +591,7 @@ async function submitForm() {
 }
 
 async function handleToggleStatus(u) {
+  if (!canDisable.value) return
   const nextStatus = u.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE'
   const actionName = nextStatus === 'ACTIVE' ? 'MỞ KHÓA' : 'TẠM KHÓA'
   if (confirm(`Bạn có chắc chắn muốn ${actionName} tài khoản [${u.username}]?`)) {

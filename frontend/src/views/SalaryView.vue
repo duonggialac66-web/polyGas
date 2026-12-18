@@ -32,6 +32,7 @@
         </div>
 
         <button
+          v-if="canManageSalary"
           @click="handleCalculate"
           :disabled="calculating || payroll.isFinalized"
           class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-xs font-semibold rounded-lg shadow-2xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
@@ -42,6 +43,7 @@
         </button>
 
         <button
+          v-if="canManageSalary"
           @click="handleFinalize"
           :disabled="finalizing || payroll.isFinalized || !payroll.employees.length"
           class="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg shadow-2xs transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
@@ -207,7 +209,7 @@
                   min="0"
                   max="31"
                   step="0.5"
-                  :disabled="payroll.isFinalized"
+                  :disabled="payroll.isFinalized || !canManageSalary"
                   class="w-16 px-2 py-1 text-center font-mono bg-slate-50 border border-slate-200 rounded focus:bg-white focus:outline-none focus:border-slate-800 disabled:bg-slate-100 disabled:text-slate-500"
                 />
               </td>
@@ -219,7 +221,7 @@
                   min="0"
                   max="5"
                   step="0.1"
-                  :disabled="payroll.isFinalized"
+                  :disabled="payroll.isFinalized || !canManageSalary"
                   class="w-16 px-2 py-1 text-center font-mono bg-slate-50 border border-slate-200 rounded focus:bg-white focus:outline-none focus:border-slate-800 disabled:bg-slate-100 disabled:text-slate-500"
                 />
               </td>
@@ -230,7 +232,7 @@
                   type="number"
                   min="0"
                   step="50000"
-                  :disabled="payroll.isFinalized"
+                  :disabled="payroll.isFinalized || !canManageSalary"
                   class="w-28 px-2 py-1 text-right font-mono bg-slate-50 border border-slate-200 rounded focus:bg-white focus:outline-none focus:border-slate-800 disabled:bg-slate-100 disabled:text-slate-500"
                 />
               </td>
@@ -252,7 +254,7 @@
                   type="number"
                   min="0"
                   step="1000"
-                  :disabled="payroll.isFinalized"
+                  :disabled="payroll.isFinalized || !canManageSalary"
                   class="w-28 px-2 py-1 text-right font-mono bg-rose-50 border border-rose-200 text-rose-700 rounded focus:bg-white focus:outline-none focus:border-rose-500 disabled:bg-slate-100 disabled:text-slate-500"
                   title="Khấu trừ COD thiếu / truy thu — tự động cộng khi admin xác nhận phiếu đối soát"
                 />
@@ -280,7 +282,7 @@
 
               <td class="py-3 px-3 text-right whitespace-nowrap print:hidden">
                 <button
-                  v-if="!payroll.isFinalized"
+                  v-if="!payroll.isFinalized && canManageSalary"
                   @click="saveRowInput(emp)"
                   :disabled="savingInputId === emp.employeeId"
                   class="px-2.5 py-1 rounded bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold mr-1.5 disabled:opacity-50"
@@ -332,7 +334,8 @@
                   type="number"
                   min="0"
                   step="1000"
-                  class="w-32 px-2.5 py-1 text-right font-mono bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:border-slate-800"
+                  :disabled="!canManageSalary"
+                  class="w-32 px-2.5 py-1 text-right font-mono bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:border-slate-800 disabled:opacity-60"
                 />
               </td>
               <td class="py-3 px-4 text-center">
@@ -341,7 +344,8 @@
                   type="number"
                   min="1"
                   placeholder="Không áp dụng"
-                  class="w-28 px-2.5 py-1 text-center font-mono bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:border-slate-800"
+                  :disabled="!canManageSalary"
+                  class="w-28 px-2.5 py-1 text-center font-mono bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:border-slate-800 disabled:opacity-60"
                 />
               </td>
               <td class="py-3 px-4 text-right">
@@ -351,11 +355,13 @@
                   min="0"
                   step="50000"
                   placeholder="0"
-                  class="w-32 px-2.5 py-1 text-right font-mono bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:border-slate-800"
+                  :disabled="!canManageSalary"
+                  class="w-32 px-2.5 py-1 text-right font-mono bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:border-slate-800 disabled:opacity-60"
                 />
               </td>
               <td class="py-3 px-4 text-right">
                 <button
+                  v-if="canManageSalary"
                   @click="saveConfigRow(cfg)"
                   :disabled="savingConfigId === cfg.inventoryId"
                   class="px-3 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold disabled:opacity-50"
@@ -371,8 +377,8 @@
 
     <!-- TAB 3: CÔNG THỨC LƯƠNG SPEL -->
     <div v-show="activeTab === 'formulas'" class="grid grid-cols-1 lg:grid-cols-12 gap-5 print:hidden">
-      <!-- Form Tạo / Sửa công thức -->
-      <div class="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-5 shadow-2xs">
+      <!-- Form Tạo / Sửa công thức (chỉ hiện khi có quyền SALARY_MANAGE) -->
+      <div v-if="canManageSalary" class="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-5 shadow-2xs">
         <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-100">
           <h3 class="text-sm font-bold text-slate-900">
             {{ formulaForm.id ? 'Cập Nhật Công Thức SpEL' : 'Tạo Công Thức SpEL Mới' }}
@@ -458,7 +464,7 @@
       </div>
 
       <!-- Danh sách công thức -->
-      <div class="lg:col-span-7 bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
+      <div class="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs" :class="canManageSalary ? 'lg:col-span-7' : 'lg:col-span-12'">
         <div class="px-4 py-3 border-b border-slate-200 bg-slate-50">
           <h3 class="text-xs font-bold uppercase tracking-wider text-slate-800">Lịch Sử Công Thức Lương</h3>
         </div>
@@ -482,6 +488,7 @@
                 <p class="text-[10px] text-slate-400 mt-1 font-mono">Hiệu lực từ: {{ f.effectiveDate }}</p>
               </div>
               <button
+                v-if="canManageSalary"
                 @click="editFormula(f)"
                 class="px-2.5 py-1 rounded border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 shrink-0"
               >
@@ -602,10 +609,14 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import EmployeeLayout from '../components/layout/EmployeeLayout.vue'
 import ShopIcon from '../components/shop/ShopIcon.vue'
 import { salaryService } from '../services/salaryService.js'
+import { usePermissions } from '../composables/usePermissions.js'
+
+const { hasPermission } = usePermissions()
+const canManageSalary = computed(() => hasPermission('SALARY_MANAGE'))
 
 const currentMonth = new Date().toISOString().slice(0, 7)
 const selectedMonth = ref(currentMonth)
@@ -716,6 +727,7 @@ async function loadAll() {
 }
 
 async function saveRowInput(emp) {
+  if (!canManageSalary.value) return
   savingInputId.value = emp.employeeId
   try {
     await salaryService.saveMonthlyInput({
@@ -736,6 +748,7 @@ async function saveRowInput(emp) {
 }
 
 async function handleCalculate() {
+  if (!canManageSalary.value) return
   calculating.value = true
   try {
     const data = await salaryService.calculatePayroll(selectedMonth.value)
@@ -749,6 +762,7 @@ async function handleCalculate() {
 }
 
 async function handleFinalize() {
+  if (!canManageSalary.value) return
   if (!confirm(`Xác nhận CHỐT KHÓA kỳ lương tháng ${selectedMonth.value}? Sau khi chốt sẽ không thể tính lại hoặc sửa biến số.`)) {
     return
   }
@@ -765,6 +779,7 @@ async function handleFinalize() {
 }
 
 async function saveConfigRow(cfg) {
+  if (!canManageSalary.value) return
   savingConfigId.value = cfg.inventoryId
   try {
     await salaryService.saveConfig({
@@ -808,6 +823,7 @@ function resetFormulaForm() {
 }
 
 async function submitFormula() {
+  if (!canManageSalary.value) return
   savingFormula.value = true
   try {
     await salaryService.saveFormula({

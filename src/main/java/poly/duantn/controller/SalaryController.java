@@ -30,7 +30,9 @@ public class SalaryController {
     // =========================================================================
 
     @GetMapping("/configs")
-    @RequirePermission(PermissionCode.SALARY_MANAGE)
+    @RequirePermission(
+            value = {PermissionCode.SALARY_VIEW, PermissionCode.SALARY_MANAGE},
+            logical = RequirePermission.Logical.OR)
     public ResponseEntity<ApiResponse<List<SalaryConfigResponse>>> getConfigs() {
         return ResponseEntity.ok(ApiResponse.ok(
                 salaryService.getAllConfigs(),
@@ -55,7 +57,9 @@ public class SalaryController {
     // =========================================================================
 
     @GetMapping("/formulas")
-    @RequirePermission(PermissionCode.SALARY_MANAGE)
+    @RequirePermission(
+            value = {PermissionCode.SALARY_VIEW, PermissionCode.SALARY_MANAGE},
+            logical = RequirePermission.Logical.OR)
     public ResponseEntity<ApiResponse<List<SalaryFormulaResponse>>> getFormulas() {
         return ResponseEntity.ok(ApiResponse.ok(
                 salaryService.getAllFormulas(),
@@ -80,7 +84,9 @@ public class SalaryController {
     // =========================================================================
 
     @GetMapping("/payroll")
-    @RequirePermission(PermissionCode.SALARY_MANAGE)
+    @RequirePermission(
+            value = {PermissionCode.SALARY_VIEW, PermissionCode.SALARY_MANAGE},
+            logical = RequirePermission.Logical.OR)
     public ResponseEntity<ApiResponse<SalaryMonthlyPayrollResponse>> getMonthlyPayroll(
             @RequestParam(required = false) String month
     ) {

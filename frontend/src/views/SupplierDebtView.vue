@@ -132,6 +132,7 @@
                 <td class="px-4 py-3">
                   <div class="flex items-center justify-end gap-1.5">
                     <button
+                      v-if="canRecord"
                       @click="openForm('RETURN', row)"
                       :disabled="row.owedEmptyQty <= 0"
                       class="px-2.5 py-1 rounded-md text-[11px] font-semibold border border-emerald-200 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
@@ -139,6 +140,7 @@
                       Trả vỏ
                     </button>
                     <button
+                      v-if="canRecord"
                       @click="openForm('ADJUST', row)"
                       class="px-2.5 py-1 rounded-md text-[11px] font-semibold border border-slate-200 text-slate-600 bg-white hover:bg-slate-50 transition-colors"
                     >
@@ -161,7 +163,7 @@
 
     <!-- ===== Modal ghi nhận giao dịch ===== -->
     <Teleport to="body">
-      <div v-if="form.open" class="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div v-if="form.open && canRecord" class="fixed inset-0 z-50 flex items-center justify-center p-4">
         <div class="absolute inset-0 bg-slate-900/40" @click="closeForm"></div>
         <div class="relative w-full max-w-md rounded-xl bg-white border border-slate-200 shadow-xl">
           <div class="px-5 py-4 border-b border-slate-100">
@@ -329,14 +331,14 @@
 
           <div class="px-5 py-3 border-t border-slate-100 flex items-center justify-end gap-2">
             <button
-              v-if="history.supplier && history.supplier.owedEmptyQty > 0"
+              v-if="canRecord && history.supplier && history.supplier.owedEmptyQty > 0"
               @click="openFormFromHistory('RETURN')"
               class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"
             >
               Trả vỏ
             </button>
             <button
-              v-if="history.supplier"
+              v-if="canRecord && history.supplier"
               @click="openFormFromHistory('ADJUST')"
               class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
             >
@@ -367,6 +369,11 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import EmployeeLayout from '../components/layout/EmployeeLayout.vue'
 import { cylinderTxMeta, supplierCylinderService } from '../services/supplierCylinderService'
+import { usePermissions } from '../composables/usePermissions.js'
+
+const { hasPermission } = usePermissions()
+const canRecord = computed(() => hasPermission('CYLINDER_MOVEMENT_RECORD'))
+const canViewBalances = computed(() => hasPermission('CYLINDER_MOVEMENT_VIEW') || hasPermission('SUPPLIER_PAYABLE_VIEW'))
 
 const rows = ref([])
 const loading = ref(false)
@@ -455,6 +462,7 @@ async function loadSummary() {
 }
 
 async function openForm(mode, row) {
+  if (!canRecord.value) return
   form.open = true
   form.mode = mode
   form.supplier = row
@@ -464,6 +472,7 @@ async function openForm(mode, row) {
   form.notes = ''
   form.saving = false
   form.error = ''
+  if (!canViewBalances.value) return
   try {
     form.balances = await supplierCylinderService.getBalances(row.supplierId)
   } catch (e) {
@@ -480,12 +489,14 @@ function closeForm() {
 }
 
 function openFormFromHistory(mode) {
+  if (!canRecord.value) return
   const row = history.supplier
   closeHistory()
   if (row) openForm(mode, row)
 }
 
 async function submitForm() {
+  if (!canRecord.value) return
   if (!formValid.value || form.saving || !form.supplier) return
 
   const supplierId = form.supplier.supplierId
@@ -538,7 +549,7 @@ async function openHistory(row) {
   try {
     const [items, balances] = await Promise.all([
       supplierCylinderService.getHistory(row.supplierId),
-      supplierCylinderService.getBalances(row.supplierId).catch(() => [])
+      canViewBalances.value ? supplierCylinderService.getBalances(row.supplierId).catch(() => []) : Promise.resolve([])
     ])
     history.items = items
     history.balances = balances

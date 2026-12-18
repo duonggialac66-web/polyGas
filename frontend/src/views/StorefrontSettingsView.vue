@@ -21,6 +21,7 @@
           <span>Mở cửa hàng (/shop)</span>
         </RouterLink>
         <button
+          v-if="canManage"
           type="button"
           :disabled="!dirty || saving"
           class="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-xs font-semibold rounded-lg shadow-2xs transition-colors"
@@ -228,6 +229,7 @@
                       </div>
 
                       <button
+                        v-if="canUpdateProduct"
                         type="button"
                         class="text-[11px] font-semibold text-sky-700 hover:underline"
                         @click="openQuickEdit(inv)"
@@ -282,6 +284,7 @@
                         class="flex-1 min-w-[200px] px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg font-mono"
                       />
                       <button
+                        v-if="canUploadFile"
                         type="button"
                         class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:border-slate-800"
                         @click="pickProductImage"
@@ -289,6 +292,7 @@
                         Tải ảnh SP
                       </button>
                       <button
+                        v-if="canUpdateProduct"
                         type="button"
                         :disabled="savingProduct"
                         class="px-4 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white text-xs font-bold"
@@ -318,6 +322,7 @@
                   <div class="flex-1 min-w-0">
                     <div class="flex flex-wrap items-center gap-2">
                       <button
+                        v-if="canUploadFile"
                         type="button"
                         class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg transition-colors"
                         :disabled="uploadingKey === field.key"
@@ -384,6 +389,7 @@
             <span class="text-slate-400">Các thay đổi áp dụng ngay lên trang /shop.</span>
           </p>
           <button
+            v-if="canManage"
             type="button"
             :disabled="!dirty || saving"
             class="inline-flex items-center gap-1.5 px-4 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-xs font-semibold rounded-lg transition-colors"
@@ -421,6 +427,13 @@ import inventoryService from '../services/inventoryService.js'
 import storefrontService, { loadStorefrontContent } from '../services/storefrontService.js'
 import { FALLBACK_IMAGE, formatCurrency, resolveImageUrl } from '../utils/shop.js'
 import { STOREFRONT_FALLBACK, STOREFRONT_GROUPS, STOREFRONT_PRESET_IMAGES } from '../utils/storefront.js'
+import { usePermissions } from '../composables/usePermissions.js'
+
+const { hasPermission } = usePermissions()
+const canManage = computed(() => hasPermission('STOREFRONT_SETTING_MANAGE'))
+const canViewInventory = computed(() => hasPermission('INVENTORY_VIEW'))
+const canUploadFile = computed(() => hasPermission('FILE_UPLOAD'))
+const canUpdateProduct = computed(() => hasPermission('PRODUCT_UPDATE'))
 
 const MAX_IMAGE_SIZE = 2 * 1024 * 1024
 
@@ -473,6 +486,7 @@ function featuredOrderOf(id) {
 }
 
 async function persistFeaturedIds(nextIds, message) {
+  if (!canManage.value) return
   if (savingFeatured.value) return
   const prevSerialized = form['products.featuredIds'] || ''
   const nextSerialized = nextIds.join(',')
@@ -528,16 +542,19 @@ function clearSelectedIds() {
 }
 
 function openQuickEdit(inv) {
+  if (!canUpdateProduct.value) return
   editingProduct.value = { ...inv }
 }
 
 function pickProductImage() {
+  if (!canUploadFile.value) return
   productFileInput.value?.click()
 }
 
 async function onProductFilePicked(event) {
   const file = event.target.files?.[0]
   event.target.value = ''
+  if (!canUploadFile.value) return
   if (!file || !editingProduct.value) return
   try {
     const data = await inventoryService.uploadImage(file, 'products')
@@ -549,6 +566,7 @@ async function onProductFilePicked(event) {
 }
 
 async function saveQuickProduct() {
+  if (!canUpdateProduct.value) return
   if (!editingProduct.value || savingProduct.value) return
   savingProduct.value = true
   try {
@@ -585,6 +603,7 @@ function notify(message, type = 'success') {
 }
 
 function pickFile(key) {
+  if (!canUploadFile.value) return
   uploadKey.value = key
   fileInput.value?.click()
 }
@@ -592,6 +611,7 @@ function pickFile(key) {
 async function onFilePicked(event) {
   const file = event.target.files?.[0]
   event.target.value = ''
+  if (!canUploadFile.value) return
   if (!file) return
 
   if (!file.type.startsWith('image/')) {
@@ -622,6 +642,7 @@ function restoreDefaults() {
 }
 
 async function save() {
+  if (!canManage.value) return
   if (!dirty.value || saving.value) return
   saving.value = true
   try {
@@ -645,7 +666,9 @@ onMounted(async () => {
   try {
     const [content, invRes] = await Promise.all([
       loadStorefrontContent(true),
-      inventoryService.getInventories().catch(() => ({ data: [] }))
+      canViewInventory.value
+        ? inventoryService.getInventories().catch(() => ({ data: [] }))
+        : Promise.resolve({ data: [] })
     ])
     fillForm(content)
     inventoryList.value = invRes?.data || []

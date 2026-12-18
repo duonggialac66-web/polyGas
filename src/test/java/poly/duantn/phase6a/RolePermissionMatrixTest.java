@@ -54,6 +54,10 @@ class RolePermissionMatrixTest {
         assertTrue(permissions.contains(PermissionCode.COD_SETTLEMENT_CONFIRM));
         assertTrue(permissions.contains(PermissionCode.EXPENSE_MANAGE));
         assertTrue(permissions.contains(PermissionCode.SALARY_VIEW));
+        assertTrue(permissions.contains(PermissionCode.DASHBOARD_VIEW));
+        assertTrue(permissions.contains(PermissionCode.FINANCIAL_DASHBOARD_VIEW));
+        assertTrue(permissions.contains(PermissionCode.COST_VIEW));
+        assertTrue(permissions.contains(PermissionCode.SUPPLIER_VIEW));
         assertFalse(permissions.contains(PermissionCode.GOODS_RECEIPT_CONFIRM));
         assertFalse(permissions.contains(PermissionCode.PRODUCT_UPDATE));
     }
@@ -100,6 +104,10 @@ class RolePermissionMatrixTest {
         assertTrue(permissions.contains(PermissionCode.EXPENSE_MANAGE));
         assertTrue(permissions.contains(PermissionCode.FILE_UPLOAD));
         assertFalse(permissions.contains(PermissionCode.GOODS_RECEIPT_CONFIRM));
+        assertFalse(permissions.contains(PermissionCode.SALES_ORDER_VIEW));
+        assertFalse(permissions.contains(PermissionCode.SALES_ORDER_UPDATE));
+        assertFalse(permissions.contains(PermissionCode.SALES_ORDER_CREATE));
+        assertFalse(permissions.contains(PermissionCode.SALES_ORDER_CONFIRM));
     }
 
     @Test

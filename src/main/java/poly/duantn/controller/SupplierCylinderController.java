@@ -33,7 +33,9 @@ public class SupplierCylinderController {
      * GET /api/v1/suppliers/cylinders/summary?keyword=...
      */
     @GetMapping("/cylinders/summary")
-    @RequirePermission(PermissionCode.CYLINDER_MOVEMENT_VIEW)
+    @RequirePermission(
+            value = {PermissionCode.CYLINDER_MOVEMENT_VIEW, PermissionCode.SUPPLIER_PAYABLE_VIEW},
+            logical = RequirePermission.Logical.OR)
     public ResponseEntity<ApiResponse<List<SupplierCylinderSummaryResponse>>> getSummary(
             @RequestParam(required = false) String keyword
     ) {
@@ -49,7 +51,9 @@ public class SupplierCylinderController {
      * GET /api/v1/suppliers/{supplierId}/cylinders
      */
     @GetMapping("/{supplierId}/cylinders")
-    @RequirePermission(PermissionCode.CYLINDER_MOVEMENT_VIEW)
+    @RequirePermission(
+            value = {PermissionCode.CYLINDER_MOVEMENT_VIEW, PermissionCode.SUPPLIER_PAYABLE_VIEW},
+            logical = RequirePermission.Logical.OR)
     public ResponseEntity<ApiResponse<List<SupplierCylinderTransactionResponse>>> getHistory(
             @PathVariable UUID supplierId
     ) {
@@ -64,7 +68,9 @@ public class SupplierCylinderController {
      * GET /api/v1/suppliers/{supplierId}/cylinders/balances
      */
     @GetMapping("/{supplierId}/cylinders/balances")
-    @RequirePermission(PermissionCode.CYLINDER_MOVEMENT_VIEW)
+    @RequirePermission(
+            value = {PermissionCode.CYLINDER_MOVEMENT_VIEW, PermissionCode.SUPPLIER_PAYABLE_VIEW},
+            logical = RequirePermission.Logical.OR)
     public ResponseEntity<ApiResponse<List<SupplierCylinderBalanceResponse>>> getBalances(
             @PathVariable UUID supplierId
     ) {

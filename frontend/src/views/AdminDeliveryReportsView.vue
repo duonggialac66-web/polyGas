@@ -37,7 +37,7 @@
     <div class="bg-white p-4 rounded-xl border border-slate-200 mb-4 shadow-2xs">
       <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-600 mb-3">Bộ lọc</div>
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <div>
+        <div v-if="hasPermission('USER_VIEW')">
           <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Nhân viên</label>
           <select
             v-model="filters.employeeId"
@@ -228,7 +228,10 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import EmployeeLayout from '../components/layout/EmployeeLayout.vue'
 import deliveryReportService from '../services/deliveryReportService'
 import userService from '../services/userService'
+import { usePermissions } from '../composables/usePermissions.js'
 import { formatCurrency, formatDate, formatDateTime } from '../utils/shop.js'
+
+const { hasPermission } = usePermissions()
 
 const loading = ref(false)
 const reports = ref([])
@@ -291,8 +294,12 @@ async function loadReports() {
 }
 
 async function loadEmployees() {
+  if (!hasPermission('USER_VIEW')) {
+    employees.value = []
+    return
+  }
   try {
-    const res = await userService.getEmployees()
+    const res = await userService.getUsers({ role: 'SHIPPER', status: 'ACTIVE' })
     employees.value = res?.data || []
   } catch (err) {
     employees.value = []

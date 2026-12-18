@@ -12,6 +12,7 @@
       </div>
 
       <button
+        v-if="canCreate"
         @click="openCreateModal"
         class="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg shadow-2xs transition-colors self-start sm:self-auto"
       >
@@ -181,28 +182,28 @@
               <td class="py-3 px-4 text-right">
                 <div class="flex flex-wrap items-center justify-end gap-1">
                   <button
-                    v-if="isEditable(st)"
+                    v-if="isEditable(st) && canCount"
                     @click="openEditModal(st)"
                     class="px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 border border-slate-200 rounded transition-colors"
                   >
                     Sửa
                   </button>
                   <button
-                    v-if="isEditable(st)"
+                    v-if="isEditable(st) && canComplete"
                     @click="openActionModal('complete', st)"
                     class="px-2 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 border border-emerald-200 rounded transition-colors"
                   >
                     Hoàn thành
                   </button>
                   <button
-                    v-if="isEditable(st)"
+                    v-if="isEditable(st) && canCreate"
                     @click="openActionModal('cancel', st)"
                     class="px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 border border-rose-200 rounded transition-colors"
                   >
                     Hủy
                   </button>
                   <button
-                    v-if="st.status !== 'COMPLETED'"
+                    v-if="st.status !== 'COMPLETED' && canCreate"
                     @click="deleteStocktake(st)"
                     class="px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 border border-slate-200 rounded transition-colors"
                   >
@@ -224,7 +225,7 @@
 
     <!-- ===== Form Modal ===== -->
     <div
-      v-if="modal.isOpen"
+      v-if="modal.isOpen && (modal.isEdit ? canCount : canCreate)"
       class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 bg-slate-900/40 backdrop-blur-xs"
       @click.self="closeModal"
     >
@@ -438,7 +439,7 @@
 
     <!-- ===== Action Modal (complete / cancel) ===== -->
     <div
-      v-if="action.isOpen"
+      v-if="action.isOpen && (action.type === 'complete' ? canComplete : canCreate)"
       class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 bg-slate-900/40 backdrop-blur-xs"
       @click.self="closeActionModal"
     >
@@ -585,6 +586,13 @@ import EmployeeLayout from '../components/layout/EmployeeLayout.vue'
 import ShopIcon from '../components/shop/ShopIcon.vue'
 import stocktakeService, { stocktakeStatusMeta } from '../services/stocktakeService.js'
 import { inventoryService } from '../services/inventoryService.js'
+import { usePermissions } from '../composables/usePermissions.js'
+
+const { hasPermission } = usePermissions()
+const canViewInventory = computed(() => hasPermission('INVENTORY_VIEW'))
+const canCreate = computed(() => hasPermission('STOCKTAKE_CREATE'))
+const canCount = computed(() => hasPermission('STOCKTAKE_COUNT'))
+const canComplete = computed(() => hasPermission('INVENTORY_ADJUST_APPROVE'))
 
 const stocktakes = ref([])
 const inventories = ref([])
@@ -719,6 +727,10 @@ function clearDates() {
 }
 
 async function fetchStocktakes() {
+  if (!canViewInventory.value) {
+    stocktakes.value = []
+    return
+  }
   loading.value = true
   try {
     stocktakes.value = await stocktakeService.getStocktakes({
@@ -735,6 +747,10 @@ async function fetchStocktakes() {
 }
 
 async function fetchInventories() {
+  if (!canViewInventory.value) {
+    inventories.value = []
+    return
+  }
   try {
     const res = await inventoryService.getInventories()
     inventories.value = res.data || []
@@ -813,6 +829,7 @@ function resetForm() {
 }
 
 function openCreateModal() {
+  if (!canCreate.value) return
   resetForm()
   modal.isEdit = false
   modal.editingId = null
@@ -820,6 +837,7 @@ function openCreateModal() {
 }
 
 async function openEditModal(st) {
+  if (!canCount.value) return
   resetForm()
   modal.isEdit = true
   modal.editingId = st.id
@@ -873,6 +891,7 @@ function validateForm() {
 }
 
 async function submitForm() {
+  if (modal.isEdit ? !canCount.value : !canCreate.value) return
   if (!validateForm()) return
 
   submitting.value = true
@@ -914,6 +933,7 @@ async function submitForm() {
 }
 
 function openActionModal(type, st) {
+  if (type === 'complete' ? !canComplete.value : !canCreate.value) return
   action.isOpen = true
   action.type = type
   action.target = st
@@ -929,6 +949,7 @@ function closeActionModal() {
 }
 
 async function submitAction() {
+  if (action.type === 'complete' ? !canComplete.value : !canCreate.value) return
   const reason = action.reason.trim()
   if (action.type === 'cancel' && !reason) {
     actionError.value = 'Vui lòng nhập lý do hủy phiếu kiểm kê'
@@ -955,6 +976,7 @@ async function submitAction() {
 }
 
 async function deleteStocktake(st) {
+  if (!canCreate.value) return
   if (!window.confirm(`Xoá vĩnh viễn phiếu ${st.stocktakeCode}? Phiếu đã hoàn thành không thể xoá.`)) return
 
   try {
@@ -967,6 +989,7 @@ async function deleteStocktake(st) {
 }
 
 async function openDetail(st) {
+  if (!canViewInventory.value) return
   detail.isOpen = true
   detail.loading = true
   detail.data = null

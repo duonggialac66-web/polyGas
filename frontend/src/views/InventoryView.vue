@@ -13,6 +13,7 @@
 
       <div class="flex items-center gap-2 flex-wrap">
         <router-link
+          v-if="canViewHistory"
           to="/inventory-history"
           class="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-xs font-semibold rounded-lg shadow-2xs transition-colors"
         >
@@ -22,6 +23,7 @@
           <span>Lịch sử biến động kho</span>
         </router-link>
         <button 
+          v-if="canCreate"
           @click="openCreateModal"
           class="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold rounded-lg shadow-2xs transition-colors"
         >
@@ -162,6 +164,7 @@
 
               <td class="py-3.5 px-4 text-right whitespace-nowrap">
                 <button 
+                  v-if="canUpdate && canUploadFile"
                   @click="triggerImagePick(item)"
                   :disabled="imageUpload.uploadingId === item.id"
                   class="px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 border border-slate-200 rounded transition-colors mr-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
@@ -169,12 +172,14 @@
                   {{ imageUpload.uploadingId === item.id ? 'Đang tải...' : 'Đổi ảnh' }}
                 </button>
                 <button 
+                  v-if="canUpdate"
                   @click="openEditModal(item)"
                   class="px-2 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-50 border border-blue-200 rounded transition-colors mr-1.5"
                 >
                   Sửa
                 </button>
                 <button 
+                  v-if="canDelete"
                   @click="openDeleteConfirm(item)"
                   class="px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 border border-rose-200 rounded transition-colors"
                 >
@@ -195,7 +200,7 @@
 
     <!-- Create / Edit Modal -->
     <div
-      v-if="itemModal.isOpen"
+      v-if="itemModal.isOpen && (itemModal.isEdit ? canUpdate : canCreate)"
       class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs"
     >
       <div class="bg-white rounded-xl shadow-xl border border-slate-200 max-w-lg w-full p-6 overflow-hidden">
@@ -281,7 +286,7 @@
 
     <!-- Delete Confirmation Modal -->
     <div
-      v-if="deleteModal.isOpen"
+      v-if="deleteModal.isOpen && canDelete"
       class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs"
     >
       <div class="bg-white rounded-xl shadow-xl border border-slate-200 max-w-sm w-full p-6">
@@ -340,7 +345,15 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import EmployeeLayout from '../components/layout/EmployeeLayout.vue'
 import { inventoryService } from '../services/inventoryService.js'
+import { usePermissions } from '../composables/usePermissions.js'
 import { FALLBACK_IMAGE, formatCurrency, resolveImageUrl } from '../utils/shop.js'
+
+const { hasPermission } = usePermissions()
+const canCreate = computed(() => hasPermission('PRODUCT_CREATE'))
+const canUpdate = computed(() => hasPermission('PRODUCT_UPDATE'))
+const canDelete = computed(() => hasPermission('PRODUCT_DEACTIVATE'))
+const canViewHistory = computed(() => hasPermission('INVENTORY_HISTORY_VIEW'))
+const canUploadFile = computed(() => hasPermission('FILE_UPLOAD'))
 
 const inventories = ref([])
 const imageInputRef = ref(null)
@@ -397,12 +410,14 @@ function formatDate(value) {
 }
 
 function triggerImagePick(item) {
+  if (!canUpdate.value || !canUploadFile.value) return
   imageUpload.error = ''
   imageUpload.targetId = item.id
   imageInputRef.value?.click()
 }
 
 async function handleImageSelected(event) {
+  if (!canUpdate.value || !canUploadFile.value) return
   const file = event.target.files?.[0]
   event.target.value = ''
   if (!file) return
@@ -437,6 +452,7 @@ onMounted(() => {
 
 // --- Create / Edit mặt hàng ---
 function openCreateModal() {
+  if (!canCreate.value) return
   itemModal.error = ''
   itemModal.isEdit = false
   itemModal.editId = null
@@ -450,6 +466,7 @@ function openCreateModal() {
 }
 
 function openEditModal(item) {
+  if (!canUpdate.value) return
   itemModal.error = ''
   itemModal.isEdit = true
   itemModal.editId = item.id
@@ -468,6 +485,7 @@ function closeItemModal() {
 }
 
 async function submitItemForm() {
+  if (itemModal.isEdit ? !canUpdate.value : !canCreate.value) return
   itemModal.error = ''
   if (!itemModal.form.containerType) {
     itemModal.error = 'Tên loại bình gas không được để trống'
@@ -491,6 +509,7 @@ async function submitItemForm() {
 
 // --- Xóa mặt hàng ---
 function openDeleteConfirm(item) {
+  if (!canDelete.value) return
   deleteModal.error = ''
   deleteModal.item = item
   deleteModal.isOpen = true
@@ -503,6 +522,7 @@ function closeDeleteConfirm() {
 }
 
 async function confirmDelete() {
+  if (!canDelete.value) return
   if (!deleteModal.item) return
   deleteModal.error = ''
   deleteModal.submitting = true

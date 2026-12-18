@@ -8,6 +8,7 @@
       </div>
 
       <button 
+        v-if="canCreate"
         @click="openCreateModal"
         class="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg shadow-2xs transition-colors self-start sm:self-auto"
       >
@@ -84,7 +85,7 @@
           </a>
 
           <button
-            v-if="isAdmin && c.username"
+            v-if="canDisable && c.username"
             @click="handleToggleAccount(c)"
             class="px-2.5 py-1 rounded text-[11px] font-semibold border transition-colors"
             :class="c.accountStatus === 'INACTIVE'
@@ -96,6 +97,7 @@
           </button>
 
           <button
+            v-if="canUpdate"
             @click="openEditModal(c)"
             class="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-200 rounded transition-colors"
             title="Sửa thông tin"
@@ -110,7 +112,7 @@
 
     <!-- Modal Form -->
     <div
-      v-if="modal.isOpen"
+      v-if="modal.isOpen && (modal.isEdit ? canUpdate : canCreate)"
       class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs transition-opacity"
       @click.self="closeModal"
     >
@@ -237,12 +239,12 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import EmployeeLayout from '../components/layout/EmployeeLayout.vue'
 import customerService from '../services/customerService.js'
-import { getRole } from '../stores/auth.js'
+import { usePermissions } from '../composables/usePermissions.js'
 
-const isAdmin = computed(() => {
-  const role = getRole()
-  return role === 'ADMIN' || role === 'ROLE_ADMIN'
-})
+const { hasPermission } = usePermissions()
+const canCreate = computed(() => hasPermission('CUSTOMER_CREATE'))
+const canUpdate = computed(() => hasPermission('CUSTOMER_UPDATE'))
+const canDisable = computed(() => hasPermission('USER_DISABLE'))
 
 const customers = ref([])
 const loading = ref(false)
@@ -299,6 +301,7 @@ function validateCustomerForm() {
 }
 
 function openCreateModal() {
+  if (!canCreate.value) return
   modal.isOpen = true
   modal.isEdit = false
   modal.editingId = null
@@ -312,6 +315,7 @@ function openCreateModal() {
 }
 
 function openEditModal(c) {
+  if (!canUpdate.value) return
   modal.isOpen = true
   modal.isEdit = true
   modal.editingId = c.id
@@ -346,6 +350,7 @@ function getCurrentLocation() {
 }
 
 async function submitSaveCustomer() {
+  if (modal.isEdit ? !canUpdate.value : !canCreate.value) return
   if (!validateCustomerForm()) return
 
   submitting.value = true
@@ -380,6 +385,7 @@ async function submitSaveCustomer() {
 }
 
 async function handleToggleAccount(c) {
+  if (!canDisable.value) return
   const isLocked = c.accountStatus === 'INACTIVE'
   const action = isLocked ? 'MỞ KHÓA' : 'TẠM KHÓA'
   if (!confirm(`Bạn có chắc muốn ${action} tài khoản đăng nhập [@${c.username}] của khách "${c.name}"?`)) {

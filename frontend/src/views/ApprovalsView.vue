@@ -102,10 +102,11 @@
                 <span class="inline-flex rounded border px-2 py-0.5 text-[10px] font-semibold" :class="approvalStatusMeta(a.status).classes">{{ a.statusLabel || approvalStatusMeta(a.status).label }}</span>
               </td>
               <td class="py-3 px-4 text-right">
-                <div v-if="a.status === 'PENDING'" class="flex flex-col items-end gap-1">
+                <div v-if="a.status === 'PENDING' && canDecide" class="flex flex-col items-end gap-1">
                   <button @click="openDecision(a, 'approve')" class="w-24 px-2 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 border border-emerald-200 rounded">Phê duyệt</button>
                   <button @click="openDecision(a, 'reject')" class="w-24 px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 border border-rose-200 rounded">Từ chối</button>
                 </div>
+                <span v-else-if="a.status === 'PENDING'" class="text-[11px] text-slate-400">Chờ xử lý</span>
                 <span v-else class="text-[11px] text-slate-400">Đã xử lý</span>
               </td>
             </tr>
@@ -115,7 +116,7 @@
     </div>
 
     <!-- Decision Modal -->
-    <div v-if="decisionModal.isOpen && decisionModal.request" class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 bg-slate-900/40 backdrop-blur-xs" @click.self="decisionModal.isOpen = false">
+    <div v-if="decisionModal.isOpen && decisionModal.request && canDecide" class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 bg-slate-900/40 backdrop-blur-xs" @click.self="decisionModal.isOpen = false">
       <div class="bg-white w-full max-w-md rounded-xl shadow-lg border border-slate-200 my-6">
         <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
           <h3 class="text-sm font-bold text-slate-900 uppercase tracking-tight">{{ decisionModal.mode === 'approve' ? 'Phê Duyệt Yêu Cầu' : 'Từ Chối Yêu Cầu' }}</h3>
@@ -145,14 +146,18 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import EmployeeLayout from '../components/layout/EmployeeLayout.vue'
 import approvalService, {
   APPROVAL_STATUS_META,
   APPROVAL_TYPE_LABELS,
   approvalStatusMeta
 } from '../services/approvalService.js'
+import { usePermissions } from '../composables/usePermissions.js'
 import { formatCurrency, formatDateTime } from '../utils/shop.js'
+
+const { hasPermission } = usePermissions()
+const canDecide = computed(() => hasPermission('APPROVAL_DECISION_SUBMIT'))
 
 const loading = ref(false)
 const approvals = ref([])
@@ -188,6 +193,7 @@ function resetFilters() {
 }
 
 function openDecision(request, mode) {
+  if (!canDecide.value) return
   decisionModal.mode = mode
   decisionModal.request = request
   decisionModal.comment = ''
@@ -196,6 +202,7 @@ function openDecision(request, mode) {
 }
 
 async function submitDecision() {
+  if (!canDecide.value) return
   if (!decisionModal.request) return
   const comment = decisionModal.comment.trim()
   if (!comment) {

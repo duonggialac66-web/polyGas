@@ -13,12 +13,14 @@
 
       <div class="flex items-center gap-2 self-start sm:self-auto flex-wrap">
         <router-link
+          v-if="canCreateGrn"
           to="/goods-receipts"
           class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-xs font-semibold rounded-lg transition-colors"
         >
           Phiếu nhận hàng (GRN) &rarr;
         </router-link>
         <button
+          v-if="canCreate"
           @click="openCreateModal"
           class="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg shadow-2xs transition-colors"
         >
@@ -98,6 +100,7 @@
           class="flex-1 px-3 py-1.5 text-xs text-slate-900 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-slate-800 focus:bg-white transition-colors placeholder:text-slate-400 font-medium"
         />
         <select
+          v-if="canViewSuppliers"
           v-model="filters.supplierId"
           @change="fetchOrders"
           class="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-slate-800 focus:bg-white font-medium text-slate-700"
@@ -171,56 +174,56 @@
               <td class="py-3 px-4 text-right">
                 <div class="flex flex-wrap items-center justify-end gap-1">
                   <button
-                    v-if="po.status === 'DRAFT'"
+                    v-if="po.status === 'DRAFT' && canUpdate"
                     @click="openEditModal(po)"
                     class="px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 border border-slate-200 rounded transition-colors"
                   >
                     Sửa
                   </button>
                   <button
-                    v-if="po.status === 'DRAFT'"
+                    v-if="po.status === 'DRAFT' && canSubmit"
                     @click="submitOrder(po)"
                     class="px-2 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50 border border-indigo-200 rounded transition-colors"
                   >
                     Trình duyệt
                   </button>
                   <button
-                    v-if="po.status === 'SUBMITTED'"
+                    v-if="po.status === 'SUBMITTED' && canApprove"
                     @click="approveOrder(po)"
                     class="px-2 py-1 text-[11px] font-semibold text-sky-700 hover:bg-sky-50 border border-sky-200 rounded transition-colors"
                   >
                     Duyệt nội bộ
                   </button>
                   <button
-                    v-if="po.status === 'AWAITING_SUPPLIER'"
+                    v-if="po.status === 'AWAITING_SUPPLIER' && canUpdate"
                     @click="openSupplierModal(po)"
                     class="px-2 py-1 text-[11px] font-semibold text-violet-700 hover:bg-violet-50 border border-violet-200 rounded transition-colors"
                   >
                     Xác nhận từ NCC
                   </button>
                   <button
-                    v-if="po.status === 'CONFIRMED' || po.status === 'PARTIALLY_RECEIVED'"
+                    v-if="(po.status === 'CONFIRMED' || po.status === 'PARTIALLY_RECEIVED') && canCreateGrn"
                     @click="createGoodsReceipt(po)"
                     class="px-2 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 border border-emerald-200 rounded transition-colors"
                   >
                     Tạo phiếu GRN
                   </button>
                   <button
-                    v-if="po.status === 'PARTIALLY_RECEIVED'"
+                    v-if="po.status === 'PARTIALLY_RECEIVED' && canUpdate"
                     @click="closeOrder(po)"
                     class="px-2 py-1 text-[11px] font-semibold text-amber-700 hover:bg-amber-50 border border-amber-200 rounded transition-colors"
                   >
                     Đóng đơn
                   </button>
                   <button
-                    v-if="['DRAFT', 'SUBMITTED', 'AWAITING_SUPPLIER', 'CONFIRMED'].includes(po.status)"
+                    v-if="['DRAFT', 'SUBMITTED', 'AWAITING_SUPPLIER', 'CONFIRMED'].includes(po.status) && canCancel"
                     @click="cancelOrder(po)"
                     class="px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 border border-rose-200 rounded transition-colors"
                   >
                     Huỷ
                   </button>
                   <button
-                    v-if="po.status === 'DRAFT' || po.status === 'CANCELLED'"
+                    v-if="(po.status === 'DRAFT' || po.status === 'CANCELLED') && canUpdate"
                     @click="deleteOrder(po)"
                     class="px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 border border-slate-200 rounded transition-colors"
                   >
@@ -242,7 +245,7 @@
 
     <!-- ===== Form Modal ===== -->
     <div
-      v-if="modal.isOpen"
+      v-if="modal.isOpen && (modal.isEdit ? canUpdate : canCreate)"
       class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 bg-slate-900/40 backdrop-blur-xs"
       @click.self="closeModal"
     >
@@ -627,7 +630,7 @@
                   <div v-if="batch.notes" class="mt-1 text-[11px] text-slate-400 italic">{{ batch.notes }}</div>
                 </div>
                 <button
-                  v-if="['CONFIRMED', 'PARTIALLY_RECEIVED'].includes(detail.order.status) && batch.status === 'PENDING'"
+                  v-if="['CONFIRMED', 'PARTIALLY_RECEIVED'].includes(detail.order.status) && batch.status === 'PENDING' && canCreateGrn"
                   @click="createGoodsReceipt(detail.order, batch.id)"
                   class="shrink-0 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors"
                 >
@@ -670,35 +673,35 @@
           <!-- Thao tác nhanh trên chi tiết -->
           <div class="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100">
             <button
-              v-if="detail.order.status === 'DRAFT'"
+              v-if="detail.order.status === 'DRAFT' && canSubmit"
               @click="submitOrder(detail.order)"
               class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-semibold transition-colors"
             >
               Trình duyệt nội bộ
             </button>
             <button
-              v-if="detail.order.status === 'SUBMITTED'"
+              v-if="detail.order.status === 'SUBMITTED' && canApprove"
               @click="approveOrder(detail.order)"
               class="px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg font-semibold transition-colors"
             >
               Duyệt nội bộ
             </button>
             <button
-              v-if="detail.order.status === 'AWAITING_SUPPLIER'"
+              v-if="detail.order.status === 'AWAITING_SUPPLIER' && canUpdate"
               @click="openSupplierModal(detail.order)"
               class="px-3 py-1.5 bg-violet-600 hover:bg-violet-700 text-white rounded-lg font-semibold transition-colors"
             >
               Xác nhận từ NCC
             </button>
             <button
-              v-if="detail.order.status === 'CONFIRMED' || detail.order.status === 'PARTIALLY_RECEIVED'"
+              v-if="(detail.order.status === 'CONFIRMED' || detail.order.status === 'PARTIALLY_RECEIVED') && canCreateGrn"
               @click="createGoodsReceipt(detail.order)"
               class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-semibold transition-colors"
             >
               Tạo phiếu nhận hàng (GRN)
             </button>
             <button
-              v-if="detail.order.status === 'PARTIALLY_RECEIVED'"
+              v-if="detail.order.status === 'PARTIALLY_RECEIVED' && canUpdate"
               @click="closeOrder(detail.order)"
               class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-semibold transition-colors"
             >
@@ -711,7 +714,7 @@
 
     <!-- ===== Supplier Confirmation / Quote / Reject Modal ===== -->
     <div
-      v-if="supplierModal.isOpen && supplierModal.order"
+      v-if="supplierModal.isOpen && supplierModal.order && canUpdate"
       class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 bg-slate-900/40 backdrop-blur-xs"
       @click.self="closeSupplierModal"
     >
@@ -944,7 +947,17 @@ import purchaseOrderService, { poStatusMeta } from '../services/purchaseOrderSer
 import goodsReceiptService from '../services/goodsReceiptService.js'
 import supplierService from '../services/supplierService.js'
 import { supplierItemService } from '../services/supplierItemService.js'
+import { usePermissions } from '../composables/usePermissions.js'
 import { formatCurrency } from '../utils/shop.js'
+
+const { hasPermission } = usePermissions()
+const canCreate = computed(() => hasPermission('PURCHASE_ORDER_CREATE'))
+const canUpdate = computed(() => hasPermission('PURCHASE_ORDER_UPDATE'))
+const canSubmit = computed(() => hasPermission('PURCHASE_ORDER_SUBMIT'))
+const canApprove = computed(() => hasPermission('PURCHASE_ORDER_APPROVE'))
+const canCancel = computed(() => hasPermission('PURCHASE_ORDER_CANCEL'))
+const canCreateGrn = computed(() => hasPermission('GOODS_RECEIPT_CREATE'))
+const canViewSuppliers = computed(() => hasPermission('SUPPLIER_VIEW'))
 
 const orders = ref([])
 const suppliers = ref([])
@@ -1114,6 +1127,10 @@ async function fetchOrders() {
 }
 
 async function fetchSuppliers() {
+  if (!canViewSuppliers.value) {
+    suppliers.value = []
+    return
+  }
   try {
     suppliers.value = await supplierService.getSuppliers()
   } catch (err) {
@@ -1140,7 +1157,7 @@ function applySupplierItemPrice(item) {
 watch(() => form.supplierId, async (newId) => {
   priceHistory.open = false
   priceHistory.rows = []
-  if (!newId) {
+  if (!newId || !canViewSuppliers.value) {
     supplierItems.value = []
     return
   }
@@ -1177,6 +1194,7 @@ function resetForm() {
 }
 
 function openCreateModal() {
+  if (!canCreate.value) return
   resetForm()
   modal.isEdit = false
   modal.editingId = null
@@ -1185,6 +1203,7 @@ function openCreateModal() {
 }
 
 async function openEditModal(po) {
+  if (!canUpdate.value) return
   resetForm()
   modal.isEdit = true
   modal.editingId = po.id
@@ -1253,6 +1272,7 @@ function validateForm() {
 }
 
 async function submitForm() {
+  if (modal.isEdit ? !canUpdate.value : !canCreate.value) return
   if (!validateForm()) return
 
   submitting.value = true
@@ -1316,6 +1336,7 @@ async function togglePriceHistory() {
 }
 
 async function submitOrder(po) {
+  if (!canSubmit.value) return
   if (!window.confirm(`Trình duyệt nội bộ đơn ${po.orderCode}?`)) return
   try {
     await purchaseOrderService.submit(po.id)
@@ -1330,6 +1351,7 @@ async function submitOrder(po) {
 }
 
 async function approveOrder(po) {
+  if (!canApprove.value) return
   if (!window.confirm(`Duyệt nội bộ đơn ${po.orderCode}? Đơn vượt ngưỡng sẽ yêu cầu phê duyệt; đạt chuẩn sẽ chuyển sang Chờ xác nhận từ NCC.`)) return
   try {
     await purchaseOrderService.approve(po.id)
@@ -1351,6 +1373,7 @@ async function approveOrder(po) {
 }
 
 async function openSupplierModal(po) {
+  if (!canUpdate.value) return
   supplierModal.error = ''
   supplierModal.note = ''
   supplierModal.responseType = 'CONFIRM'
@@ -1405,6 +1428,7 @@ function removeDeliveryBatch(index) {
 }
 
 async function submitSupplierResponse() {
+  if (!canUpdate.value) return
   if (!supplierModal.order) return
   supplierModal.error = ''
 
@@ -1473,6 +1497,7 @@ async function submitSupplierResponse() {
 }
 
 async function closeOrder(po) {
+  if (!canUpdate.value) return
   if (!window.confirm(`Đóng sớm đơn ${po.orderCode}? Phần chưa giao sẽ không tạo phiếu nhận hàng tiếp.`)) return
   try {
     await purchaseOrderService.updateStatus(po.id, 'CLOSED')
@@ -1485,6 +1510,7 @@ async function closeOrder(po) {
 }
 
 async function cancelOrder(po) {
+  if (!canCancel.value) return
   const reason = window.prompt(`Nhập lý do huỷ đơn ${po.orderCode}:`, '')
   if (reason === null) return
   if (!reason.trim()) {
@@ -1504,6 +1530,7 @@ async function cancelOrder(po) {
 }
 
 async function createGoodsReceipt(po, deliveryId = null) {
+  if (!canCreateGrn.value) return
   const confirmText = deliveryId
     ? `Tạo phiếu nhận hàng (GRN) cho đợt giao đã chọn của đơn ${po.orderCode}?`
     : `Tạo phiếu nhận hàng (GRN) cho đơn ${po.orderCode}?`
@@ -1519,6 +1546,7 @@ async function createGoodsReceipt(po, deliveryId = null) {
 }
 
 async function deleteOrder(po) {
+  if (!canUpdate.value) return
   if (!window.confirm(`Xoá vĩnh viễn đơn ${po.orderCode}? Chỉ đơn Bản nháp/Đã huỷ mới xoá được.`)) return
 
   try {

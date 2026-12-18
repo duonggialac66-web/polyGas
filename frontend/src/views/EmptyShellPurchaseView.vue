@@ -22,7 +22,7 @@
 
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
       <!-- Form tạo phiếu mua vỏ -->
-      <div class="lg:col-span-1 bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
+      <div v-if="canCreate" class="lg:col-span-1 bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
         <div class="px-4 py-3 border-b border-slate-100 bg-slate-50">
           <h3 class="text-sm font-bold text-slate-900">Tạo Phiếu Mua Vỏ Mới</h3>
           <p class="text-[11px] text-slate-500 mt-0.5">Số lượng &gt; 0, đơn giá &ge; 0. Còn nợ phải chọn NCC.</p>
@@ -61,7 +61,7 @@
             <p v-if="errors.inventory" class="text-[11px] text-rose-600 mt-1 font-medium">{{ errors.inventory }}</p>
           </div>
 
-          <div>
+          <div v-if="hasPermission('SUPPLIER_VIEW')">
             <label class="block text-xs font-semibold text-slate-700 mb-1">Nhà Cung Cấp (tùy chọn nếu trả đủ)</label>
             <select
               v-model="form.supplierId"
@@ -72,6 +72,9 @@
             </select>
             <p v-if="supplierLoadError" class="text-[11px] text-amber-600 mt-1">{{ supplierLoadError }}</p>
           </div>
+          <p v-else class="text-[11px] text-amber-600">
+            Bạn không có quyền xem danh sách nhà cung cấp — chỉ có thể ghi nhận phiếu đã trả đủ.
+          </p>
 
           <div class="grid grid-cols-2 gap-2.5">
             <div>
@@ -160,7 +163,7 @@
       </div>
 
       <!-- Lịch sử phiếu mua vỏ -->
-      <div class="lg:col-span-2 space-y-4">
+      <div class="space-y-4" :class="canCreate ? 'lg:col-span-2' : 'lg:col-span-3'">
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div class="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs">
             <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Tổng chi phí mua vỏ</div>
@@ -186,7 +189,7 @@
               Đến ngày
               <input v-model="filters.toDate" @change="loadPurchases" type="date" class="px-2 py-1.5 text-xs font-medium bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-slate-800" />
             </label>
-            <label class="flex flex-col gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500 flex-1">
+            <label v-if="hasPermission('SUPPLIER_VIEW')" class="flex flex-col gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500 flex-1">
               Nhà cung cấp
               <select v-model="filters.supplierId" @change="loadPurchases" class="px-2 py-1.5 text-xs font-medium bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-slate-800">
                 <option value="">Tất cả NCC</option>
@@ -257,6 +260,10 @@ import EmployeeLayout from '../components/layout/EmployeeLayout.vue'
 import { inventoryService } from '../services/inventoryService.js'
 import supplierService from '../services/supplierService.js'
 import emptyShellPurchaseService from '../services/emptyShellPurchaseService.js'
+import { usePermissions } from '../composables/usePermissions.js'
+
+const { hasPermission, hasAnyPermission } = usePermissions()
+const canCreate = computed(() => hasAnyPermission(['GOODS_RECEIPT_CREATE', 'INVENTORY_ADJUST_APPROVE']))
 
 const inventories = ref([])
 const suppliers = ref([])
@@ -322,6 +329,11 @@ function invoiceStatusClass(status) {
 
 async function loadInventories() {
   inventoryLoadError.value = ''
+  // Chỉ gọi API kho khi có quyền INVENTORY_VIEW; thiếu quyền thì dùng ô nhập tay loại bình.
+  if (!hasPermission('INVENTORY_VIEW')) {
+    inventories.value = []
+    return
+  }
   try {
     const res = await inventoryService.getInventories()
     inventories.value = res?.data || []
@@ -333,11 +345,16 @@ async function loadInventories() {
 
 async function loadSuppliers() {
   supplierLoadError.value = ''
+  // Chỉ gọi API NCC khi có quyền SUPPLIER_VIEW; thiếu quyền thì ẩn chọn NCC.
+  if (!hasPermission('SUPPLIER_VIEW')) {
+    suppliers.value = []
+    return
+  }
   try {
     suppliers.value = await supplierService.getSuppliers({ activeOnly: true })
   } catch (err) {
     suppliers.value = []
-    supplierLoadError.value = 'Không tải được danh sách NCC (thiếu quyền SUPPLIER_VIEW). Có thể mua lẻ trả đủ không cần NCC.'
+    supplierLoadError.value = 'Không tải được danh sách NCC. Có thể mua lẻ trả đủ không cần NCC.'
   }
 }
 
@@ -387,8 +404,11 @@ function validateForm() {
   } else if (paid > totalAmount.value + 0.01) {
     errs.paidAmount = 'Số tiền đã trả không được vượt quá thành tiền'
   }
-  if (debtAmount.value > 0 && !form.supplierId) {
+  if (debtAmount.value > 0 && hasPermission('SUPPLIER_VIEW') && !form.supplierId) {
     errs.general = 'Còn nợ nhà cung cấp, vui lòng chọn nhà cung cấp'
+  }
+  if (debtAmount.value > 0 && !hasPermission('SUPPLIER_VIEW')) {
+    errs.paidAmount = 'Bạn không có quyền chọn nhà cung cấp — vui lòng nhập đã trả đủ thành tiền'
   }
   errors.value = errs
   return Object.keys(errs).length === 0
@@ -396,6 +416,10 @@ function validateForm() {
 
 async function submitPurchase() {
   successMessage.value = ''
+  if (!canCreate.value) {
+    errors.value = { general: 'Bạn không có quyền ghi nhận phiếu mua vỏ.' }
+    return
+  }
   if (!validateForm()) return
 
   let containerType = form.containerType.trim()

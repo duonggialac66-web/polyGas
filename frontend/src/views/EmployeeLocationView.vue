@@ -96,7 +96,7 @@
             </div>
 
             <div class="ml-auto flex items-center gap-2">
-              <label class="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-600 cursor-pointer">
+              <label v-if="canViewOrders" class="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-600 cursor-pointer">
                 <input v-model="showOrders" type="checkbox" class="accent-slate-900" />
                 <span>Điểm giao hàng</span>
               </label>
@@ -155,6 +155,7 @@
             </div>
             <div class="flex items-center gap-2 shrink-0">
               <router-link
+                v-if="canOpenOrdersPage"
                 to="/orders"
                 class="px-2.5 py-1.5 text-[11px] font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-md transition-colors"
               >
@@ -168,7 +169,7 @@
         </div>
 
         <!-- ===== Ghim vị trí của tôi ===== -->
-        <div class="bg-white rounded-xl border border-slate-200 shadow-2xs">
+        <div v-if="canUpdateLocation" class="bg-white rounded-xl border border-slate-200 shadow-2xs">
           <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
             <div class="flex items-center gap-2">
               <ShopIcon name="mapPin" size="sm" class="text-slate-700" />
@@ -331,6 +332,12 @@ import employeeLocationService, {
 } from '../services/employeeLocationService.js'
 import customerOrderService, { orderStatusMeta } from '../services/customerOrderService.js'
 import { formatDateTime } from '../utils/shop.js'
+import { usePermissions } from '../composables/usePermissions.js'
+
+const { hasPermission, hasAnyPermission } = usePermissions()
+const canUpdateLocation = computed(() => hasPermission('EMPLOYEE_LOCATION_UPDATE'))
+const canViewOrders = computed(() => hasAnyPermission(['SALES_ORDER_VIEW', 'DRIVER_OWN_DELIVERIES_VIEW', 'COD_VIEW']))
+const canOpenOrdersPage = computed(() => hasPermission('SALES_ORDER_VIEW'))
 
 const POLL_SECONDS = 20
 const STALE_MINUTES = 10
@@ -484,6 +491,10 @@ async function fetchLocations(silent = false) {
 }
 
 async function fetchOrders(silent = false) {
+  if (!canViewOrders.value) {
+    orders.value = []
+    return
+  }
   try {
     orders.value = await customerOrderService.getOrders()
   } catch (error) {
@@ -557,6 +568,7 @@ function useCurrentPosition() {
 }
 
 async function submitPin() {
+  if (!canUpdateLocation.value) return
   const lat = Number(pinForm.lat)
   const lng = Number(pinForm.lng)
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
@@ -600,7 +612,7 @@ onMounted(async () => {
 
   pollTimer = setInterval(() => {
     fetchLocations(true)
-    if (showOrders.value) fetchOrders(true)
+    if (showOrders.value && canViewOrders.value) fetchOrders(true)
   }, POLL_SECONDS * 1000)
   tickTimer = setInterval(() => { secondsAgo.value += 1 }, 1000)
 })

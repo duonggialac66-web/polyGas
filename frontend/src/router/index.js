@@ -65,6 +65,9 @@ function homeForRole() {
   if (hasPermission('INVENTORY_VIEW')) return { name: 'Inventory' }
   if (hasPermission('CUSTOMER_VIEW')) return { name: 'Customers' }
   if (hasPermission('EXPENSE_MANAGE')) return { name: 'Expenses' }
+  if (hasPermission('COD_VIEW')) return { name: 'CodReconciliation' }
+  if (hasPermission('SUPPLIER_PAYABLE_VIEW')) return { name: 'SupplierInvoices' }
+  if (hasPermission('DELIVERY_REPORT_VIEW')) return { name: 'AdminDeliveryReports' }
   // Trang an toàn, không yêu cầu quyền riêng
   return { name: 'Notifications' }
 }
@@ -159,7 +162,11 @@ const routes = [
     path: '/supplier-debts',
     name: 'SupplierDebts',
     component: SupplierDebtView,
-    meta: { title: 'Sổ Công Nợ Vỏ Nhà Cung Cấp - PolyGas Enterprise', requiresAuth: true, permission: 'SUPPLIER_PAYABLE_VIEW' }
+    meta: {
+      title: 'Sổ Công Nợ Vỏ Nhà Cung Cấp - PolyGas Enterprise',
+      requiresAuth: true,
+      permissions: ['SUPPLIER_PAYABLE_VIEW', 'CYLINDER_MOVEMENT_VIEW']
+    }
   },
   {
     path: '/purchase-orders',
@@ -225,13 +232,13 @@ const routes = [
     path: '/locations',
     name: 'EmployeeLocations',
     component: EmployeeLocationView,
-    meta: { title: 'Bản Đồ Vị Trí Shipper - PolyGas Enterprise', requiresAuth: true, roles: STAFF_ROLES }
+    meta: { title: 'Bản Đồ Vị Trí Shipper - PolyGas Enterprise', requiresAuth: true, permission: 'EMPLOYEE_LOCATION_VIEW' }
   },
   {
     path: '/profile',
     name: 'Profile',
     component: ProfileView,
-    meta: { title: 'Hồ Sơ Cá Nhân - PolyGas Enterprise', requiresAuth: true, roles: STAFF_ROLES }
+    meta: { title: 'Hồ Sơ Cá Nhân - PolyGas Enterprise', requiresAuth: true }
   },
   {
     path: '/debts',
@@ -276,7 +283,7 @@ const routes = [
     meta: {
       title: 'Mua Vỏ Bình Rỗng - PolyGas Enterprise',
       requiresAuth: true,
-      permissions: ['INVENTORY_VIEW', 'EXPENSE_MANAGE', 'SUPPLIER_PAYABLE_VIEW', 'GOODS_RECEIPT_CREATE', 'INVENTORY_ADJUST_APPROVE']
+      permissions: ['GOODS_RECEIPT_CREATE', 'INVENTORY_ADJUST_APPROVE', 'SUPPLIER_PAYABLE_VIEW']
     }
   },
   {

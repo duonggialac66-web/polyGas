@@ -11,12 +11,14 @@
       </div>
       <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
         <router-link
+          v-if="canViewEmptyShell"
           to="/empty-shell-purchases"
           class="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold rounded-lg shadow-2xs transition-colors"
         >
           Mua vỏ NCC
         </router-link>
         <button
+          v-if="canCreate"
           @click="openCreateModal"
           class="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg shadow-2xs transition-colors"
         >
@@ -132,7 +134,7 @@
     </div>
 
     <!-- Create GRN Modal -->
-    <div v-if="createModal.isOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs" @click.self="createModal.isOpen = false">
+    <div v-if="createModal.isOpen && canCreate" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs" @click.self="createModal.isOpen = false">
       <div class="bg-white w-full max-w-lg rounded-xl shadow-lg border border-slate-200">
         <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
           <h3 class="text-sm font-bold text-slate-900 uppercase tracking-tight">Tạo Phiếu Nhận Hàng Từ Đơn NCC</h3>
@@ -286,13 +288,13 @@
                     <!-- Counting -->
                     <td class="py-2 px-2 text-center">
                       <input
-                        v-if="detail.grn.status === 'DRAFT' || detail.grn.status === 'COUNTING'"
+                        v-if="(detail.grn.status === 'DRAFT' || detail.grn.status === 'COUNTING') && canCount"
                         v-model.number="countForm[item.inventoryId]"
                         type="number"
                         min="0"
                         class="w-20 px-2 py-1 border border-slate-300 rounded text-center font-mono focus:outline-none focus:border-slate-800"
                       />
-                      <span v-else class="font-mono font-bold text-slate-900">{{ item.actualQuantity }}</span>
+                      <span v-else class="font-mono font-bold text-slate-900">{{ item.actualQuantity ?? '—' }}</span>
                     </td>
 
                     <td class="py-2 px-2 text-center font-mono text-emerald-700 font-bold">{{ item.goodQuantity ?? '—' }}</td>
@@ -326,7 +328,7 @@
           </div>
 
           <!-- Inspect form (COUNTING) -->
-          <div v-if="detail.grn.status === 'COUNTING'" class="rounded-xl border border-sky-200 bg-sky-50/40 p-3 space-y-2.5">
+          <div v-if="detail.grn.status === 'COUNTING' && canInspect" class="rounded-xl border border-sky-200 bg-sky-50/40 p-3 space-y-2.5">
             <p class="font-semibold text-sky-800">
               Biên bản kiểm nhận hàng NCC: phân loại Đạt chuẩn + Hỏng + Sai yêu cầu = Thực nhận; Trả lại NCC ≤ Hỏng + Sai YC; nhập vỏ đổi trả và vỏ thiếu ghi nợ.
             </p>
@@ -434,25 +436,32 @@
 
         <div class="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-end gap-2">
           <router-link
+            v-if="canViewEmptyShell"
             to="/empty-shell-purchases"
             class="px-3.5 py-1.5 bg-violet-50 hover:bg-violet-100 border border-violet-200 text-violet-800 text-xs font-semibold rounded-lg transition-colors"
           >
             Mua vỏ NCC
           </router-link>
-          <template v-if="detail.grn.status === 'DRAFT' || detail.grn.status === 'COUNTING'">
-            <button @click="saveCount" :disabled="detail.submitting" class="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-semibold rounded-lg">
-              {{ detail.submitting ? 'Đang lưu...' : 'Lưu Kiểm Đếm' }}
-            </button>
-          </template>
-          <template v-if="detail.grn.status === 'COUNTING'">
-            <button @click="saveInspect" :disabled="detail.submitting" class="px-3.5 py-1.5 bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white text-xs font-semibold rounded-lg">
-              {{ detail.submitting ? 'Đang lưu...' : 'Lưu Kiểm Tra Chất Lượng' }}
-            </button>
-          </template>
-          <button v-if="detail.grn.status === 'INSPECTED'" @click="confirmGrn" :disabled="detail.submitting" class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold rounded-lg">
+          <button
+            v-if="canCount && (detail.grn.status === 'DRAFT' || detail.grn.status === 'COUNTING')"
+            @click="saveCount"
+            :disabled="detail.submitting"
+            class="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-semibold rounded-lg"
+          >
+            {{ detail.submitting ? 'Đang lưu...' : 'Lưu Kiểm Đếm' }}
+          </button>
+          <button
+            v-if="canInspect && detail.grn.status === 'COUNTING'"
+            @click="saveInspect"
+            :disabled="detail.submitting"
+            class="px-3.5 py-1.5 bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white text-xs font-semibold rounded-lg"
+          >
+            {{ detail.submitting ? 'Đang lưu...' : 'Lưu Kiểm Tra Chất Lượng' }}
+          </button>
+          <button v-if="canConfirm && detail.grn.status === 'INSPECTED'" @click="confirmGrn" :disabled="detail.submitting" class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold rounded-lg">
             {{ detail.submitting ? 'Đang xác nhận...' : 'Xác Nhận Nhập Kho' }}
           </button>
-          <template v-if="!isTerminal(detail.grn.status)">
+          <template v-if="canCreate && !isTerminal(detail.grn.status)">
             <input v-model="cancelReason" type="text" placeholder="Lý do hủy (nếu hủy)..." class="px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs w-48" />
             <button @click="cancelGrn" :disabled="detail.submitting" class="px-3 py-1.5 bg-white hover:bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold rounded-lg">Hủy Phiếu</button>
           </template>
@@ -461,7 +470,7 @@
       </div>
     </div>
     <!-- Shell Decision Modal: Mua vỏ hay ghi nợ vỏ NCC -->
-    <div v-if="shellDecisionModal.isOpen" class="fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto p-4 bg-slate-900/50 backdrop-blur-xs">
+    <div v-if="shellDecisionModal.isOpen && canInspect" class="fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto p-4 bg-slate-900/50 backdrop-blur-xs">
       <div class="bg-white w-full max-w-xl rounded-xl shadow-xl border border-slate-200 my-8">
         <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-amber-50">
           <div>
@@ -567,7 +576,17 @@ import EmployeeLayout from '../components/layout/EmployeeLayout.vue'
 import goodsReceiptService, { grnStatusMeta } from '../services/goodsReceiptService.js'
 import purchaseOrderService, { poStatusMeta } from '../services/purchaseOrderService.js'
 import supplierService from '../services/supplierService.js'
+import { usePermissions } from '../composables/usePermissions.js'
 import { formatCurrency } from '../utils/shop.js'
+
+const { hasPermission, hasAnyPermission } = usePermissions()
+const canCreate = computed(() => hasPermission('GOODS_RECEIPT_CREATE'))
+const canCount = computed(() => hasPermission('GOODS_RECEIPT_COUNT'))
+const canInspect = computed(() => hasPermission('GOODS_RECEIPT_INSPECT'))
+const canConfirm = computed(() => hasPermission('GOODS_RECEIPT_CONFIRM'))
+const canViewEmptyShell = computed(() => hasAnyPermission([
+  'GOODS_RECEIPT_CREATE', 'INVENTORY_ADJUST_APPROVE', 'SUPPLIER_PAYABLE_VIEW'
+]))
 
 const route = useRoute()
 const loading = ref(false)
@@ -674,14 +693,23 @@ async function fetchReceipts() {
 }
 
 async function fetchSuppliers() {
+  if (!hasPermission('SUPPLIER_VIEW')) {
+    suppliers.value = []
+    return
+  }
   try { suppliers.value = await supplierService.getSuppliers() } catch (e) { suppliers.value = [] }
 }
 
 async function fetchPurchaseOrders() {
+  if (!hasPermission('PURCHASE_ORDER_VIEW')) {
+    purchaseOrders.value = []
+    return
+  }
   try { purchaseOrders.value = await purchaseOrderService.getPurchaseOrders() } catch (e) { purchaseOrders.value = [] }
 }
 
 function openCreateModal() {
+  if (!canCreate.value) return
   createModal.purchaseOrderId = route.query.purchaseOrderId ? String(route.query.purchaseOrderId) : ''
   createModal.deliveryId = route.query.deliveryId ? String(route.query.deliveryId) : ''
   createModal.isOpen = true
@@ -689,6 +717,7 @@ function openCreateModal() {
 }
 
 async function submitCreate() {
+  if (!canCreate.value) return
   if (!createModal.purchaseOrderId) return
   createModal.submitting = true
   try {
@@ -749,6 +778,7 @@ function closeDetail() {
 }
 
 async function saveCount() {
+  if (!canCount.value) return
   if (!detail.grn) return
   detail.submitting = true
   detail.actionError = ''
@@ -768,6 +798,7 @@ async function saveCount() {
 }
 
 function saveInspect() {
+  if (!canInspect.value) return
   if (!detail.grn) return
   detail.actionError = ''
   if (shellDecisionItems.value.length === 0) {
@@ -779,6 +810,7 @@ function saveInspect() {
 }
 
 function confirmShellDecision() {
+  if (!canInspect.value) return
   if (!detail.grn) return
   shellDecisionModal.error = ''
   for (const row of shellDecisionItems.value) {
@@ -805,6 +837,7 @@ function confirmShellDecision() {
 }
 
 async function submitInspect() {
+  if (!canInspect.value) return
   if (!detail.grn) return
   detail.submitting = true
   detail.actionError = ''
@@ -837,6 +870,7 @@ async function submitInspect() {
 }
 
 async function confirmGrn() {
+  if (!canConfirm.value) return
   if (!detail.grn) return
   const shortQty = Number(detail.grn.totalShortQuantity) || 0
   const extra = shortQty > 0
@@ -866,6 +900,7 @@ async function confirmGrn() {
 }
 
 async function cancelGrn() {
+  if (!canCreate.value) return
   if (!detail.grn) return
   if (!window.confirm(`Hủy phiếu nhận hàng ${detail.grn.receiptCode}?`)) return
   detail.submitting = true
