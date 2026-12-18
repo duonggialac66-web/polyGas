@@ -2,6 +2,7 @@ package poly.duantn.service.impl;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import poly.duantn.dto.*;
@@ -207,12 +208,22 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
         CustomerOrderStatus currentStatus = order.getStatus();
         CustomerOrderStatus nextStatus = request.getStatus();
 
-        // P0-3: chốt đơn chỉ được đi qua OrderCompletionService (PUT /{id}/complete)
-        // để đảm bảo duy nhất một đường trừ tồn / cộng vỏ / ghi phiếu giao gas.
+        // P0-3: bắt đầu giao (DELIVERING) và chốt đơn (COMPLETED/FAILED) chỉ đi qua luồng Shipper (accept / complete)
+        if (nextStatus == CustomerOrderStatus.DELIVERING) {
+            throw new BadRequestException(
+                    "Không thể bắt đầu giao qua API đổi trạng thái. Chỉ nhân viên giao hàng được phân công mới được phép bắt đầu giao."
+            );
+        }
         if (nextStatus == CustomerOrderStatus.COMPLETED
                 || nextStatus == CustomerOrderStatus.FAILED) {
             throw new BadRequestException(
                     "Không thể chốt đơn qua API đổi trạng thái. Vui lòng dùng chức năng hoàn thành đơn hàng của shipper."
+            );
+        }
+        if (currentStatus == CustomerOrderStatus.DELIVERING
+                && nextStatus == CustomerOrderStatus.CANCELLED) {
+            throw new BadRequestException(
+                    "Đơn hàng đang được shipper giao, không thể hủy ở trạng thái này"
             );
         }
 
@@ -306,12 +317,12 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
     @Override
     @Transactional
     public void deleteOrder(UUID id, String currentUsername, boolean isStaff) {
+        if (isStaff) {
+            throw new AccessDeniedException("Quản trị viên và nhân viên không được phép xóa đơn đặt gas của khách hàng ở bất kỳ trạng thái nào");
+        }
         CustomerOrderEntity order = customerOrderRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Đơn đặt hàng", "id", id));
-        verifyOrderAccess(order, currentUsername, isStaff);
-        if (isStaff) {
-            verifyStaffDataScope(order);
-        }
+        verifyOrderAccess(order, currentUsername, false);
 
         if (order.getStatus() != CustomerOrderStatus.QUOTE_REQUESTED
                 && order.getStatus() != CustomerOrderStatus.PENDING
