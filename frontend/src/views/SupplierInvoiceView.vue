@@ -107,7 +107,10 @@
                   <div class="text-[10px] text-slate-500 font-mono">{{ formatDate(inv.invoiceDate) }}</div>
                 </td>
                 <td class="py-3 px-4 font-semibold text-slate-800">{{ inv.supplierName || '—' }}</td>
-                <td class="py-3 px-4 font-mono text-slate-600">{{ inv.goodsReceiptCode || '—' }}</td>
+                <td class="py-3 px-4 font-mono text-slate-600">
+                  <div>{{ inv.goodsReceiptCode || '—' }}</div>
+                  <div v-if="inv.emptyShellPurchaseCode" class="text-[10px] font-sans font-semibold text-violet-700">Mua vỏ: {{ inv.emptyShellPurchaseCode }}</div>
+                </td>
                 <td class="py-3 px-4 text-right font-mono text-slate-700">{{ formatCurrency(inv.subtotal) }}</td>
                 <td class="py-3 px-4 text-right font-mono text-amber-700">{{ formatCurrency(inv.vatAmount) }}</td>
                 <td class="py-3 px-4 text-right font-mono font-bold text-slate-900">{{ formatCurrency(inv.totalAmount) }}</td>
@@ -267,7 +270,7 @@
               <h3 class="text-sm font-bold text-slate-900 font-mono">{{ detail.invoice.invoiceNumber }}</h3>
               <span class="inline-flex rounded border px-2 py-0.5 text-[10px] font-semibold" :class="supplierInvoiceStatusMeta(detail.invoice.status).classes">{{ detail.invoice.statusLabel || supplierInvoiceStatusMeta(detail.invoice.status).label }}</span>
             </div>
-            <p class="text-[11px] text-slate-500 mt-0.5">{{ detail.invoice.supplierName || '—' }} · Ngày HĐ {{ formatDate(detail.invoice.invoiceDate) }}<span v-if="detail.invoice.goodsReceiptCode"> · GRN {{ detail.invoice.goodsReceiptCode }}</span></p>
+            <p class="text-[11px] text-slate-500 mt-0.5">{{ detail.invoice.supplierName || '—' }} · Ngày HĐ {{ formatDate(detail.invoice.invoiceDate) }}<span v-if="detail.invoice.goodsReceiptCode"> · GRN {{ detail.invoice.goodsReceiptCode }}</span><span v-if="detail.invoice.emptyShellPurchaseCode" class="text-violet-700 font-semibold"> · Mua vỏ {{ detail.invoice.emptyShellPurchaseCode }}</span></p>
           </div>
           <button @click="closeDetail" class="text-slate-400 hover:text-slate-600">✕</button>
         </div>

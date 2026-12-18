@@ -36,6 +36,7 @@ const InventoryHistoryView = () => import('../views/InventoryHistoryView.vue')
 const GoodsReceiptView = () => import('../views/GoodsReceiptView.vue')
 const CodReconciliationView = () => import('../views/CodReconciliationView.vue')
 const CylinderDebtView = () => import('../views/CylinderDebtView.vue')
+const EmptyShellPurchaseView = () => import('../views/EmptyShellPurchaseView.vue')
 const SupplierInvoiceView = () => import('../views/SupplierInvoiceView.vue')
 const ApprovalsView = () => import('../views/ApprovalsView.vue')
 const RolesView = () => import('../views/RolesView.vue')
@@ -269,6 +270,16 @@ const routes = [
     meta: { title: 'Công Nợ Vỏ Bình Khách Hàng - PolyGas Enterprise', requiresAuth: true, permission: 'CYLINDER_MOVEMENT_VIEW' }
   },
   {
+    path: '/empty-shell-purchases',
+    name: 'EmptyShellPurchases',
+    component: EmptyShellPurchaseView,
+    meta: {
+      title: 'Mua Vỏ Bình Rỗng - PolyGas Enterprise',
+      requiresAuth: true,
+      permissions: ['INVENTORY_VIEW', 'EXPENSE_MANAGE', 'SUPPLIER_PAYABLE_VIEW', 'GOODS_RECEIPT_CREATE', 'INVENTORY_ADJUST_APPROVE']
+    }
+  },
+  {
     path: '/supplier-invoices',
     name: 'SupplierInvoices',
     component: SupplierInvoiceView,
@@ -360,10 +371,14 @@ router.beforeEach(async (to, from, next) => {
   }
 
   // Route giới hạn quyền (permission-based access control) — hoàn toàn theo quyền được cấp
-  if (to.meta && to.meta.permission) {
-    const requiredPermission = to.meta.permission
-    if (!hasPermission(requiredPermission)) {
-      console.warn(`Access denied: missing permission ${requiredPermission}`)
+  // Hỗ trợ meta.permissions (OR nhiều quyền) và meta.permission (một quyền)
+  const requiredPermissions = to.meta?.permissions?.length
+    ? to.meta.permissions
+    : (to.meta?.permission ? [to.meta.permission] : null)
+  if (requiredPermissions) {
+    const allowed = requiredPermissions.some(permission => hasPermission(permission))
+    if (!allowed) {
+      console.warn(`Access denied: missing permission ${requiredPermissions.join(' | ')}`)
       // Thiếu quyền → chuyển tới trang 403 thay vì quay về trang mặc định.
       // Trang mặc định có thể trùng với chính trang bị từ chối → gây vòng lặp vô hạn.
       return next({ name: 'Forbidden', query: { redirect: to.fullPath } })

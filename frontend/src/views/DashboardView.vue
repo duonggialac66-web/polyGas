@@ -46,8 +46,8 @@
         <div>
           <h3 class="text-sm font-bold text-slate-900 uppercase tracking-tight">Tổng Hợp Doanh Nghiệp &amp; Tài Chính</h3>
           <p class="text-xs text-slate-500 mt-0.5">
-            Nguồn: /dashboard/summary và /dashboard/financial
-            <span v-if="dashboardSummary?.period" class="ml-1 font-mono text-slate-600">· Kỳ: {{ dashboardSummary.period }}</span>
+            Nguồn: /dashboard/summary và /dashboard/financial · Tổng toàn thời gian &amp; tháng
+            <span v-if="reportMonthLabel" class="ml-1 font-mono text-slate-600">· {{ reportMonthLabel }}</span>
           </p>
         </div>
       </div>
@@ -79,91 +79,145 @@
         </div>
       </div>
 
-      <div v-if="dashboardSummary?.financial" class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
-        <div class="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
-          <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Chi phí (kỳ)</div>
-          <div class="mt-1 font-mono font-bold text-slate-900">
-            <span v-if="dashboardSummary.financial.maskedCost" class="text-slate-400">*** Đã ẩn (thiếu quyền COST_VIEW)</span>
-            <span v-else>{{ formatCurrency(dashboardSummary.financial.totalCost) }}</span>
-          </div>
-        </div>
-        <div class="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
-          <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Lợi nhuận gộp</div>
-          <div class="mt-1 font-mono font-bold text-slate-900">
-            <span v-if="dashboardSummary.financial.maskedProfit" class="text-slate-400">*** Đã ẩn (thiếu quyền PROFIT_VIEW)</span>
-            <span v-else>{{ formatCurrency(dashboardSummary.financial.grossProfit) }}</span>
-          </div>
-        </div>
-      </div>
-
       <div v-if="financialError" class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
         {{ financialError }}
       </div>
 
-      <div v-else-if="hasFinancialData" class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div class="rounded-lg border border-slate-200 p-3">
-          <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Doanh thu</div>
-          <div class="text-base font-bold font-mono text-slate-900 mt-1">{{ formatCurrency(financialData.revenue) }}</div>
+      <div v-else-if="hasFinancialData" class="space-y-4">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          <!-- Tổng toàn thời gian -->
+          <div class="rounded-xl border border-slate-200 p-3.5">
+            <div class="flex flex-wrap items-center justify-between gap-1 mb-2">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-slate-600">Tổng toàn thời gian</div>
+              <span class="text-[10px] font-mono text-slate-400">
+                {{ financialData.deliveryCount ?? 0 }} phiếu giao · {{ financialData.deliveredQuantity ?? 0 }} bình
+              </span>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <div class="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Doanh thu</div>
+                <div class="text-lg font-bold font-mono text-emerald-700 mt-0.5">{{ formatCurrency(financialData.revenue) }}</div>
+              </div>
+              <div>
+                <div class="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Tổng chi phí</div>
+                <div class="text-lg font-bold font-mono text-rose-700 mt-0.5">
+                  <span v-if="financialData.maskedCost" class="text-slate-400 text-xs">*** Đã ẩn (thiếu COST_VIEW)</span>
+                  <span v-else>{{ formatCurrency(financialData.totalExpense) }}</span>
+                </div>
+              </div>
+              <div>
+                <div class="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Lợi nhuận gộp</div>
+                <div class="text-base font-bold font-mono mt-0.5" :class="profitClass(financialData.grossProfit)">
+                  <span v-if="financialData.maskedProfit || financialData.grossProfit === null" class="text-slate-400 text-xs">*** Đã ẩn (thiếu PROFIT_VIEW)</span>
+                  <span v-else>{{ formatCurrency(financialData.grossProfit) }}</span>
+                </div>
+              </div>
+              <div>
+                <div class="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Lợi nhuận ròng</div>
+                <div class="text-base font-bold font-mono mt-0.5" :class="profitClass(financialData.netProfit)">
+                  <span v-if="financialData.maskedProfit || financialData.netProfit === null" class="text-slate-400 text-xs">*** Đã ẩn (thiếu PROFIT_VIEW)</span>
+                  <span v-else>{{ formatCurrency(financialData.netProfit) }}</span>
+                </div>
+              </div>
+            </div>
+            <div class="mt-3 pt-2 border-t border-slate-100 flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-slate-500">
+              <span>Giá vốn (COGS): <strong class="font-mono" :class="financialData.maskedCost ? 'text-slate-400' : 'text-slate-700'">{{ financialData.maskedCost ? '***' : formatCurrency(financialData.cogs) }}</strong></span>
+              <span>Chi phí vận hành: <strong class="font-mono" :class="financialData.maskedCost ? 'text-slate-400' : 'text-slate-700'">{{ financialData.maskedCost ? '***' : formatCurrency(financialData.operatingExpense) }}</strong></span>
+              <span>Mua vỏ: <strong class="font-mono" :class="financialData.maskedCost ? 'text-slate-400' : 'text-slate-700'">{{ financialData.maskedCost ? '***' : formatCurrency(financialData.shellPurchaseCost) }}</strong></span>
+              <span>Hóa đơn NCC: <strong class="font-mono" :class="financialData.maskedCost ? 'text-slate-400' : 'text-slate-700'">{{ financialData.maskedCost ? '***' : formatCurrency(financialData.supplierInvoiceCost) }}</strong></span>
+            </div>
+          </div>
+
+          <!-- Tháng hiện tại -->
+          <div class="rounded-xl border border-slate-200 p-3.5">
+            <div class="flex flex-wrap items-center justify-between gap-1 mb-2">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                Tháng <span class="font-mono">{{ reportMonthLabel || '—' }}</span>
+              </div>
+              <span class="text-[10px] text-slate-400">Doanh thu · Chi phí · Lợi nhuận</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <div class="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Doanh thu tháng</div>
+                <div class="text-base font-bold font-mono text-emerald-700 mt-0.5">{{ formatCurrency(financialData.monthlyRevenue) }}</div>
+              </div>
+              <div>
+                <div class="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Chi phí tháng</div>
+                <div class="text-base font-bold font-mono text-rose-700 mt-0.5">
+                  <span v-if="financialData.maskedCost" class="text-slate-400 text-xs">*** Đã ẩn (COST_VIEW)</span>
+                  <span v-else>{{ formatCurrency(financialData.monthlyExpense) }}</span>
+                </div>
+              </div>
+              <div>
+                <div class="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Lợi nhuận tháng</div>
+                <div class="text-base font-bold font-mono mt-0.5" :class="profitClass(financialData.monthlyProfit)">
+                  <span v-if="financialData.maskedProfit || financialData.monthlyProfit === null" class="text-slate-400 text-xs">*** Đã ẩn (PROFIT_VIEW)</span>
+                  <span v-else>{{ formatCurrency(financialData.monthlyProfit) }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
-        <div class="rounded-lg border border-slate-200 p-3">
-          <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Giá vốn (COGS)</div>
-          <div class="text-base font-bold font-mono text-slate-900 mt-1">{{ formatCurrency(financialData.cogs) }}</div>
-        </div>
-        <div class="rounded-lg border border-slate-200 p-3">
-          <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Chi phí vận hành</div>
-          <div class="text-base font-bold font-mono text-slate-900 mt-1">{{ formatCurrency(financialData.operatingExpense) }}</div>
-        </div>
-        <div class="rounded-lg border border-emerald-200 bg-emerald-50/40 p-3">
-          <div class="text-[10px] font-semibold uppercase tracking-wider text-emerald-700">Lợi nhuận ròng</div>
-          <div class="text-base font-bold font-mono text-emerald-700 mt-1">{{ formatCurrency(financialData.netProfit) }}</div>
-        </div>
-        <div class="rounded-lg border border-slate-200 p-3">
-          <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Số dư tiền mặt</div>
-          <div class="text-base font-bold font-mono text-slate-900 mt-1">{{ formatCurrency(financialData.cashBalance) }}</div>
-        </div>
-        <div class="rounded-lg border border-slate-200 p-3">
-          <div class="text-[10px] font-semibold uppercase tracking-wider text-rose-700">Khoản phải thu</div>
-          <div class="text-base font-bold font-mono text-rose-700 mt-1">{{ formatCurrency(financialData.accountsReceivable) }}</div>
-        </div>
-        <div class="rounded-lg border border-slate-200 p-3">
-          <div class="text-[10px] font-semibold uppercase tracking-wider text-amber-700">Khoản phải trả</div>
-          <div class="text-base font-bold font-mono text-amber-700 mt-1">{{ formatCurrency(financialData.accountsPayable) }}</div>
+
+        <!-- Tiền mặt / Chuyển khoản & AR / AP / Cash balance -->
+        <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+          <div class="rounded-lg border border-slate-200 p-3">
+            <div class="text-[10px] font-semibold uppercase tracking-wider text-emerald-700">Tiền mặt thu</div>
+            <div class="text-base font-bold font-mono text-emerald-700 mt-1">{{ formatCurrency(financialData.cashReceived) }}</div>
+          </div>
+          <div class="rounded-lg border border-slate-200 p-3">
+            <div class="text-[10px] font-semibold uppercase tracking-wider text-sky-700">Chuyển khoản thu</div>
+            <div class="text-base font-bold font-mono text-sky-700 mt-1">{{ formatCurrency(financialData.transferReceived) }}</div>
+          </div>
+          <div class="rounded-lg border border-slate-200 p-3">
+            <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-600">Số dư tiền mặt</div>
+            <div class="text-base font-bold font-mono mt-1" :class="profitClass(financialData.cashBalance)">{{ formatCurrency(financialData.cashBalance) }}</div>
+          </div>
+          <div class="rounded-lg border border-slate-200 p-3">
+            <div class="text-[10px] font-semibold uppercase tracking-wider text-rose-700">Khoản phải thu (AR)</div>
+            <div class="text-base font-bold font-mono text-rose-700 mt-1">{{ formatCurrency(financialData.accountsReceivable) }}</div>
+          </div>
+          <div class="rounded-lg border border-slate-200 p-3">
+            <div class="text-[10px] font-semibold uppercase tracking-wider text-amber-700">Khoản phải trả (AP)</div>
+            <div class="text-base font-bold font-mono text-amber-700 mt-1">{{ formatCurrency(financialData.accountsPayable) }}</div>
+          </div>
         </div>
       </div>
     </div>
 
     <!-- Executive KPI Row: 4 Metric Cards -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-      <!-- 1. Doanh Thu Ca Trực -->
+      <!-- 1. Doanh Thu Toàn Hệ Thống -->
       <div class="bg-white border border-slate-200 p-4 rounded-xl shadow-2xs">
         <div class="flex items-center justify-between mb-1">
-          <span class="text-[11px] font-semibold tracking-wider text-slate-500 uppercase">Doanh Thu Ca Trực</span>
-          <span class="text-[10px] px-1.5 py-0.5 rounded font-mono font-semibold bg-slate-100 text-slate-600">{{ currentDate }}</span>
+          <span class="text-[11px] font-semibold tracking-wider text-slate-500 uppercase">Doanh Thu Toàn Hệ Thống</span>
+          <span class="text-[10px] px-1.5 py-0.5 rounded font-mono font-semibold bg-slate-100 text-slate-600">{{ reportMonthLabel || 'Tổng' }}</span>
         </div>
         <div class="text-2xl font-bold font-mono text-slate-900 tracking-tight">
-          {{ formatCurrency(salesMetrics.totalAmount) }}
+          {{ formatCurrency(financialData.revenue ?? dashboardSummary?.totalRevenue) }}
         </div>
-        <div class="text-xs text-slate-500 mt-1 flex items-center justify-between">
-          <span>Số phiếu: <strong class="text-slate-800">{{ salesMetrics.totalBills }}</strong></span>
-          <span>Bình giao: <strong class="text-slate-800">{{ salesMetrics.totalQuantity }}</strong></span>
+        <div class="text-xs text-slate-500 mt-1 flex flex-wrap items-center justify-between gap-1">
+          <span>Tháng: <strong class="text-slate-800">{{ formatCurrency(financialData.monthlyRevenue ?? dashboardSummary?.monthlyRevenue) }}</strong></span>
+          <span>Phiếu giao: <strong class="text-slate-800">{{ financialData.deliveryCount ?? dashboardSummary?.deliveryCount ?? 0 }}</strong></span>
         </div>
       </div>
 
-      <!-- 2. Thực Thu Tiền Mặt -->
+      <!-- 2. Dòng Tiền Thực Thu (Tiền Mặt / Chuyển Khoản) -->
       <div class="bg-white border border-slate-200 p-4 rounded-xl shadow-2xs">
         <div class="flex items-center justify-between mb-1">
-          <span class="text-[11px] font-semibold tracking-wider text-emerald-700 uppercase">Thực Thu Tiền Mặt</span>
-          <span class="text-[10px] px-1.5 py-0.5 rounded font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">Trong ca</span>
+          <span class="text-[11px] font-semibold tracking-wider text-emerald-700 uppercase">Dòng Tiền Thực Thu</span>
+          <span class="text-[10px] px-1.5 py-0.5 rounded font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">Toàn hệ thống</span>
         </div>
         <div class="text-2xl font-bold font-mono text-emerald-600 tracking-tight">
-          {{ formatCurrency(salesMetrics.paidAmount) }}
+          {{ formatCurrency(totalReceived) }}
         </div>
         <div class="text-xs text-slate-500 mt-1">
-          Đơn online ngày chọn: <strong class="text-slate-800">{{ orderMetrics.todayCount }}</strong> ({{ formatCurrency(orderMetrics.todayAmount) }})
+          Tiền mặt: <strong class="text-slate-800">{{ formatCurrency(financialData.cashReceived ?? dashboardSummary?.cashReceived) }}</strong>
+          · Chuyển khoản: <strong class="text-slate-800">{{ formatCurrency(financialData.transferReceived ?? dashboardSummary?.transferReceived) }}</strong>
         </div>
       </div>
 
-      <!-- 3. Tổng Công Nợ Tiền Mặt Toàn Hệ Thống -->
+      <!-- 3. Tổng Công Nợ Sổ Nợ -->
       <div class="bg-white border border-slate-200 p-4 rounded-xl shadow-2xs" :class="systemDebtMetrics.totalRemainingDebt > 0 ? 'border-rose-300 bg-rose-50/15' : ''">
         <div class="flex items-center justify-between mb-1">
           <span class="text-[11px] font-semibold tracking-wider text-rose-600 uppercase">Tổng Công Nợ Sổ Nợ</span>
@@ -173,7 +227,7 @@
           {{ formatCurrency(systemDebtMetrics.totalRemainingDebt) }}
         </div>
         <div class="text-xs text-slate-500 mt-1">
-          {{ systemDebtMetrics.unpaidBillsCount }} phiếu nợ · Trong ngày: <strong class="text-slate-700">{{ formatCurrency(salesMetrics.todayDebtAmount) }}</strong>
+          {{ systemDebtMetrics.unpaidBillsCount }} phiếu nợ · AR: <strong class="text-slate-700">{{ formatCurrency(financialData.accountsReceivable ?? dashboardSummary?.periodReceivable) }}</strong>
         </div>
       </div>
 
@@ -423,11 +477,18 @@ const summaryError = ref('')
 const financialError = ref('')
 
 const hasFinancialData = computed(() => Object.keys(financialData.value || {}).length > 0)
+const reportMonthLabel = computed(() => financialData.value?.monthLabel || dashboardSummary.value?.monthLabel || '')
 
-const salesMetrics = computed(() => {
-  // Delivery reports endpoint đã bị xóa, tạm thời hiển thị 0
-  return { totalBills: 0, totalQuantity: 0, totalAmount: 0, paidAmount: 0, todayDebtAmount: 0, debtShells: 0 }
+const totalReceived = computed(() => {
+  const cash = Number(financialData.value?.cashReceived ?? dashboardSummary.value?.cashReceived) || 0
+  const transfer = Number(financialData.value?.transferReceived ?? dashboardSummary.value?.transferReceived) || 0
+  return cash + transfer
 })
+
+function profitClass(value) {
+  if (value === null || value === undefined) return 'text-slate-400'
+  return Number(value) < 0 ? 'text-rose-700' : 'text-emerald-700'
+}
 
 const systemDebtMetrics = computed(() => {
   const totalRemainingDebt = debtsList.value.reduce(
@@ -497,10 +558,7 @@ function formatCurrency(amount) {
 async function loadSummary() {
   summaryError.value = ''
   try {
-    dashboardSummary.value = await dashboardService.getSummary({
-      startDate: currentDate.value,
-      endDate: currentDate.value
-    })
+    dashboardSummary.value = await dashboardService.getSummary()
   } catch (err) {
     dashboardSummary.value = null
     const status = err?.status || err?.response?.status
@@ -514,10 +572,7 @@ async function loadFinancial() {
   financialError.value = ''
   financialData.value = {}
   try {
-    financialData.value = await dashboardService.getFinancial({
-      startDate: currentDate.value,
-      endDate: currentDate.value
-    })
+    financialData.value = await dashboardService.getFinancial()
   } catch (err) {
     financialData.value = {}
     const status = err?.status || err?.response?.status

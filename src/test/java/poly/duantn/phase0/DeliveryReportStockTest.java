@@ -74,11 +74,16 @@ class DeliveryReportStockTest {
         when(userRepository.findByUsername("shipper01")).thenReturn(Optional.of(employee));
         when(customerRepository.findById(customerId)).thenReturn(Optional.of(customer));
         when(inventoryRepository.findById(inventoryId)).thenReturn(Optional.of(inventory));
-        when(inventoryService.increaseEmptyQuantity(eq("12kg"), eq(2), anyString())).thenAnswer(invocation -> {
-            Integer added = invocation.getArgument(1);
-            inventory.setEmptyQuantity(inventory.getEmptyQuantity() + added);
-            return inventory;
-        });
+        when(inventoryService.increaseEmptyQuantity(
+                eq("12kg"), eq(2),
+                eq(InventoryTransactionType.RETURN_IN),
+                eq(InventoryReferenceType.DELIVERY_REPORT),
+                anyString(), anyString(), anyString(), eq(employee.getId())))
+                .thenAnswer(invocation -> {
+                    Integer added = invocation.getArgument(1);
+                    inventory.setEmptyQuantity(inventory.getEmptyQuantity() + added);
+                    return null;
+                });
         when(deliveryReportRepository.save(any(DeliveryReport.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 

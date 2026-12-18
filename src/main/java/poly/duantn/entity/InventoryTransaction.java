@@ -50,6 +50,14 @@ public class InventoryTransaction {
     private String containerType;
 
     /**
+     * Loại tồn kho được ghi nhận: false = bình đầy (fullQuantity),
+     * true = vỏ rỗng (emptyQuantity). Dữ liệu cũ null được hiểu là bình đầy.
+     */
+    @Column(name = "la_vo_rong")
+    @Builder.Default
+    private Boolean emptyShell = false;
+
+    /**
      * Loại giao dịch: IMPORT, EXPORT, ADJUST, RETURN_IN, RETURN_OUT, TRANSFER, STOCKTAKE
      */
     @Enumerated(EnumType.STRING)
@@ -123,6 +131,9 @@ public class InventoryTransaction {
     @PrePersist
     protected void onCreate() {
         this.createdAt = LocalDateTime.now();
+        if (this.emptyShell == null) {
+            this.emptyShell = false;
+        }
         
         // Validate công thức tồn
         int expected = beforeQuantity + ("IN".equalsIgnoreCase(direction) ? quantity : -quantity);

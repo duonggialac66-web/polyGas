@@ -16,6 +16,7 @@ import poly.duantn.entity.Inventory;
 import poly.duantn.entity.Stocktake;
 import poly.duantn.entity.StocktakeItem;
 import poly.duantn.entity.User;
+import poly.duantn.entity.enums.InventoryReferenceType;
 import poly.duantn.entity.enums.Role;
 import poly.duantn.entity.enums.StocktakeStatus;
 import poly.duantn.exception.BadRequestException;
@@ -193,6 +194,14 @@ public class StocktakeAuditLogTest {
         }).when(inventoryService).adjust(
                 eq("Bình 12kg Đỏ"), eq(75), anyString(),
                 eq("STOCKTAKE:" + stkId + ":" + invId), eq(creator.getId()));
+        // Vỏ rỗng cũng đi qua InventoryService.adjustEmptyQuantity để có nhật ký kho
+        doAnswer(i -> {
+            inv.setEmptyQuantity(i.getArgument(1));
+            return null;
+        }).when(inventoryService).adjustEmptyQuantity(
+                eq("Bình 12kg Đỏ"), eq(27), anyString(),
+                eq(InventoryReferenceType.STOCKTAKE), eq(stocktake.getStocktakeCode()),
+                eq("STOCKTAKE:" + stkId + ":" + invId + ":EMPTY"), eq(creator.getId()));
 
         StocktakeResponse completed = stocktakeService.completeStocktake(stkId, "Chốt số liệu kiểm kê", "admin");
 
@@ -201,7 +210,10 @@ public class StocktakeAuditLogTest {
         assertEquals(27, inv.getEmptyQuantity());
         verify(inventoryService).adjust(eq("Bình 12kg Đỏ"), eq(75), anyString(),
                 eq("STOCKTAKE:" + stkId + ":" + invId), eq(creator.getId()));
-        verify(inventoryRepository, times(1)).save(inv);
+        verify(inventoryService).adjustEmptyQuantity(
+                eq("Bình 12kg Đỏ"), eq(27), anyString(),
+                eq(InventoryReferenceType.STOCKTAKE), eq(stocktake.getStocktakeCode()),
+                eq("STOCKTAKE:" + stkId + ":" + invId + ":EMPTY"), eq(creator.getId()));
 
         assertThrows(BadRequestException.class, () ->
                 stocktakeService.updateStocktake(stkId, StocktakeRequest.builder()

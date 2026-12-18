@@ -76,6 +76,9 @@ public class DataInitializer implements CommandLineRunner {
             // Bước 0: Migration mat_hang_ncc - thay ton_kho_id bằng ten_loai_gas
             migrateMatHangNcc();
 
+            // Bước 0.1: Bổ sung EMPTY_SHELL_PURCHASE vào CHECK constraint của nhat_ky_kho.loai_tham_chieu
+            migrateInventoryReferenceConstraint();
+
             // Bước 1: Ép SQL Server chuyển đổi các cột còn là VARCHAR sang NVARCHAR
             alterColumnsToNvarchar();
 
@@ -183,6 +186,40 @@ public class DataInitializer implements CommandLineRunner {
             log.info("-> Migration mat_hang_ncc hoàn tất.");
         } catch (Exception e) {
             log.warn("-> Lỗi migration mat_hang_ncc (có thể đã được migration trước đó): {}", e.getMessage());
+        }
+    }
+
+    /**
+     * Hibernate sinh CHECK constraint cho enum loai_tham_chieu nhưng không tự cập nhật khi
+     * bổ sung giá trị enum mới. Đảm bảo ràng buộc cho phép EMPTY_SHELL_PURCHASE.
+     */
+    private void migrateInventoryReferenceConstraint() {
+        try {
+            List<String> outdated = jdbcTemplate.queryForList(
+                    "SELECT name FROM sys.check_constraints " +
+                    "WHERE parent_object_id = OBJECT_ID('nhat_ky_kho') " +
+                    "AND definition LIKE '%loai_tham_chieu%' " +
+                    "AND definition NOT LIKE '%EMPTY_SHELL_PURCHASE%'",
+                    String.class);
+            for (String name : outdated) {
+                jdbcTemplate.execute("ALTER TABLE nhat_ky_kho DROP CONSTRAINT [" + name.replace("]", "]]") + "]");
+                log.info("  -> Đã xóa ràng buộc cũ trên loai_tham_chieu: {}", name);
+            }
+
+            Boolean hasNewValueConstraint = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM sys.check_constraints " +
+                    "WHERE parent_object_id = OBJECT_ID('nhat_ky_kho') " +
+                    "AND definition LIKE '%EMPTY_SHELL_PURCHASE%'",
+                    Integer.class) > 0;
+            if (!hasNewValueConstraint) {
+                jdbcTemplate.execute(
+                        "ALTER TABLE nhat_ky_kho ADD CONSTRAINT CK_NhatKyKho_LoaiThamChieu CHECK " +
+                        "(loai_tham_chieu IN ('PURCHASE_ORDER','GOODS_RECEIPT','CUSTOMER_ORDER'," +
+                        "'DELIVERY_REPORT','STOCKTAKE','EMPTY_SHELL_PURCHASE','MANUAL'))");
+                log.info("  -> Đã tạo ràng buộc CK_NhatKyKho_LoaiThamChieu cho phép EMPTY_SHELL_PURCHASE");
+            }
+        } catch (Exception e) {
+            log.warn("-> Lỗi migration ràng buộc loai_tham_chieu: {}", e.getMessage());
         }
     }
 

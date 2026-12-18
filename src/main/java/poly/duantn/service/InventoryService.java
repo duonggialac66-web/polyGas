@@ -71,22 +71,62 @@ public interface InventoryService {
     );
     
     /**
-     * Phase 4 - P4-2: Cộng tồn vỏ rỗng (có lock pessimistic).
-     *
-     * <p>Không ghi {@code InventoryTransaction} vì nhật ký kho theo dõi bình đầy;
-     * biến động vỏ được ghi trong {@code CylinderTransaction}.</p>
+     * Cộng tồn vỏ rỗng (có lock pessimistic + ghi nhật ký kho loại vỏ rỗng).
+     * Giữ lại cho tương thích; tự sinh idempotency key và ghi MANUAL.
      */
     Inventory increaseEmptyQuantity(String containerType, Integer quantity, String note);
 
     /**
-     * Phase 4 - P4-2: Trừ tồn vỏ rỗng (có lock pessimistic).
+     * Cộng tồn vỏ rỗng kèm chứng từ + idempotency (ghi InventoryTransaction với emptyShell=true).
+     */
+    InventoryTransaction increaseEmptyQuantity(
+        String containerType,
+        Integer quantity,
+        InventoryTransactionType transactionType,
+        InventoryReferenceType referenceType,
+        String referenceId,
+        String idempotencyKey,
+        String note,
+        UUID userId
+    );
+
+    /**
+     * Trừ tồn vỏ rỗng (có lock pessimistic + ghi nhật ký kho loại vỏ rỗng).
+     * Giữ lại cho tương thích; tự sinh idempotency key và ghi MANUAL.
      */
     Inventory decreaseEmptyQuantity(String containerType, Integer quantity, String note);
 
     /**
-     * Phase 4 - P4-2: Đặt lại tồn vỏ rỗng theo số kiểm kê thực tế (có lock pessimistic).
+     * Trừ tồn vỏ rỗng kèm chứng từ + idempotency (ghi InventoryTransaction với emptyShell=true).
+     */
+    InventoryTransaction decreaseEmptyQuantity(
+        String containerType,
+        Integer quantity,
+        InventoryTransactionType transactionType,
+        InventoryReferenceType referenceType,
+        String referenceId,
+        String idempotencyKey,
+        String note,
+        UUID userId
+    );
+
+    /**
+     * Đặt lại tồn vỏ rỗng theo số kiểm kê thực tế (có lock pessimistic + ghi nhật ký).
      */
     Inventory adjustEmptyQuantity(String containerType, Integer newQuantity, String reason);
+
+    /**
+     * Đặt lại tồn vỏ rỗng kèm chứng từ + idempotency (ghi InventoryTransaction với emptyShell=true).
+     */
+    InventoryTransaction adjustEmptyQuantity(
+        String containerType,
+        Integer newQuantity,
+        String reason,
+        InventoryReferenceType referenceType,
+        String referenceId,
+        String idempotencyKey,
+        UUID userId
+    );
 
     /**
      * Lấy tồn kho theo loại bình

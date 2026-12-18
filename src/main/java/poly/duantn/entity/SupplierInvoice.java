@@ -24,6 +24,7 @@ import java.util.UUID;
         indexes = {
                 @Index(name = "IX_HoaDonNcc_NhaCungCap", columnList = "nha_cung_cap_id"),
                 @Index(name = "IX_HoaDonNcc_PhieuNhan", columnList = "phieu_nhan_id"),
+                @Index(name = "IX_HoaDonNcc_PhieuMuaVo", columnList = "phieu_mua_vo_id"),
                 @Index(name = "IX_HoaDonNcc_NgayHoaDon", columnList = "ngay_hoa_don"),
                 @Index(name = "IX_HoaDonNcc_TrangThai", columnList = "trang_thai")
         },
@@ -36,8 +37,8 @@ import java.util.UUID;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-@ToString(exclude = {"items"})
-@EqualsAndHashCode(exclude = {"items"})
+@ToString(exclude = {"items", "emptyShellPurchase"})
+@EqualsAndHashCode(exclude = {"items", "emptyShellPurchase"})
 public class SupplierInvoice {
 
     @Id
@@ -61,6 +62,14 @@ public class SupplierInvoice {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "phieu_nhan_id")
     private GoodsReceiptNote goodsReceipt;
+
+    /**
+     * Phiếu mua vỏ rỗng nguồn (nếu hóa đơn công nợ được sinh tự động từ mua vỏ).
+     * Dùng để tránh tính trùng chi phí giữa phiếu mua vỏ và hóa đơn NCC.
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "phieu_mua_vo_id")
+    private EmptyShellPurchase emptyShellPurchase;
 
     @Column(name = "tien_truoc_thue", nullable = false)
     @Builder.Default

@@ -11,6 +11,7 @@ import poly.duantn.entity.Inventory;
 import poly.duantn.entity.Stocktake;
 import poly.duantn.entity.StocktakeItem;
 import poly.duantn.entity.User;
+import poly.duantn.entity.enums.InventoryReferenceType;
 import poly.duantn.entity.enums.StocktakeStatus;
 import poly.duantn.exception.BadRequestException;
 import poly.duantn.exception.ResourceNotFoundException;
@@ -295,6 +296,7 @@ public class StocktakeServiceImpl implements StocktakeService {
                     .orElseThrow(() -> new ResourceNotFoundException("Loại bình gas", "containerType", snapshot.getContainerType()));
             int fullBefore = inv.getFullQuantity() != null ? inv.getFullQuantity() : 0;
             int fullAfter = item.getActualFullQty() != null ? item.getActualFullQty() : 0;
+            int emptyBefore = inv.getEmptyQuantity() != null ? inv.getEmptyQuantity() : 0;
             int emptyAfter = item.getActualEmptyQty() != null ? item.getActualEmptyQty() : 0;
 
             // P1-3: thay đổi tồn bình đầy phải đi qua InventoryService để có lock + nhật ký kho.
@@ -308,9 +310,18 @@ public class StocktakeServiceImpl implements StocktakeService {
                 );
             }
 
-            // Vỏ (emptyQuantity) chưa thuộc ledger tồn đầy; Phase 4 CylinderService sẽ quản lý.
-            inv.setEmptyQuantity(emptyAfter);
-            inventoryRepository.save(inv);
+            // P1-3: thay đổi vỏ rỗng cũng đi qua InventoryService để có lock + nhật ký kho (la_vo_rong = true).
+            if (emptyAfter != emptyBefore) {
+                inventoryService.adjustEmptyQuantity(
+                        snapshot.getContainerType(),
+                        emptyAfter,
+                        "Kiểm kê " + stocktake.getStocktakeCode() + " (vỏ rỗng trước: " + emptyBefore + ")",
+                        InventoryReferenceType.STOCKTAKE,
+                        stocktake.getStocktakeCode(),
+                        "STOCKTAKE:" + stocktake.getId() + ":" + snapshot.getId() + ":EMPTY",
+                        actorId
+                );
+            }
         }
     }
 

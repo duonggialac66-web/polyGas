@@ -100,16 +100,25 @@ class InventoryLedgerFlowTest {
         service.createReport(request, "shipper01");
 
         ArgumentCaptor<InventoryTransaction> captor = ArgumentCaptor.forClass(InventoryTransaction.class);
-        verify(transactionRepository).save(captor.capture());
-        InventoryTransaction tx = captor.getValue();
+        verify(transactionRepository, times(2)).save(captor.capture());
+        InventoryTransaction tx = captor.getAllValues().get(0);
         assertEquals(InventoryTransactionType.EXPORT, tx.getType());
         assertEquals("OUT", tx.getDirection());
+        assertFalse(tx.getEmptyShell());
         assertEquals(3, tx.getQuantity());
         assertEquals(10, tx.getBeforeQuantity());
         assertEquals(7, tx.getAfterQuantity());
         assertEquals(InventoryReferenceType.DELIVERY_REPORT, tx.getReferenceType());
         assertTrue(tx.getIdempotencyKey().startsWith("DELIVERY_REPORT:"));
         assertNotNull(tx.getReferenceId());
+        InventoryTransaction emptyTx = captor.getAllValues().get(1);
+        assertEquals(InventoryTransactionType.RETURN_IN, emptyTx.getType());
+        assertEquals("IN", emptyTx.getDirection());
+        assertTrue(emptyTx.getEmptyShell());
+        assertEquals(2, emptyTx.getQuantity());
+        assertEquals(1, emptyTx.getBeforeQuantity());
+        assertEquals(3, emptyTx.getAfterQuantity());
+        assertTrue(emptyTx.getIdempotencyKey().endsWith(":EMPTY_IN"));
         assertEquals(7, inventory.getFullQuantity());
         assertEquals(3, inventory.getEmptyQuantity());
     }

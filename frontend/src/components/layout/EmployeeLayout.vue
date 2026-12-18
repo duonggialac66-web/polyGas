@@ -30,11 +30,12 @@
         </SidebarGroup>
 
         <!-- Kho & Nhà cung cấp -->
-        <SidebarGroup v-if="hasAnyPermission(['INVENTORY_VIEW', 'INVENTORY_HISTORY_VIEW', 'PURCHASE_ORDER_VIEW', 'GOODS_RECEIPT_CREATE', 'SUPPLIER_VIEW', 'SUPPLIER_PAYABLE_VIEW', 'STOCKTAKE_CREATE'])" title="Kho & Nhà cung cấp">
+        <SidebarGroup v-if="hasAnyPermission(['INVENTORY_VIEW', 'INVENTORY_HISTORY_VIEW', 'PURCHASE_ORDER_VIEW', 'GOODS_RECEIPT_CREATE', 'SUPPLIER_VIEW', 'SUPPLIER_PAYABLE_VIEW', 'STOCKTAKE_CREATE', 'EXPENSE_MANAGE', 'INVENTORY_ADJUST_APPROVE'])" title="Kho & Nhà cung cấp">
           <SidebarLink v-if="hasPermission('INVENTORY_VIEW')" to="/inventory" icon="cube" label="Tồn kho & Sản phẩm" />
           <SidebarLink v-if="hasPermission('INVENTORY_HISTORY_VIEW')" to="/inventory-history" icon="history" label="Nhật ký biến động kho" />
           <SidebarLink v-if="hasPermission('PURCHASE_ORDER_VIEW')" to="/purchase-orders" icon="cart" label="Đặt hàng NCC" />
           <SidebarLink v-if="hasPermission('GOODS_RECEIPT_CREATE')" to="/goods-receipts" icon="receipt" label="Phiếu nhận hàng GRN" />
+          <SidebarLink v-if="hasAnyPermission(['GOODS_RECEIPT_CREATE', 'EXPENSE_MANAGE', 'INVENTORY_ADJUST_APPROVE'])" to="/empty-shell-purchases" icon="receipt" label="Mua vỏ NCC" />
           <SidebarLink v-if="hasPermission('SUPPLIER_VIEW')" to="/suppliers" icon="building" label="Nhà cung cấp" />
           <SidebarLink v-if="hasPermission('SUPPLIER_PAYABLE_VIEW')" to="/supplier-debts" icon="arrow-left-right" label="Công nợ vỏ NCC" />
           <SidebarLink v-if="hasPermission('STOCKTAKE_CREATE')" to="/stocktakes" icon="checklist" label="Kiểm kê kho" />
@@ -214,6 +215,7 @@ const PAGE_TITLES = {
   '/goods-receipts': 'Phiếu nhận hàng GRN',
   '/cod-reconciliation': 'COD & Đối soát',
   '/cylinder-debts': 'Công nợ vỏ khách hàng',
+  '/empty-shell-purchases': 'Mua vỏ bình rỗng',
   '/supplier-invoices': 'Hóa đơn nhà cung cấp',
   '/salary': 'Lương & Hoa hồng',
   '/locations': 'Vị trí shipper',

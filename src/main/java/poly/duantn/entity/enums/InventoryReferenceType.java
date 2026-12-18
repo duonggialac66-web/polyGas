@@ -9,6 +9,7 @@ public enum InventoryReferenceType {
     CUSTOMER_ORDER("Đơn hàng khách"),
     DELIVERY_REPORT("Báo cáo giao hàng"),
     STOCKTAKE("Kiểm kê"),
+    EMPTY_SHELL_PURCHASE("Phiếu mua vỏ rỗng"),
     MANUAL("Thủ công");
 
     private final String label;

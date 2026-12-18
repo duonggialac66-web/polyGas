@@ -33,6 +33,8 @@ public class SupplierInvoiceResponse {
 
     private UUID goodsReceiptId;
     private String goodsReceiptCode;
+    private UUID emptyShellPurchaseId;
+    private String emptyShellPurchaseCode;
     private UUID purchaseOrderId;
     private String purchaseOrderCode;
 
@@ -74,6 +76,10 @@ public class SupplierInvoiceResponse {
                 .supplierName(invoice.getSupplier() != null ? invoice.getSupplier().getName() : null)
                 .goodsReceiptId(invoice.getGoodsReceipt() != null ? invoice.getGoodsReceipt().getId() : null)
                 .goodsReceiptCode(invoice.getGoodsReceipt() != null ? invoice.getGoodsReceipt().getReceiptCode() : null)
+                .emptyShellPurchaseId(invoice.getEmptyShellPurchase() != null
+                        ? invoice.getEmptyShellPurchase().getId() : null)
+                .emptyShellPurchaseCode(invoice.getEmptyShellPurchase() != null
+                        ? invoice.getEmptyShellPurchase().getCode() : null)
                 .purchaseOrderId(invoice.getGoodsReceipt() != null
                         && invoice.getGoodsReceipt().getPurchaseOrder() != null
                         ? invoice.getGoodsReceipt().getPurchaseOrder().getId() : null)

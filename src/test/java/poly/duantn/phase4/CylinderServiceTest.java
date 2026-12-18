@@ -79,11 +79,12 @@ class CylinderServiceTest {
         when(customerRepository.findById(customerId)).thenReturn(Optional.of(customer));
         when(userRepository.findByUsername("keeper")).thenReturn(Optional.of(actor));
         when(inventoryRepository.findById(inventory.getId())).thenReturn(Optional.of(inventory));
-        when(inventoryService.increaseEmptyQuantity(anyString(), anyInt(), anyString()))
+        when(inventoryService.increaseEmptyQuantity(
+                anyString(), anyInt(), any(), any(), any(), anyString(), anyString(), any()))
                 .thenAnswer(i -> {
                     Integer added = i.getArgument(1);
                     inventory.setEmptyQuantity(inventory.getEmptyQuantity() + added);
-                    return inventory;
+                    return null;
                 });
         when(transactionRepository.existsByIdempotencyKey(anyString()))
                 .thenAnswer(i -> ledger.stream().anyMatch(tx -> tx.getIdempotencyKey().equals(i.getArgument(0))));
@@ -92,6 +93,7 @@ class CylinderServiceTest {
                         .filter(tx -> tx.getIdempotencyKey().equals(i.getArgument(0))).findFirst());
         when(transactionRepository.save(any(CylinderTransaction.class))).thenAnswer(i -> {
             CylinderTransaction tx = i.getArgument(0);
+            if (tx.getId() == null) tx.setId(UUID.randomUUID());
             ledger.add(tx);
             return tx;
         });
@@ -130,9 +132,13 @@ class CylinderServiceTest {
         assertEquals(2, debtRow.getDebtQuantity());
         assertEquals(6, inventory.getEmptyQuantity());
         verify(inventoryService).increaseEmptyQuantity(
-                eq(inventory.getContainerType()), eq(6), anyString());
+                eq(inventory.getContainerType()), eq(6),
+                eq(poly.duantn.entity.enums.InventoryTransactionType.RETURN_IN),
+                eq(poly.duantn.entity.enums.InventoryReferenceType.MANUAL),
+                anyString(), anyString(), anyString(), eq(actor.getId()));
         verify(inventoryService, never()).increaseEmptyQuantity(
-                eq(inventory.getContainerType()), eq(2), anyString());
+                eq(inventory.getContainerType()), eq(2),
+                any(), any(), any(), anyString(), anyString(), any());
     }
 
     @Test

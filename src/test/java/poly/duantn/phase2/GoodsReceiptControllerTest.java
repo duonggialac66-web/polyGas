@@ -96,22 +96,31 @@ class GoodsReceiptControllerTest {
         UUID receiptId = UUID.randomUUID();
         UUID itemId = UUID.randomUUID();
         GoodsReceiptNote note = sampleGrn(GoodsReceiptStatus.INSPECTED, 100, 60, 55);
-        when(goodsReceiptService.inspect(eq(receiptId), any(), any(), eq("keeper"))).thenReturn(note);
+        when(goodsReceiptService.inspect(eq(receiptId), any(), any(), any(), any(), eq("keeper"))).thenReturn(note);
 
         GoodsReceiptInspectRequest request = GoodsReceiptInspectRequest.builder()
                 .items(List.of(GoodsReceiptInspectRequest.Item.builder()
-                        .itemId(itemId).good(55).damaged(3).returned(2).build()))
+                        .itemId(itemId).good(55).damaged(3).returned(2)
+                        .emptyExchanged(1).emptyDisposition("BUY").emptyUnitPrice(25_000.0).build()))
                 .build();
 
         controller.inspect(receiptId, request, auth);
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<UUID, Map<String, Integer>>> captor = ArgumentCaptor.forClass(Map.class);
-        verify(goodsReceiptService).inspect(eq(receiptId), captor.capture(), any(), eq("keeper"));
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<UUID, String>> dispositionCaptor = ArgumentCaptor.forClass(Map.class);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<UUID, Double>> priceCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(goodsReceiptService).inspect(eq(receiptId), captor.capture(), any(),
+                dispositionCaptor.capture(), priceCaptor.capture(), eq("keeper"));
         Map<String, Integer> row = captor.getValue().get(itemId);
         assertEquals(55, row.get("good"));
         assertEquals(3, row.get("damaged"));
         assertEquals(2, row.get("returned"));
+        assertEquals(1, row.get("emptyExchanged"));
+        assertEquals("BUY", dispositionCaptor.getValue().get(itemId));
+        assertEquals(25_000.0, priceCaptor.getValue().get(itemId));
     }
 
     @Test

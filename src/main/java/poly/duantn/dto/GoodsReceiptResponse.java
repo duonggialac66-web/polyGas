@@ -26,6 +26,8 @@ public class GoodsReceiptResponse {
 
     private UUID purchaseOrderId;
     private String purchaseOrderCode;
+    /** PO có cho phép ghi nợ vỏ NCC hay không */
+    private Boolean allowEmptyDebt;
     private UUID supplierId;
     private String supplierName;
 
@@ -60,6 +62,7 @@ public class GoodsReceiptResponse {
     private int totalReturnedQuantity;
     private int totalEmptyExchangedQuantity;
     private int totalEmptyOwedQuantity;
+    private double totalEmptyPurchaseAmount;
     private double totalGoodAmount;
     private boolean hasDiscrepancy;
     private boolean hasShortage;
@@ -75,6 +78,7 @@ public class GoodsReceiptResponse {
         int ordered = 0, actual = 0, good = 0, damaged = 0, wrongType = 0, shortQty = 0, extra = 0, returned = 0;
         int emptyExchanged = 0, emptyOwed = 0;
         double goodAmount = 0.0;
+        double emptyPurchaseAmount = 0.0;
         if (note.getItems() != null) {
             for (GoodsReceiptItem item : note.getItems()) {
                 GoodsReceiptItemResponse mapped = GoodsReceiptItemResponse.fromEntity(item);
@@ -88,6 +92,7 @@ public class GoodsReceiptResponse {
                 returned += mapped.getReturnedQuantity();
                 emptyExchanged += mapped.getEmptyExchangedQuantity();
                 emptyOwed += mapped.getEmptyOwedQuantity();
+                emptyPurchaseAmount += mapped.getEmptyPurchaseAmount() != null ? mapped.getEmptyPurchaseAmount() : 0.0;
                 goodAmount += mapped.getGoodAmount();
             }
         }
@@ -121,6 +126,7 @@ public class GoodsReceiptResponse {
                 .statusLabel(note.getStatus() != null ? note.getStatus().getLabel() : null)
                 .purchaseOrderId(note.getPurchaseOrder() != null ? note.getPurchaseOrder().getId() : null)
                 .purchaseOrderCode(note.getPurchaseOrder() != null ? note.getPurchaseOrder().getOrderCode() : null)
+                .allowEmptyDebt(note.getPurchaseOrder() != null ? note.getPurchaseOrder().getAllowEmptyDebt() : null)
                 .supplierId(note.getSupplier() != null ? note.getSupplier().getId() : null)
                 .supplierName(note.getSupplier() != null ? note.getSupplier().getName() : null)
                 .receivedById(note.getReceivedBy() != null ? note.getReceivedBy().getId() : null)
@@ -150,6 +156,7 @@ public class GoodsReceiptResponse {
                 .totalReturnedQuantity(returned)
                 .totalEmptyExchangedQuantity(emptyExchanged)
                 .totalEmptyOwedQuantity(emptyOwed)
+                .totalEmptyPurchaseAmount(Math.round(emptyPurchaseAmount * 100.0) / 100.0)
                 .totalGoodAmount(goodAmount)
                 .hasDiscrepancy(shortQty > 0 || extra > 0 || damaged > 0 || wrongType > 0 || returned > 0)
                 .hasShortage(shortQty > 0)

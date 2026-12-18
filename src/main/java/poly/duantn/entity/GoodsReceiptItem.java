@@ -114,6 +114,18 @@ public class GoodsReceiptItem {
     private Integer emptyOwedQuantity = 0;
 
     /**
+     * Cách xử lý số vỏ nợ phát sinh: DEBT (ghi nợ vỏ NCC) hoặc BUY (mua vỏ, cộng tiền vào hóa đơn NCC).
+     */
+    @Column(name = "xu_ly_vo_no", length = 20, columnDefinition = "NVARCHAR(20)")
+    private String emptyDisposition;
+
+    /**
+     * Đơn giá mua vỏ (VNĐ/vỏ) khi emptyDisposition = BUY.
+     */
+    @Column(name = "don_gia_mua_vo")
+    private Double emptyPurchaseUnitPrice;
+
+    /**
      * Đơn giá nhập
      */
     @Column(name = "don_gia", nullable = false)
@@ -142,6 +154,13 @@ public class GoodsReceiptItem {
         }
         if (emptyOwedQuantity == null) {
             emptyOwedQuantity = 0;
+        }
+        if (emptyDisposition == null || emptyDisposition.isBlank()) {
+            emptyDisposition = emptyOwedQuantity > 0 ? "DEBT" : null;
+        }
+        if (!"BUY".equalsIgnoreCase(emptyDisposition)) {
+            emptyDisposition = emptyOwedQuantity > 0 ? "DEBT" : null;
+            emptyPurchaseUnitPrice = null;
         }
         int actual = actualQuantity != null ? actualQuantity : 0;
         // Tính thiếu/thừa

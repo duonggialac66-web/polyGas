@@ -9,12 +9,20 @@
         </div>
         <p class="text-xs text-slate-500 mt-0.5">Kiểm đếm thực nhận, kiểm tra chất lượng và chốt nhập kho từ đơn đặt hàng nhà cung cấp.</p>
       </div>
-      <button
-        @click="openCreateModal"
-        class="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg shadow-2xs transition-colors self-start sm:self-auto"
-      >
-        + Tạo phiếu nhận hàng
-      </button>
+      <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+        <router-link
+          to="/empty-shell-purchases"
+          class="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold rounded-lg shadow-2xs transition-colors"
+        >
+          Mua vỏ NCC
+        </router-link>
+        <button
+          @click="openCreateModal"
+          class="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg shadow-2xs transition-colors"
+        >
+          + Tạo phiếu nhận hàng
+        </button>
+      </div>
     </div>
 
     <div v-if="toast.message" class="mb-4 flex items-start justify-between gap-3 rounded-lg border px-4 py-2.5 text-xs" :class="toast.type === 'error' ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'">
@@ -226,7 +234,16 @@
 
           <div v-if="(detail.grn.totalEmptyExchangedQuantity || 0) > 0 || (detail.grn.totalEmptyOwedQuantity || 0) > 0" class="rounded-lg border border-sky-200 bg-sky-50/50 px-3 py-2 flex flex-wrap gap-4 text-[11px] text-sky-900">
             <span>Vỏ rỗng đổi trả NCC: <strong class="font-mono">{{ detail.grn.totalEmptyExchangedQuantity || 0 }}</strong></span>
-            <span>Vỏ thiếu ghi nợ NCC: <strong class="font-mono text-amber-700">{{ detail.grn.totalEmptyOwedQuantity || 0 }}</strong></span>
+            <span>Vỏ nợ NCC phát sinh: <strong class="font-mono text-amber-700">{{ detail.grn.totalEmptyOwedQuantity || 0 }}</strong></span>
+            <span v-if="(detail.grn.totalEmptyPurchaseAmount || 0) > 0" class="text-violet-800">
+              Mua vỏ NCC cộng hóa đơn: <strong class="font-mono">{{ formatCurrency(detail.grn.totalEmptyPurchaseAmount) }}</strong>
+            </span>
+            <span v-if="(detail.grn.totalEmptyOwedQuantity || 0) > 0 && (detail.grn.totalEmptyPurchaseAmount || 0) <= 0" class="text-amber-800">
+              Ghi nợ vỏ NCC
+            </span>
+            <router-link to="/empty-shell-purchases" class="ml-auto font-semibold text-violet-700 hover:underline">
+              Mở trang mua vỏ NCC &rarr;
+            </router-link>
           </div>
 
           <!-- Discrepancy summary -->
@@ -292,6 +309,13 @@
                       <span class="text-slate-700">{{ item.emptyExchangedQuantity ?? 0 }}</span>
                       <span class="text-slate-400"> / </span>
                       <span :class="(item.emptyOwedQuantity || 0) > 0 ? 'text-amber-700 font-bold' : 'text-slate-400'">{{ item.emptyOwedQuantity ?? 0 }}</span>
+                      <div
+                        v-if="(item.emptyOwedQuantity || 0) > 0"
+                        class="font-sans text-[10px] mt-0.5"
+                        :class="item.emptyDisposition === 'BUY' ? 'text-violet-700 font-semibold' : 'text-amber-700'"
+                      >
+                        {{ item.emptyDisposition === 'BUY' ? `Mua vỏ @${formatCurrency(item.emptyPurchaseUnitPrice)}` : 'Ghi nợ vỏ NCC' }}
+                      </div>
                     </td>
                     <td class="py-2 px-2 text-right font-mono text-slate-600">{{ formatCurrency(item.unitPrice) }}</td>
                     <td class="py-2 px-3 text-right font-mono font-bold text-slate-900">{{ formatCurrency(item.goodAmount) }}</td>
@@ -316,7 +340,7 @@
                   Đạt + Hỏng + Sai YC: {{ inspectSum(item.id) }}/{{ item.actualQuantity || 0 }}
                 </span>
               </div>
-              <div class="grid grid-cols-2 sm:grid-cols-6 gap-2">
+              <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
                 <label class="text-[10px] text-emerald-700 font-semibold">Đạt chuẩn
                   <input v-model.number="inspectForm[item.id].good" type="number" min="0" class="mt-0.5 w-full px-2 py-1 border border-slate-300 rounded text-center font-mono" />
                 </label>
@@ -332,9 +356,60 @@
                 <label class="text-[10px] text-sky-700 font-semibold">Vỏ đổi trả
                   <input v-model.number="inspectForm[item.id].emptyExchanged" type="number" min="0" class="mt-0.5 w-full px-2 py-1 border border-slate-300 rounded text-center font-mono" />
                 </label>
-                <label class="text-[10px] text-slate-700 font-semibold">Vỏ ghi nợ
-                  <input v-model.number="inspectForm[item.id].emptyOwed" type="number" min="0" class="mt-0.5 w-full px-2 py-1 border border-slate-300 rounded text-center font-mono" />
-                </label>
+              </div>
+              <div v-if="computedOwed(item) > 0" class="rounded-lg border border-amber-200 bg-amber-50 p-2.5 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="text-[11px] text-amber-900">
+                    Hệ thống tính vỏ nợ NCC:
+                    <strong class="font-mono text-amber-800">{{ computedOwed(item) }} vỏ</strong>
+                    <span class="text-[10px] text-amber-700">(đạt chuẩn {{ Number(inspectForm[item.id]?.good) || 0 }} − vỏ đổi {{ Number(inspectForm[item.id]?.emptyExchanged) || 0 }})</span>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      @click="inspectForm[item.id].emptyDisposition = 'DEBT'"
+                      :disabled="!detail.grn.allowEmptyDebt"
+                      class="px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                      :class="inspectForm[item.id].emptyDisposition === 'DEBT' ? 'bg-amber-600 border-amber-600 text-white' : 'bg-white border-amber-300 text-amber-800 hover:bg-amber-100'"
+                    >
+                      Ghi nợ vỏ NCC
+                    </button>
+                    <button
+                      type="button"
+                      @click="inspectForm[item.id].emptyDisposition = 'BUY'"
+                      class="px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-colors"
+                      :class="inspectForm[item.id].emptyDisposition === 'BUY' ? 'bg-violet-600 border-violet-600 text-white' : 'bg-white border-violet-300 text-violet-800 hover:bg-violet-100'"
+                    >
+                      Mua vỏ NCC
+                    </button>
+                  </div>
+                </div>
+                <p v-if="!detail.grn.allowEmptyDebt" class="text-[10px] text-rose-700 font-medium">
+                  Đơn NCC không bật ghi nợ vỏ — bắt buộc chọn Mua vỏ NCC.
+                </p>
+                <div v-if="inspectForm[item.id].emptyDisposition === 'BUY'" class="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-white/80 rounded-lg border border-violet-200 p-2">
+                  <label class="text-[10px] text-violet-800 font-semibold">
+                    Đơn giá mua vỏ (VNĐ/vỏ) <span class="text-rose-500">*</span>
+                    <input
+                      v-model.number="inspectForm[item.id].emptyUnitPrice"
+                      type="number"
+                      min="0"
+                      step="1000"
+                      placeholder="VD: 25000"
+                      class="mt-0.5 w-full px-2 py-1 border border-violet-300 rounded font-mono text-right text-xs focus:outline-none focus:border-violet-600"
+                    />
+                  </label>
+                  <div class="text-[10px] text-violet-800 font-semibold flex flex-col justify-end">
+                    <span>Thành tiền cộng vào hóa đơn NCC:</span>
+                    <span class="font-mono font-bold text-sm text-violet-900">{{ formatCurrency(shellBuyAmount(item)) }}</span>
+                  </div>
+                </div>
+                <div v-else-if="inspectForm[item.id].emptyDisposition === 'DEBT'" class="text-[10px] text-amber-800">
+                  Lưu công nợ vỏ NCC: <strong class="font-mono">+{{ computedOwed(item) }} vỏ</strong> cho {{ detail.grn.supplierName || 'nhà cung cấp' }}.
+                </div>
+                <div v-else class="text-[10px] text-slate-600 italic">
+                  Chưa chọn xử lý vỏ nợ — bấm “Lưu Kiểm Tra Chất Lượng” để chọn Mua vỏ hay Ghi nợ vỏ NCC.
+                </div>
               </div>
               <div v-if="(item.shortQuantity || 0) > 0" class="rounded-lg border border-amber-200 bg-amber-50 p-2">
                 <label class="text-[10px] text-amber-800 font-semibold flex items-center gap-1">
@@ -358,6 +433,12 @@
         </div>
 
         <div class="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-end gap-2">
+          <router-link
+            to="/empty-shell-purchases"
+            class="px-3.5 py-1.5 bg-violet-50 hover:bg-violet-100 border border-violet-200 text-violet-800 text-xs font-semibold rounded-lg transition-colors"
+          >
+            Mua vỏ NCC
+          </router-link>
           <template v-if="detail.grn.status === 'DRAFT' || detail.grn.status === 'COUNTING'">
             <button @click="saveCount" :disabled="detail.submitting" class="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-semibold rounded-lg">
               {{ detail.submitting ? 'Đang lưu...' : 'Lưu Kiểm Đếm' }}
@@ -376,6 +457,103 @@
             <button @click="cancelGrn" :disabled="detail.submitting" class="px-3 py-1.5 bg-white hover:bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold rounded-lg">Hủy Phiếu</button>
           </template>
           <button @click="closeDetail" class="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-semibold rounded-lg">Đóng</button>
+        </div>
+      </div>
+    </div>
+    <!-- Shell Decision Modal: Mua vỏ hay ghi nợ vỏ NCC -->
+    <div v-if="shellDecisionModal.isOpen" class="fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto p-4 bg-slate-900/50 backdrop-blur-xs">
+      <div class="bg-white w-full max-w-xl rounded-xl shadow-xl border border-slate-200 my-8">
+        <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-amber-50">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900">Xử lý vỏ nợ nhà cung cấp</h3>
+            <p class="text-[11px] text-slate-500 mt-0.5">
+              Phiếu {{ detail.grn?.receiptCode }} · Hệ thống tự tính vỏ nợ = Đạt chuẩn − Vỏ đổi trả
+            </p>
+          </div>
+          <button type="button" @click="shellDecisionModal.isOpen = false" class="text-slate-400 hover:text-slate-600">✕</button>
+        </div>
+
+        <div class="p-5 space-y-3 text-xs">
+          <p class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900">
+            Chọn <strong>Mua vỏ NCC</strong> để cộng dồn tiền mua vỏ vào hóa đơn nhà cung cấp,
+            hoặc <strong>Ghi nợ vỏ NCC</strong> để lưu công nợ vỏ nhà cung cấp.
+          </p>
+
+          <div v-for="row in shellDecisionItems" :key="'shell-dec-' + row.item.id" class="rounded-xl border border-slate-200 p-3 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="font-semibold text-slate-800">{{ row.item.containerType }}</div>
+              <div class="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-0.5">
+                Vỏ nợ NCC: <strong class="font-mono">{{ row.owed }}</strong> vỏ
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                @click="inspectForm[row.item.id].emptyDisposition = 'BUY'"
+                class="px-3 py-2 rounded-lg border text-xs font-semibold transition-colors text-left"
+                :class="inspectForm[row.item.id]?.emptyDisposition === 'BUY' ? 'bg-violet-600 border-violet-600 text-white' : 'bg-white border-violet-300 text-violet-800 hover:bg-violet-50'"
+              >
+                <span class="block">Mua vỏ NCC</span>
+                <span class="block text-[10px] font-normal opacity-80">Cộng tiền vào hóa đơn NCC</span>
+              </button>
+              <button
+                type="button"
+                @click="inspectForm[row.item.id].emptyDisposition = 'DEBT'"
+                :disabled="!detail.grn?.allowEmptyDebt"
+                class="px-3 py-2 rounded-lg border text-xs font-semibold transition-colors text-left disabled:opacity-40 disabled:cursor-not-allowed"
+                :class="inspectForm[row.item.id]?.emptyDisposition === 'DEBT' ? 'bg-amber-600 border-amber-600 text-white' : 'bg-white border-amber-300 text-amber-800 hover:bg-amber-50'"
+              >
+                <span class="block">Ghi nợ vỏ NCC</span>
+                <span class="block text-[10px] font-normal opacity-80">Lưu công nợ vỏ NCC</span>
+              </button>
+            </div>
+
+            <p v-if="!detail.grn?.allowEmptyDebt" class="text-[10px] text-rose-700 font-medium">
+              Đơn NCC không bật ghi nợ vỏ — bắt buộc chọn Mua vỏ NCC.
+            </p>
+
+            <div v-if="inspectForm[row.item.id]?.emptyDisposition === 'BUY'" class="grid grid-cols-1 sm:grid-cols-2 gap-2 rounded-lg border border-violet-200 bg-violet-50/50 p-2.5">
+              <label class="text-[10px] text-violet-800 font-semibold">
+                Đơn giá mua vỏ (VNĐ/vỏ) <span class="text-rose-500">*</span>
+                <input
+                  v-model.number="inspectForm[row.item.id].emptyUnitPrice"
+                  type="number"
+                  min="0"
+                  step="1000"
+                  placeholder="VD: 25000"
+                  class="mt-0.5 w-full px-2 py-1 border border-violet-300 rounded font-mono text-right text-xs focus:outline-none focus:border-violet-600"
+                />
+              </label>
+              <div class="text-[10px] text-violet-800 font-semibold flex flex-col justify-end">
+                <span>Cộng vào hóa đơn NCC:</span>
+                <span class="font-mono font-bold text-base text-violet-900">{{ formatCurrency(shellBuyAmount(row.item)) }}</span>
+              </div>
+            </div>
+          </div>
+
+          <div v-if="shellDecisionModal.error" class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-rose-700">
+            {{ shellDecisionModal.error }}
+          </div>
+        </div>
+
+        <div class="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-end gap-2">
+          <button
+            type="button"
+            @click="shellDecisionModal.isOpen = false"
+            :disabled="detail.submitting"
+            class="px-3.5 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-semibold rounded-lg"
+          >
+            Hủy
+          </button>
+          <button
+            type="button"
+            @click="confirmShellDecision"
+            :disabled="detail.submitting"
+            class="px-4 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-semibold rounded-lg"
+          >
+            {{ detail.submitting ? 'Đang lưu...' : 'Xác nhận & Lưu kiểm nhận' }}
+          </button>
         </div>
       </div>
     </div>
@@ -413,6 +591,27 @@ const createModal = reactive({ isOpen: false, submitting: false, purchaseOrderId
 const detail = reactive({ isOpen: false, grn: null, submitting: false, actionError: '' })
 const countForm = reactive({})
 const inspectForm = reactive({})
+const shellDecisionModal = reactive({ isOpen: false, error: '' })
+
+const shellDecisionItems = computed(() => {
+  if (!detail.grn) return []
+  return (detail.grn.items || [])
+    .map(item => ({ item, owed: computedOwed(item) }))
+    .filter(row => row.owed > 0)
+})
+
+function computedOwed(item) {
+  const row = inspectForm[item.id] || {}
+  const good = Number(row.good) || 0
+  const exchanged = Number(row.emptyExchanged) || 0
+  return Math.max(0, good - exchanged)
+}
+
+function shellBuyAmount(item) {
+  const owed = computedOwed(item)
+  const price = Number(inspectForm[item.id]?.emptyUnitPrice) || 0
+  return Math.round(owed * price * 100) / 100
+}
 
 const selectablePurchaseOrders = computed(() =>
   purchaseOrders.value.filter(po => ['CONFIRMED', 'PARTIALLY_RECEIVED'].includes(po.status))
@@ -511,6 +710,8 @@ async function submitCreate() {
 function resetForms(grn) {
   Object.keys(countForm).forEach(k => delete countForm[k])
   Object.keys(inspectForm).forEach(k => delete inspectForm[k])
+  shellDecisionModal.isOpen = false
+  shellDecisionModal.error = ''
   for (const item of grn.items || []) {
     if (item.inventoryId) countForm[item.inventoryId] = item.actualQuantity ?? item.orderedQuantity ?? 0
     inspectForm[item.id] = {
@@ -519,7 +720,8 @@ function resetForms(grn) {
       wrongType: item.wrongTypeQuantity ?? 0,
       returned: item.returnedQuantity ?? 0,
       emptyExchanged: item.emptyExchangedQuantity ?? 0,
-      emptyOwed: item.emptyOwedQuantity ?? 0,
+      emptyDisposition: item.emptyDisposition || '',
+      emptyUnitPrice: item.emptyPurchaseUnitPrice ?? '',
       shortageReason: item.shortageReason ?? ''
     }
   }
@@ -542,6 +744,8 @@ function closeDetail() {
   detail.isOpen = false
   detail.grn = null
   detail.actionError = ''
+  shellDecisionModal.isOpen = false
+  shellDecisionModal.error = ''
 }
 
 async function saveCount() {
@@ -563,21 +767,65 @@ async function saveCount() {
   }
 }
 
-async function saveInspect() {
+function saveInspect() {
+  if (!detail.grn) return
+  detail.actionError = ''
+  if (shellDecisionItems.value.length === 0) {
+    submitInspect()
+    return
+  }
+  shellDecisionModal.error = ''
+  shellDecisionModal.isOpen = true
+}
+
+function confirmShellDecision() {
+  if (!detail.grn) return
+  shellDecisionModal.error = ''
+  for (const row of shellDecisionItems.value) {
+    const form = inspectForm[row.item.id] || {}
+    const disposition = form.emptyDisposition
+    if (disposition !== 'DEBT' && disposition !== 'BUY') {
+      shellDecisionModal.error = `Vui lòng chọn Mua vỏ NCC hoặc Ghi nợ vỏ NCC cho ${row.item.containerType}.`
+      return
+    }
+    if (disposition === 'DEBT' && !detail.grn.allowEmptyDebt) {
+      shellDecisionModal.error = `Đơn NCC không cho phép ghi nợ vỏ cho ${row.item.containerType}. Vui lòng chọn Mua vỏ NCC.`
+      return
+    }
+    if (disposition === 'BUY') {
+      const price = form.emptyUnitPrice
+      if (price === null || price === undefined || price === '' || Number.isNaN(Number(price)) || Number(price) < 0) {
+        shellDecisionModal.error = `Vui lòng nhập đơn giá mua vỏ không âm cho ${row.item.containerType}.`
+        return
+      }
+    }
+  }
+  shellDecisionModal.isOpen = false
+  submitInspect()
+}
+
+async function submitInspect() {
   if (!detail.grn) return
   detail.submitting = true
   detail.actionError = ''
   try {
-    const items = (detail.grn.items || []).map(item => ({
-      itemId: item.id,
-      good: Number(inspectForm[item.id]?.good) || 0,
-      damaged: Number(inspectForm[item.id]?.damaged) || 0,
-      wrongType: Number(inspectForm[item.id]?.wrongType) || 0,
-      returned: Number(inspectForm[item.id]?.returned) || 0,
-      emptyExchanged: Number(inspectForm[item.id]?.emptyExchanged) || 0,
-      emptyOwed: Number(inspectForm[item.id]?.emptyOwed) || 0,
-      shortageReason: (inspectForm[item.id]?.shortageReason || '').trim() || null
-    }))
+    const items = (detail.grn.items || []).map(item => {
+      const row = inspectForm[item.id] || {}
+      const owed = computedOwed(item)
+      const disposition = owed > 0 ? (row.emptyDisposition || null) : null
+      const isBuy = disposition === 'BUY'
+      return {
+        itemId: item.id,
+        good: Number(row.good) || 0,
+        damaged: Number(row.damaged) || 0,
+        wrongType: Number(row.wrongType) || 0,
+        returned: Number(row.returned) || 0,
+        emptyExchanged: Number(row.emptyExchanged) || 0,
+        emptyDisposition: disposition,
+        emptyUnitPrice: isBuy ? Number(row.emptyUnitPrice) : null,
+        shortageReason: (row.shortageReason || '').trim() || null
+      }
+    })
     await goodsReceiptService.inspect(detail.grn.id, items)
     showToast('Đã lưu kết quả kiểm nhận và phân loại hàng')
     await refreshDetail()
@@ -594,12 +842,20 @@ async function confirmGrn() {
   const extra = shortQty > 0
     ? ` NCC giao thiếu ${shortQty} bình ⇒ đơn đặt hàng sẽ tự động đóng sau khi nhập kho.`
     : ''
-  if (!window.confirm(`Xác nhận nhập kho phiếu ${detail.grn.receiptCode}? Tồn bình đầy sẽ cộng theo hàng đạt chuẩn, trừ vỏ rỗng đã đổi và tự động ghi nợ vỏ thiếu (nếu có).${extra}`)) return
+  const shellItems = (detail.grn.items || []).filter(i => (i.emptyOwedQuantity || 0) > 0)
+  const buyQty = shellItems.filter(i => i.emptyDisposition === 'BUY').reduce((s, i) => s + (i.emptyOwedQuantity || 0), 0)
+  const debtQty = shellItems.filter(i => i.emptyDisposition !== 'BUY').reduce((s, i) => s + (i.emptyOwedQuantity || 0), 0)
+  const shellExtra = [
+    buyQty > 0 ? `${buyQty} vỏ mua NCC (cộng vào hóa đơn NCC)` : '',
+    debtQty > 0 ? `${debtQty} vỏ ghi nợ NCC` : ''
+  ].filter(Boolean).join(' · ')
+  const shellMessage = shellExtra ? ` Xử lý vỏ: ${shellExtra}.` : ''
+  if (!window.confirm(`Xác nhận nhập kho phiếu ${detail.grn.receiptCode}? Tồn bình đầy sẽ cộng theo hàng đạt chuẩn, trừ vỏ rỗng đã đổi.${shellMessage}${extra}`)) return
   detail.submitting = true
   detail.actionError = ''
   try {
     await goodsReceiptService.confirm(detail.grn.id)
-    showToast(`Đã xác nhận nhập kho phiếu ${detail.grn.receiptCode}`)
+    showToast(`Đã xác nhận nhập kho phiếu ${detail.grn.receiptCode}${buyQty > 0 ? ' · đã tạo phiếu mua vỏ và cộng vào hóa đơn NCC' : ''}`)
     await refreshDetail()
     await fetchReceipts()
   } catch (err) {

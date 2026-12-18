@@ -233,6 +233,8 @@ class GoodsReceiptFlowTest {
         row.put("good", good);
         row.put("damaged", damaged);
         row.put("returned", returned);
+        // Đổi đủ vỏ rỗng tương ứng số bình đạt chuẩn ⇒ không phát sinh vỏ nợ NCC
+        row.put("emptyExchanged", good);
         return Map.of(itemId, row);
     }
 

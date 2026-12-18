@@ -91,7 +91,16 @@ public class GoodsReceiptController {
                 .filter(i -> i.getShortageReason() != null && !i.getShortageReason().isBlank())
                 .collect(Collectors.toMap(GoodsReceiptInspectRequest.Item::getItemId,
                         GoodsReceiptInspectRequest.Item::getShortageReason, (a, b) -> a));
-        GoodsReceiptNote note = goodsReceiptService.inspect(id, inspectionData, shortageReasons, username);
+        Map<UUID, String> emptyDispositions = request.getItems().stream()
+                .filter(i -> i.getEmptyDisposition() != null && !i.getEmptyDisposition().isBlank())
+                .collect(Collectors.toMap(GoodsReceiptInspectRequest.Item::getItemId,
+                        i -> i.getEmptyDisposition().trim().toUpperCase(), (a, b) -> a));
+        Map<UUID, Double> emptyUnitPrices = request.getItems().stream()
+                .filter(i -> i.getEmptyUnitPrice() != null)
+                .collect(Collectors.toMap(GoodsReceiptInspectRequest.Item::getItemId,
+                        GoodsReceiptInspectRequest.Item::getEmptyUnitPrice, (a, b) -> a));
+        GoodsReceiptNote note = goodsReceiptService.inspect(
+                id, inspectionData, shortageReasons, emptyDispositions, emptyUnitPrices, username);
         return ResponseEntity.ok(ApiResponse.ok(GoodsReceiptResponse.fromEntity(note), "Cập nhật kiểm tra chất lượng thành công"));
     }
 

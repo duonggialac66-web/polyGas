@@ -83,10 +83,13 @@ public class DeliveryReportServiceImpl implements DeliveryReportService {
             employee.getId()
         );
         
-        // Cộng vỏ rỗng thu về (nếu có) - Phase 4: đi qua InventoryService (lock tập trung)
+        // Cộng vỏ rỗng thu về (nếu có) - Phase 4: đi qua InventoryService (lock tập trung + nhật ký kho vỏ rỗng)
         if (emptyReturned > 0) {
             inventoryService.increaseEmptyQuantity(
-                    containerType, emptyReturned, "Thu vỏ từ khách: " + customerDisplayName);
+                    containerType, emptyReturned, InventoryTransactionType.RETURN_IN,
+                    InventoryReferenceType.DELIVERY_REPORT, reportId.toString(),
+                    "DELIVERY_REPORT:" + reportId + ":" + inventory.getId() + ":EMPTY_IN",
+                    "Thu vỏ từ khách: " + customerDisplayName, employee.getId());
             log.info("[DeliveryReport] Cộng vỏ rỗng: {} +{}", containerType, emptyReturned);
         }
 

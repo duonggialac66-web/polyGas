@@ -75,9 +75,30 @@ public interface GoodsReceiptService {
      * @param username người kiểm tra
      * @return GRN đã cập nhật
      */
+    default GoodsReceiptNote inspect(UUID receiptId,
+                                     Map<UUID, Map<String, Integer>> inspectionData,
+                                     Map<UUID, String> shortageReasons,
+                                     String username) {
+        return inspect(receiptId, inspectionData, shortageReasons, Map.of(), Map.of(), username);
+    }
+
+    /**
+     * Kiểm tra chất lượng đầy đủ: kèm lựa chọn xử lý vỏ nợ (ghi nợ NCC / mua vỏ) và đơn giá mua vỏ.
+     * COUNTING → INSPECTED. Số vỏ nợ do hệ thống tự tính = max(0, hàng đạt chuẩn - vỏ đổi trả).
+     *
+     * @param receiptId ID phiếu nhận hàng
+     * @param inspectionData Map<itemId, {good, damaged, wrongType, returned, emptyExchanged, emptyOwed}>
+     * @param shortageReasons Map<itemId, lý do thiếu> (tuỳ chọn)
+     * @param emptyDispositions Map<itemId, "DEBT" | "BUY"> (tuỳ chọn, mặc định DEBT)
+     * @param emptyUnitPrices Map<itemId, đơn giá mua vỏ> (bắt buộc khi chọn BUY)
+     * @param username người kiểm tra
+     * @return GRN đã cập nhật
+     */
     GoodsReceiptNote inspect(UUID receiptId,
                              Map<UUID, Map<String, Integer>> inspectionData,
                              Map<UUID, String> shortageReasons,
+                             Map<UUID, String> emptyDispositions,
+                             Map<UUID, Double> emptyUnitPrices,
                              String username);
 
     /**

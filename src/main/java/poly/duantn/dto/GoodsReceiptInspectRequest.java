@@ -1,6 +1,7 @@
 package poly.duantn.dto;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -57,9 +58,19 @@ public class GoodsReceiptInspectRequest implements Serializable {
         @Min(value = 0, message = "Số vỏ đổi trả không được âm")
         private Integer emptyExchanged;
 
-        /** Số vỏ nợ phát sinh với NCC theo dòng — tuỳ chọn, mặc định 0 */
+        /** Số vỏ nợ phát sinh với NCC theo dòng — tuỳ chọn, hệ thống tự tính = max(0, đạt chuẩn - vỏ đổi trả) */
         @Min(value = 0, message = "Số vỏ nợ không được âm")
         private Integer emptyOwed;
+
+        /**
+         * Cách xử lý vỏ nợ: DEBT = ghi nợ vỏ NCC, BUY = mua vỏ (cộng tiền vào hóa đơn NCC).
+         * Mặc định DEBT nếu bỏ trống.
+         */
+        private String emptyDisposition;
+
+        /** Đơn giá mua vỏ (VNĐ/vỏ) khi emptyDisposition = BUY */
+        @DecimalMin(value = "0", message = "Đơn giá mua vỏ không được âm")
+        private Double emptyUnitPrice;
 
         /**
          * Lý do NCC giao thiếu (tuỳ chọn, ghi khi kiểm đếm phát hiện thiếu).

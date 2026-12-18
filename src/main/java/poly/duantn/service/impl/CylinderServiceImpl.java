@@ -14,6 +14,8 @@ import poly.duantn.entity.Inventory;
 import poly.duantn.entity.User;
 import poly.duantn.entity.enums.CylinderCondition;
 import poly.duantn.entity.enums.CylinderTransactionType;
+import poly.duantn.entity.enums.InventoryReferenceType;
+import poly.duantn.entity.enums.InventoryTransactionType;
 import poly.duantn.exception.BadRequestException;
 import poly.duantn.exception.ResourceNotFoundException;
 import poly.duantn.repository.CustomerOrderRepository;
@@ -153,8 +155,14 @@ public class CylinderServiceImpl implements CylinderService {
         // Vỏ hỏng/vỏ lạ được ghi nhận riêng, không cộng vào tồn vỏ rỗng.
         if (type == CylinderTransactionType.RETURN_IN
                 && condition == CylinderCondition.GOOD) {
-            inventoryService.increaseEmptyQuantity(resolvedType, quantity,
-                    "Thu vỏ tốt từ khách " + customer.getName());
+            boolean linkedOrder = order != null;
+            inventoryService.increaseEmptyQuantity(
+                    resolvedType, quantity, InventoryTransactionType.RETURN_IN,
+                    linkedOrder ? InventoryReferenceType.CUSTOMER_ORDER : InventoryReferenceType.MANUAL,
+                    linkedOrder ? order.getId().toString() : saved.getId().toString(),
+                    "CYLINDER_EMPTY:" + saved.getId(),
+                    "Thu vỏ tốt từ khách " + customer.getName(),
+                    actor != null ? actor.getId() : null);
         }
 
         // Vỏ lạ không làm giảm công nợ của loại bình chuẩn.

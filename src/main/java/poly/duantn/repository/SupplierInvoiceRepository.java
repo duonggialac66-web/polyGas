@@ -21,4 +21,10 @@ public interface SupplierInvoiceRepository extends JpaRepository<SupplierInvoice
     List<SupplierInvoice> findBySupplierIdAndStatus(UUID supplierId, SupplierInvoiceStatus status);
 
     List<SupplierInvoice> findByGoodsReceiptId(UUID goodsReceiptId);
+
+    Optional<SupplierInvoice> findFirstByEmptyShellPurchaseIdOrderByCreatedAtDesc(UUID emptyShellPurchaseId);
+
+    List<SupplierInvoice> findByEmptyShellPurchaseIdIn(java.util.Collection<UUID> emptyShellPurchaseIds);
+
+    List<SupplierInvoice> findByGoodsReceiptIdInAndEmptyShellPurchaseIsNotNull(java.util.Collection<UUID> goodsReceiptIds);
 }

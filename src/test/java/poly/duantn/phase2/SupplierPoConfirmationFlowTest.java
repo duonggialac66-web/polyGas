@@ -14,6 +14,7 @@ import poly.duantn.entity.enums.*;
 import poly.duantn.exception.BadRequestException;
 import poly.duantn.repository.*;
 import poly.duantn.service.ApprovalService;
+import poly.duantn.service.EmptyShellPurchaseService;
 import poly.duantn.service.InventoryService;
 import poly.duantn.service.SupplierCylinderService;
 import poly.duantn.service.SupplierItemService;
@@ -57,6 +58,7 @@ class SupplierPoConfirmationFlowTest {
     @Mock private GoodsReceiptItemRepository grnItemRepo;
     @Mock private InventoryService inventoryService;
     @Mock private PurchaseOrderDeliveryRepository deliveryRepo;
+    @Mock private EmptyShellPurchaseService emptyShellPurchaseService;
 
     @Mock private SupplierCylinderBalanceRepository balanceRepository;
 
@@ -333,7 +335,8 @@ class SupplierPoConfirmationFlowTest {
     void grnBatch_inspectAndConfirm_handlesWrongTypeInspectorAndShellDebt() {
         GoodsReceiptServiceImpl grnSvc = new GoodsReceiptServiceImpl(
                 grnRepo, grnItemRepo, purchaseOrderRepository, userRepository,
-                inventoryService, deliveryRepo, supplierRepository, supplierCylinderService);
+                inventoryService, deliveryRepo, supplierRepository, supplierCylinderService,
+                emptyShellPurchaseService);
 
         UUID poId = UUID.randomUUID();
         UUID deliveryId = UUID.randomUUID();
@@ -416,9 +419,132 @@ class SupplierPoConfirmationFlowTest {
         verify(inventoryService).increaseStock(eq("Bình 12kg"), eq(25),
                 eq(InventoryTransactionType.IMPORT), eq(InventoryReferenceType.GOODS_RECEIPT),
                 eq(grnId.toString()), anyString(), anyString(), eq(receiver.getId()));
-        verify(inventoryService).decreaseEmptyQuantity(eq("Bình 12kg"), eq(20), anyString());
+        verify(inventoryService).decreaseEmptyQuantity(
+                eq("Bình 12kg"), eq(20),
+                eq(InventoryTransactionType.RETURN_OUT), eq(InventoryReferenceType.GOODS_RECEIPT),
+                eq(grnId.toString()), anyString(), anyString(), eq(receiver.getId()));
         verify(supplierCylinderService).recordDebtImport(supplier, po, inv12, 5, 5, receiver);
         verify(deliveryRepo).save(delivery);
+    }
+
+    @Test
+    @DisplayName("GRN mua vỏ NCC: hệ thống tự tính vỏ nợ, lưu lựa chọn BUY + đơn giá và tạo phiếu mua vỏ thay vì ghi nợ")
+    void grnBuyShell_inspectAndConfirm_createsShellPurchaseInsteadOfDebt() {
+        GoodsReceiptServiceImpl grnSvc = new GoodsReceiptServiceImpl(
+                grnRepo, grnItemRepo, purchaseOrderRepository, userRepository,
+                inventoryService, deliveryRepo, supplierRepository, supplierCylinderService,
+                emptyShellPurchaseService);
+
+        UUID poId = UUID.randomUUID();
+        UUID grnId = UUID.randomUUID();
+        UUID grnItemId = UUID.randomUUID();
+
+        PurchaseOrder po = sampleOrder(poId, PurchaseOrderStatus.CONFIRMED);
+        po.setAllowEmptyDebt(true);
+        Supplier supplier = po.getSupplier();
+        supplier.setOwedEmptyQty(0);
+        Inventory inv12 = po.getItems().get(0).getInventory();
+
+        User inspector = User.builder().id(UUID.randomUUID()).username("kiemkho").name("Trần Kiểm Kho").build();
+        User receiver = User.builder().id(UUID.randomUUID()).username("thukho").name("Lê Thủ Kho").build();
+
+        GoodsReceiptNote grn = GoodsReceiptNote.builder()
+                .id(grnId)
+                .receiptCode("GRN-20261218-001")
+                .purchaseOrder(po)
+                .supplier(supplier)
+                .receivedBy(receiver)
+                .status(GoodsReceiptStatus.COUNTING)
+                .items(new ArrayList<>())
+                .build();
+        GoodsReceiptItem grnItem = GoodsReceiptItem.builder()
+                .id(grnItemId)
+                .inventory(inv12)
+                .orderedQuantity(15)
+                .actualQuantity(12)
+                .unitPrice(300000d)
+                .build();
+        grn.addItem(grnItem);
+
+        when(grnRepo.findById(grnId)).thenReturn(Optional.of(grn));
+        when(userRepository.findByUsername("kiemkho")).thenReturn(Optional.of(inspector));
+        when(grnRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        Map<UUID, Map<String, Integer>> inspectPayload = Map.of(
+                grnItemId, Map.of(
+                        "good", 10,
+                        "damaged", 1,
+                        "wrongType", 1,
+                        "returned", 1,
+                        "emptyExchanged", 3
+                )
+        );
+        GoodsReceiptNote inspected = grnSvc.inspect(
+                grnId, inspectPayload, Map.of(),
+                Map.of(grnItemId, "BUY"), Map.of(grnItemId, 25_000d), "kiemkho");
+
+        assertEquals(GoodsReceiptStatus.INSPECTED, inspected.getStatus());
+        assertEquals(7, grnItem.getEmptyOwedQuantity()); // 10 đạt chuẩn - 3 vỏ đổi trả
+        assertEquals("BUY", grnItem.getEmptyDisposition());
+        assertEquals(25_000d, grnItem.getEmptyPurchaseUnitPrice());
+
+        when(userRepository.findByUsername("thukho")).thenReturn(Optional.of(receiver));
+        when(grnRepo.findByPurchaseOrderId(poId)).thenReturn(List.of(grn));
+
+        GoodsReceiptNote confirmed = grnSvc.confirm(grnId, "thukho");
+
+        assertEquals(GoodsReceiptStatus.CONFIRMED, confirmed.getStatus());
+        assertEquals(0, supplier.getOwedEmptyQty());
+        verify(supplierCylinderService, never()).recordDebtImport(any(), any(), any(), anyInt(), anyInt(), any());
+        verify(emptyShellPurchaseService).createFromGoodsReceipt(
+                eq(grn), eq(inv12), eq(supplier), eq(7), eq(25_000d), anyString(), eq(receiver));
+        verify(inventoryService).increaseStock(eq("Bình 12kg"), eq(10),
+                eq(InventoryTransactionType.IMPORT), eq(InventoryReferenceType.GOODS_RECEIPT),
+                eq(grnId.toString()), anyString(), anyString(), eq(receiver.getId()));
+        verify(inventoryService).decreaseEmptyQuantity(
+                eq("Bình 12kg"), eq(3),
+                eq(InventoryTransactionType.RETURN_OUT), eq(InventoryReferenceType.GOODS_RECEIPT),
+                eq(grnId.toString()), anyString(), anyString(), eq(receiver.getId()));
+    }
+
+    @Test
+    @DisplayName("GRN chọn mua vỏ nhưng thiếu đơn giá hoặc chọn ghi nợ khi PO không cho phép đều báo lỗi")
+    void grnInspect_emptyDispositionValidation() {
+        GoodsReceiptServiceImpl grnSvc = new GoodsReceiptServiceImpl(
+                grnRepo, grnItemRepo, purchaseOrderRepository, userRepository,
+                inventoryService, deliveryRepo, supplierRepository, supplierCylinderService,
+                emptyShellPurchaseService);
+
+        UUID poId = UUID.randomUUID();
+        UUID grnId = UUID.randomUUID();
+        UUID grnItemId = UUID.randomUUID();
+        PurchaseOrder po = sampleOrder(poId, PurchaseOrderStatus.CONFIRMED);
+        po.setAllowEmptyDebt(false);
+        Supplier supplier = po.getSupplier();
+        Inventory inv12 = po.getItems().get(0).getInventory();
+
+        GoodsReceiptNote grn = GoodsReceiptNote.builder()
+                .id(grnId).receiptCode("GRN-20261218-002")
+                .purchaseOrder(po).supplier(supplier)
+                .status(GoodsReceiptStatus.COUNTING).items(new ArrayList<>()).build();
+        grn.addItem(GoodsReceiptItem.builder()
+                .id(grnItemId).inventory(inv12)
+                .orderedQuantity(5).actualQuantity(5).unitPrice(300000d).build());
+
+        when(grnRepo.findById(grnId)).thenReturn(Optional.of(grn));
+        when(userRepository.findByUsername("kiemkho"))
+                .thenReturn(Optional.of(User.builder().id(UUID.randomUUID()).username("kiemkho").build()));
+
+        Map<UUID, Map<String, Integer>> payload = Map.of(
+                grnItemId, Map.of("good", 5, "damaged", 0, "wrongType", 0, "returned", 0, "emptyExchanged", 0));
+
+        BadRequestException debtError = assertThrows(BadRequestException.class, () -> grnSvc.inspect(
+                grnId, payload, Map.of(), Map.of(grnItemId, "DEBT"), Map.of(), "kiemkho"));
+        assertTrue(debtError.getMessage().contains("allowEmptyDebt"));
+
+        BadRequestException priceError = assertThrows(BadRequestException.class, () -> grnSvc.inspect(
+                grnId, payload, Map.of(), Map.of(grnItemId, "BUY"), Map.of(), "kiemkho"));
+        assertTrue(priceError.getMessage().contains("đơn giá mua vỏ"));
     }
 
     @Test

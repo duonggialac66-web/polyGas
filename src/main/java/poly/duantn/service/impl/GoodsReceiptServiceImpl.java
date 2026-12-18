@@ -13,6 +13,7 @@ import poly.duantn.entity.enums.PurchaseOrderStatus;
 import poly.duantn.exception.BadRequestException;
 import poly.duantn.exception.ResourceNotFoundException;
 import poly.duantn.repository.*;
+import poly.duantn.service.EmptyShellPurchaseService;
 import poly.duantn.service.GoodsReceiptService;
 import poly.duantn.service.InventoryService;
 import poly.duantn.service.SupplierCylinderService;
@@ -38,6 +39,7 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
     private final PurchaseOrderDeliveryRepository deliveryRepo;
     private final SupplierRepository supplierRepo;
     private final SupplierCylinderService supplierCylinderService;
+    private final EmptyShellPurchaseService emptyShellPurchaseService;
 
     @Override
     @Transactional
@@ -214,6 +216,8 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
     public GoodsReceiptNote inspect(UUID receiptId,
                                     Map<UUID, Map<String, Integer>> inspectionData,
                                     Map<UUID, String> shortageReasons,
+                                    Map<UUID, String> emptyDispositions,
+                                    Map<UUID, Double> emptyUnitPrices,
                                     String username) {
         GoodsReceiptNote grn = grnRepo.findById(receiptId)
             .orElseThrow(() -> new ResourceNotFoundException("Phiếu nhận hàng", "id", receiptId));
@@ -229,6 +233,8 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
             && Boolean.TRUE.equals(grn.getPurchaseOrder().getAllowEmptyDebt());
 
         Map<UUID, String> reasons = shortageReasons != null ? shortageReasons : Map.of();
+        Map<UUID, String> dispositions = emptyDispositions != null ? emptyDispositions : Map.of();
+        Map<UUID, Double> buyUnitPrices = emptyUnitPrices != null ? emptyUnitPrices : Map.of();
 
         // Phân loại đạt chuẩn / hỏng / sai yêu cầu và vỏ đổi / vỏ nợ cho từng dòng
         for (GoodsReceiptItem item : grn.getItems()) {
@@ -243,10 +249,11 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
             int returned = inspection.getOrDefault("returned", 0);
             int emptyExchanged = inspection.getOrDefault("emptyExchanged",
                 item.getEmptyExchangedQuantity() != null ? item.getEmptyExchangedQuantity() : 0);
-            int emptyOwed = inspection.getOrDefault("emptyOwed",
-                item.getEmptyOwedQuantity() != null ? item.getEmptyOwedQuantity() : 0);
 
-            if (good < 0 || damaged < 0 || wrongType < 0 || returned < 0 || emptyExchanged < 0 || emptyOwed < 0) {
+            // Hệ thống tự tính vỏ nợ = số bình đạt chuẩn nhận về - số vỏ rỗng đã đổi trả NCC
+            int emptyOwed = Math.max(0, good - emptyExchanged);
+
+            if (good < 0 || damaged < 0 || wrongType < 0 || returned < 0 || emptyExchanged < 0) {
                 throw new BadRequestException("Số lượng kiểm kê và vỏ đổi/nợ không được âm");
             }
 
@@ -265,8 +272,27 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
                         returned, damaged + wrongType, item.getInventory().getContainerType())
                 );
             }
-            if (emptyOwed > 0 && !allowEmptyDebt) {
-                throw new BadRequestException("Đơn đặt hàng chưa bật cho phép nợ vỏ NCC (allowEmptyDebt = false)");
+
+            String disposition = null;
+            Double buyUnitPrice = null;
+            if (emptyOwed > 0) {
+                String requested = dispositions.get(item.getId());
+                disposition = requested != null && !requested.isBlank()
+                    ? requested.trim().toUpperCase(Locale.ROOT)
+                    : "DEBT";
+                if (!"DEBT".equals(disposition) && !"BUY".equals(disposition)) {
+                    throw new BadRequestException("Cách xử lý vỏ nợ chỉ nhận DEBT (ghi nợ NCC) hoặc BUY (mua vỏ)");
+                }
+                if ("DEBT".equals(disposition) && !allowEmptyDebt) {
+                    throw new BadRequestException("Đơn đặt hàng chưa bật cho phép nợ vỏ NCC (allowEmptyDebt = false). Vui lòng chọn mua vỏ.");
+                }
+                if ("BUY".equals(disposition)) {
+                    buyUnitPrice = buyUnitPrices.get(item.getId());
+                    if (buyUnitPrice == null || buyUnitPrice < 0) {
+                        throw new BadRequestException("Vui lòng nhập đơn giá mua vỏ không âm cho " + item.getInventory().getContainerType());
+                    }
+                    buyUnitPrice = Math.round(buyUnitPrice * 100.0) / 100.0;
+                }
             }
 
             item.setGoodQuantity(good);
@@ -275,6 +301,8 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
             item.setReturnedQuantity(returned);
             item.setEmptyExchangedQuantity(emptyExchanged);
             item.setEmptyOwedQuantity(emptyOwed);
+            item.setEmptyDisposition(disposition);
+            item.setEmptyPurchaseUnitPrice(buyUnitPrice);
 
             // Lý do NCC giao thiếu (tuỳ chọn): chỉ giữ khi dòng thực sự thiếu
             int shortQty = item.getShortQuantity() != null ? item.getShortQuantity() : 0;
@@ -311,7 +339,13 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
                 notes.add("Đổi vỏ " + emptyExchanged);
             }
             if (emptyOwed > 0) {
-                notes.add("Nợ vỏ " + emptyOwed);
+                if ("BUY".equalsIgnoreCase(disposition)) {
+                    String priceLabel = buyUnitPrice != null
+                        ? String.format(" @%,.0f", buyUnitPrice) : "";
+                    notes.add("Mua vỏ " + emptyOwed + priceLabel);
+                } else {
+                    notes.add("Nợ vỏ " + emptyOwed);
+                }
             }
             item.setNote(!notes.isEmpty() ? String.join("; ", notes) : null);
         }
@@ -387,7 +421,12 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
                 inventoryService.decreaseEmptyQuantity(
                     containerType,
                     emptyExchanged,
-                    "Đổi trả vỏ cho NCC theo phiếu " + grn.getReceiptCode()
+                    InventoryTransactionType.RETURN_OUT,
+                    InventoryReferenceType.GOODS_RECEIPT,
+                    grn.getId().toString(),
+                    "GRN_EMPTY:" + grn.getId() + ":" + item.getId() + ":OUT",
+                    "Đổi trả vỏ cho NCC theo phiếu " + grn.getReceiptCode(),
+                    confirmedBy.getId()
                 );
                 int excessOverGood = Math.max(0, emptyExchanged - goodQty);
                 if (excessOverGood > 0 && supplier != null && supplierCylinderService != null) {
@@ -396,22 +435,49 @@ public class GoodsReceiptServiceImpl implements GoodsReceiptService {
                 }
             }
 
-            // Nợ vỏ phát sinh mới: chỉ ghi phần còn thiếu vào sổ nợ vỏ theo loại bình + Supplier.owedEmptyQty
+            // Nợ vỏ phát sinh mới: ghi nợ vỏ NCC hoặc mua vỏ (cộng tiền vào hóa đơn NCC)
             int emptyOwed = item.getEmptyOwedQuantity() != null ? item.getEmptyOwedQuantity() : 0;
             if (emptyOwed > 0) {
-                if (po != null && !Boolean.TRUE.equals(po.getAllowEmptyDebt())) {
-                    throw new BadRequestException("Đơn đặt hàng chưa cho phép nợ vỏ NCC");
+                String disposition = item.getEmptyDisposition();
+                if (disposition == null || disposition.isBlank()) {
+                    disposition = "DEBT";
                 }
-                if (supplier != null) {
-                    int currentOwed = supplier.getOwedEmptyQty() != null ? supplier.getOwedEmptyQty() : 0;
-                    int newBalance = currentOwed + emptyOwed;
-                    supplier.setOwedEmptyQty(newBalance);
-                    if (supplierRepo != null) {
-                        supplierRepo.save(supplier);
+                if ("BUY".equalsIgnoreCase(disposition)) {
+                    if (emptyShellPurchaseService == null) {
+                        throw new BadRequestException("Chưa cấu hình nghiệp vụ mua vỏ để xử lý vỏ nợ");
                     }
-                    if (supplierCylinderService != null) {
-                        supplierCylinderService.recordDebtImport(
-                            supplier, po, item.getInventory(), emptyOwed, newBalance, confirmedBy);
+                    if (supplier == null) {
+                        throw new BadRequestException("Phiếu nhận hàng chưa có nhà cung cấp để mua vỏ");
+                    }
+                    Double buyUnitPrice = item.getEmptyPurchaseUnitPrice();
+                    if (buyUnitPrice == null || buyUnitPrice < 0) {
+                        throw new BadRequestException("Thiếu đơn giá mua vỏ cho " + item.getInventory().getContainerType());
+                    }
+                    String buyNote = String.format(
+                        "Mua %d vỏ %s theo phiếu nhận hàng %s%s",
+                        emptyOwed,
+                        item.getInventory().getContainerType(),
+                        grn.getReceiptCode(),
+                        po != null && po.getOrderCode() != null ? " (PO " + po.getOrderCode() + ")" : "");
+                    emptyShellPurchaseService.createFromGoodsReceipt(
+                        grn, item.getInventory(), supplier, emptyOwed, buyUnitPrice, buyNote, confirmedBy);
+                    log.info("[GRN] Mua vỏ NCC {} vỏ '{}' @{} theo phiếu {} - cộng tiền vào hóa đơn NCC",
+                        emptyOwed, item.getInventory().getContainerType(), buyUnitPrice, grn.getReceiptCode());
+                } else {
+                    if (po != null && !Boolean.TRUE.equals(po.getAllowEmptyDebt())) {
+                        throw new BadRequestException("Đơn đặt hàng chưa cho phép nợ vỏ NCC");
+                    }
+                    if (supplier != null) {
+                        int currentOwed = supplier.getOwedEmptyQty() != null ? supplier.getOwedEmptyQty() : 0;
+                        int newBalance = currentOwed + emptyOwed;
+                        supplier.setOwedEmptyQty(newBalance);
+                        if (supplierRepo != null) {
+                            supplierRepo.save(supplier);
+                        }
+                        if (supplierCylinderService != null) {
+                            supplierCylinderService.recordDebtImport(
+                                supplier, po, item.getInventory(), emptyOwed, newBalance, confirmedBy);
+                        }
                     }
                 }
             }

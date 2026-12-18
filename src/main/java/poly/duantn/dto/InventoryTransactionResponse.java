@@ -36,6 +36,9 @@ public class InventoryTransactionResponse {
     private String performedByUsername;
     @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
     private LocalDateTime createdAt;
+    /** true nếu giao dịch ghi nhận tồn vỏ rỗng (emptyQuantity), false nếu bình đầy. */
+    private Boolean emptyShell;
+    private String stockTypeLabel;
 
     public static InventoryTransactionResponse fromEntity(InventoryTransaction tx) {
         if (tx == null) {
@@ -58,6 +61,8 @@ public class InventoryTransactionResponse {
                 .performedById(tx.getPerformedBy() != null ? tx.getPerformedBy().getId() : null)
                 .performedByUsername(tx.getPerformedBy() != null ? tx.getPerformedBy().getUsername() : null)
                 .createdAt(tx.getCreatedAt())
+                .emptyShell(Boolean.TRUE.equals(tx.getEmptyShell()))
+                .stockTypeLabel(Boolean.TRUE.equals(tx.getEmptyShell()) ? "Vỏ rỗng" : "Bình đầy")
                 .build();
     }
 }

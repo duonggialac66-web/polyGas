@@ -229,25 +229,90 @@ public class InventoryServiceImpl implements InventoryService {
     @Override
     @Transactional
     public Inventory increaseEmptyQuantity(String containerType, Integer quantity, String note) {
+        InventoryTransaction tx = increaseEmptyQuantity(
+                containerType, quantity, InventoryTransactionType.IMPORT,
+                InventoryReferenceType.MANUAL, "EMPTY-" + UUID.randomUUID(),
+                "EMPTY:MANUAL:" + UUID.randomUUID(), note, null);
+        return tx.getInventory();
+    }
+
+    @Override
+    @Transactional
+    public InventoryTransaction increaseEmptyQuantity(
+            String containerType,
+            Integer quantity,
+            InventoryTransactionType transactionType,
+            InventoryReferenceType referenceType,
+            String referenceId,
+            String idempotencyKey,
+            String note,
+            UUID userId) {
         if (quantity == null || quantity <= 0) {
             throw new BadRequestException("Số lượng cộng vỏ phải > 0");
+        }
+        String key = requireIdempotencyKey(idempotencyKey);
+        if (transactionRepo.existsByIdempotencyKey(key)) {
+            log.info("[Inventory] Giao dịch vỏ rỗng trùng key '{}', trả kết quả cũ", key);
+            return transactionRepo.findByIdempotencyKey(key).orElseThrow();
         }
         Inventory inv = inventoryRepo.findByContainerTypeWithLock(containerType)
                 .orElseThrow(() -> new ResourceNotFoundException("Loại bình", "containerType", containerType));
         int before = inv.getEmptyQuantity() != null ? inv.getEmptyQuantity() : 0;
-        inv.setEmptyQuantity(before + quantity);
+        int after = before + quantity;
+        inv.setEmptyQuantity(after);
         inv.setUpdatedAt(LocalDateTime.now());
         inventoryRepo.save(inv);
-        log.info("[Inventory] Cộng vỏ rỗng: {} +{}{}", containerType, quantity,
-                note != null && !note.isBlank() ? " (" + note + ")" : "");
-        return inv;
+
+        User user = userId != null ? userRepo.findById(userId).orElse(null) : null;
+        InventoryTransaction tx = InventoryTransaction.builder()
+                .inventory(inv)
+                .containerType(containerType)
+                .emptyShell(true)
+                .type(transactionType)
+                .direction("IN")
+                .quantity(quantity)
+                .beforeQuantity(before)
+                .afterQuantity(after)
+                .referenceType(referenceType)
+                .referenceId(referenceId != null ? referenceId : "EMPTY-" + UUID.randomUUID())
+                .idempotencyKey(key)
+                .note(note)
+                .performedBy(user)
+                .build();
+        InventoryTransaction saved = transactionRepo.save(tx);
+        log.info("[Inventory] Cộng vỏ rỗng: {} +{}, before={}, after={}, ref={}/{}",
+                containerType, quantity, before, after, referenceType, referenceId);
+        return saved;
     }
 
     @Override
     @Transactional
     public Inventory decreaseEmptyQuantity(String containerType, Integer quantity, String note) {
+        InventoryTransaction tx = decreaseEmptyQuantity(
+                containerType, quantity, InventoryTransactionType.EXPORT,
+                InventoryReferenceType.MANUAL, "EMPTY-" + UUID.randomUUID(),
+                "EMPTY:MANUAL:" + UUID.randomUUID(), note, null);
+        return tx.getInventory();
+    }
+
+    @Override
+    @Transactional
+    public InventoryTransaction decreaseEmptyQuantity(
+            String containerType,
+            Integer quantity,
+            InventoryTransactionType transactionType,
+            InventoryReferenceType referenceType,
+            String referenceId,
+            String idempotencyKey,
+            String note,
+            UUID userId) {
         if (quantity == null || quantity <= 0) {
             throw new BadRequestException("Số lượng trừ vỏ phải > 0");
+        }
+        String key = requireIdempotencyKey(idempotencyKey);
+        if (transactionRepo.existsByIdempotencyKey(key)) {
+            log.info("[Inventory] Giao dịch vỏ rỗng trùng key '{}', trả kết quả cũ", key);
+            return transactionRepo.findByIdempotencyKey(key).orElseThrow();
         }
         Inventory inv = inventoryRepo.findByContainerTypeWithLock(containerType)
                 .orElseThrow(() -> new ResourceNotFoundException("Loại bình", "containerType", containerType));
@@ -256,32 +321,101 @@ public class InventoryServiceImpl implements InventoryService {
             throw new BadRequestException(String.format(
                     "Không đủ vỏ rỗng loại '%s': hiện có %d, cần %d", containerType, before, quantity));
         }
-        inv.setEmptyQuantity(before - quantity);
+        int after = before - quantity;
+        inv.setEmptyQuantity(after);
         inv.setUpdatedAt(LocalDateTime.now());
         inventoryRepo.save(inv);
-        log.info("[Inventory] Trừ vỏ rỗng: {} -{}{}", containerType, quantity,
-                note != null && !note.isBlank() ? " (" + note + ")" : "");
-        return inv;
+
+        User user = userId != null ? userRepo.findById(userId).orElse(null) : null;
+        InventoryTransaction tx = InventoryTransaction.builder()
+                .inventory(inv)
+                .containerType(containerType)
+                .emptyShell(true)
+                .type(transactionType)
+                .direction("OUT")
+                .quantity(quantity)
+                .beforeQuantity(before)
+                .afterQuantity(after)
+                .referenceType(referenceType)
+                .referenceId(referenceId != null ? referenceId : "EMPTY-" + UUID.randomUUID())
+                .idempotencyKey(key)
+                .note(note)
+                .performedBy(user)
+                .build();
+        InventoryTransaction saved = transactionRepo.save(tx);
+        log.info("[Inventory] Trừ vỏ rỗng: {} -{}, before={}, after={}, ref={}/{}",
+                containerType, quantity, before, after, referenceType, referenceId);
+        return saved;
     }
 
     @Override
     @Transactional
     public Inventory adjustEmptyQuantity(String containerType, Integer newQuantity, String reason) {
+        InventoryTransaction tx = adjustEmptyQuantity(
+                containerType, newQuantity, reason, InventoryReferenceType.MANUAL,
+                "EMPTY-" + UUID.randomUUID(), "EMPTY:MANUAL:" + UUID.randomUUID(), null);
+        return tx.getInventory();
+    }
+
+    @Override
+    @Transactional
+    public InventoryTransaction adjustEmptyQuantity(
+            String containerType,
+            Integer newQuantity,
+            String reason,
+            InventoryReferenceType referenceType,
+            String referenceId,
+            String idempotencyKey,
+            UUID userId) {
         if (newQuantity == null || newQuantity < 0) {
             throw new BadRequestException("Tồn vỏ rỗng mới phải >= 0");
         }
         if (reason == null || reason.trim().isEmpty()) {
             throw new BadRequestException("Điều chỉnh vỏ rỗng bắt buộc phải có lý do");
         }
+        String key = requireIdempotencyKey(idempotencyKey);
+        if (transactionRepo.existsByIdempotencyKey(key)) {
+            log.info("[Inventory] Điều chỉnh vỏ rỗng trùng key '{}', trả kết quả cũ", key);
+            return transactionRepo.findByIdempotencyKey(key).orElseThrow();
+        }
         Inventory inv = inventoryRepo.findByContainerTypeWithLock(containerType)
                 .orElseThrow(() -> new ResourceNotFoundException("Loại bình", "containerType", containerType));
         int before = inv.getEmptyQuantity() != null ? inv.getEmptyQuantity() : 0;
+        int diff = newQuantity - before;
+        if (diff == 0) {
+            throw new BadRequestException("Tồn vỏ rỗng mới giống tồn hiện tại, không cần điều chỉnh");
+        }
         inv.setEmptyQuantity(newQuantity);
         inv.setUpdatedAt(LocalDateTime.now());
         inventoryRepo.save(inv);
+
+        User user = userId != null ? userRepo.findById(userId).orElse(null) : null;
+        InventoryTransaction tx = InventoryTransaction.builder()
+                .inventory(inv)
+                .containerType(containerType)
+                .emptyShell(true)
+                .type(InventoryTransactionType.ADJUST)
+                .direction(diff > 0 ? "IN" : "OUT")
+                .quantity(Math.abs(diff))
+                .beforeQuantity(before)
+                .afterQuantity(newQuantity)
+                .referenceType(referenceType != null ? referenceType : InventoryReferenceType.MANUAL)
+                .referenceId(referenceId != null ? referenceId : "EMPTY-" + UUID.randomUUID())
+                .idempotencyKey(key)
+                .note(reason)
+                .performedBy(user)
+                .build();
+        InventoryTransaction saved = transactionRepo.save(tx);
         log.info("[Inventory] Điều chỉnh vỏ rỗng: {} {} -> {}, lý do: {}",
                 containerType, before, newQuantity, reason);
-        return inv;
+        return saved;
+    }
+
+    private String requireIdempotencyKey(String idempotencyKey) {
+        if (idempotencyKey == null || idempotencyKey.isBlank()) {
+            throw new BadRequestException("Thiếu idempotencyKey cho giao dịch kho");
+        }
+        return idempotencyKey.trim();
     }
 
     @Override
@@ -305,32 +439,43 @@ public class InventoryServiceImpl implements InventoryService {
     public boolean verifyIntegrity(String containerType) {
         Inventory inv = getByContainerType(containerType);
         List<InventoryTransaction> allTxs = transactionRepo.findByContainerTypeOrderByCreatedAtDesc(containerType);
-        
-        if (allTxs.isEmpty()) {
-            return true; // Chưa có giao dịch
+
+        boolean fullValid = verifyLedgerBalance(
+                containerType, allTxs, false, inv.getFullQuantity() != null ? inv.getFullQuantity() : 0);
+        boolean emptyValid = verifyLedgerBalance(
+                containerType, allTxs, true, inv.getEmptyQuantity() != null ? inv.getEmptyQuantity() : 0);
+        return fullValid && emptyValid;
+    }
+
+    /**
+     * Kiểm tra cân đối sổ kho theo từng loại tồn (bình đầy / vỏ rỗng).
+     * Danh sách rỗng trả về true (chưa có giao dịch để đối chiếu).
+     */
+    private boolean verifyLedgerBalance(
+            String containerType,
+            List<InventoryTransaction> allTxs,
+            boolean emptyShell,
+            int actualStock) {
+        List<InventoryTransaction> txs = allTxs.stream()
+                .filter(tx -> Boolean.TRUE.equals(tx.getEmptyShell()) == emptyShell)
+                .toList();
+        if (txs.isEmpty()) {
+            return true;
         }
-        
-        // Lấy tồn đầu từ transaction đầu tiên
-        InventoryTransaction firstTx = allTxs.get(allTxs.size() - 1);
+        InventoryTransaction firstTx = txs.get(txs.size() - 1);
         int calculatedStock = firstTx.getBeforeQuantity();
-        
-        // Tính lại từng transaction
-        for (InventoryTransaction tx : allTxs) {
+        for (InventoryTransaction tx : txs) {
             if ("IN".equals(tx.getDirection())) {
                 calculatedStock += tx.getQuantity();
             } else {
                 calculatedStock -= tx.getQuantity();
             }
         }
-        
-        int actualStock = inv.getFullQuantity() != null ? inv.getFullQuantity() : 0;
         boolean valid = calculatedStock == actualStock;
-        
         if (!valid) {
-            log.error("[Inventory] Integrity check FAILED for {}: calculated={}, actual={}", 
-                containerType, calculatedStock, actualStock);
+            log.error("[Inventory] Integrity check FAILED for {} ({}): calculated={}, actual={}",
+                    containerType, emptyShell ? "vỏ rỗng" : "bình đầy", calculatedStock, actualStock);
         }
-        
         return valid;
     }
 }
