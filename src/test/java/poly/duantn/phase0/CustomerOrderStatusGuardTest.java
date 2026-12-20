@@ -14,6 +14,7 @@ import poly.duantn.repository.CustomerOrderRepository;
 import poly.duantn.repository.CustomerRepository;
 import poly.duantn.repository.InventoryRepository;
 import poly.duantn.repository.UserRepository;
+import poly.duantn.service.AuthorizationService;
 import poly.duantn.service.DataScopeService;
 import poly.duantn.service.NotificationService;
 import poly.duantn.service.OrderCompletionService;
@@ -42,6 +43,7 @@ class CustomerOrderStatusGuardTest {
     @Mock private NotificationService notificationService;
     @Mock private OrderCompletionService orderCompletionService;
     @Mock private DataScopeService dataScopeService;
+    @Mock private AuthorizationService authorizationService;
 
     @InjectMocks private CustomerOrderServiceImpl service;
 

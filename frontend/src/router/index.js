@@ -232,7 +232,11 @@ const routes = [
     path: '/locations',
     name: 'EmployeeLocations',
     component: EmployeeLocationView,
-    meta: { title: 'Bản Đồ Vị Trí Shipper - PolyGas Enterprise', requiresAuth: true, permission: 'EMPLOYEE_LOCATION_VIEW' }
+    meta: {
+      title: 'Bản Đồ Vị Trí Shipper - PolyGas Enterprise',
+      requiresAuth: true,
+      permissions: ['EMPLOYEE_LOCATION_VIEW', 'EMPLOYEE_LOCATION_UPDATE']
+    }
   },
   {
     path: '/profile',

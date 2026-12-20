@@ -96,6 +96,33 @@ public class EmployeeLocationController {
     }
 
     /**
+     * Nhân viên xem vị trí GPS đã ghim của chính mình
+     * GET /api/v1/employee/location/me
+     */
+    @GetMapping("/employee/location/me")
+    @RequirePermission(PermissionCode.EMPLOYEE_LOCATION_UPDATE)
+    @Transactional(readOnly = true)
+    public ResponseEntity<ApiResponse<EmployeeLocationResponse>> getMyLocation(Authentication authentication) {
+        User current = null;
+        if (authentication != null && authentication.getName() != null) {
+            current = userRepository.findByUsername(authentication.getName()).orElse(null);
+        }
+        if (current == null) {
+            throw new BadRequestException("Không xác định được nhân viên hiện tại");
+        }
+
+        EmployeeLocationResponse response = employeeLocationRepository.findByEmployeeId(current.getId())
+                .map(EmployeeLocationResponse::fromEntity)
+                .map(this::withLiveOrderCount)
+                .orElse(null);
+
+        return ResponseEntity.ok(ApiResponse.ok(
+                response,
+                "Lấy vị trí GPS của tôi thành công"
+        ));
+    }
+
+    /**
      * Admin xem danh sách vị trí GPS trực tiếp của toàn bộ Shipper
      * GET /api/v1/admin/locations/live
      */

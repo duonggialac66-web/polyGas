@@ -6,6 +6,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import poly.duantn.aspect.Audit;
@@ -16,9 +17,12 @@ import poly.duantn.dto.CloseShiftRequest;
 import poly.duantn.dto.SettlementReconcileRequest;
 import poly.duantn.dto.ShiftDataResponse;
 import poly.duantn.entity.CashSettlement;
+import poly.duantn.entity.User;
 import poly.duantn.entity.enums.PermissionCode;
 import poly.duantn.entity.enums.SettlementStatus;
+import poly.duantn.repository.UserRepository;
 import poly.duantn.security.RequirePermission;
+import poly.duantn.service.AuthorizationService;
 import poly.duantn.service.CashSettlementService;
 
 import java.time.LocalDate;
@@ -38,6 +42,8 @@ import java.util.UUID;
 public class CashSettlementController {
 
     private final CashSettlementService cashSettlementService;
+    private final UserRepository userRepository;
+    private final AuthorizationService authorizationService;
 
     /**
      * Mở phiếu đối soát ca cho shipper.
@@ -153,8 +159,10 @@ public class CashSettlementController {
     @RequirePermission(PermissionCode.COD_VIEW)
     public ResponseEntity<ApiResponse<ShiftDataResponse>> getShiftData(
             @RequestParam UUID employeeId,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate settlementDate
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate settlementDate,
+            Authentication authentication
     ) {
+        enforceSelfShiftScope(employeeId, authentication);
         ShiftDataResponse data = cashSettlementService.getShiftData(employeeId, settlementDate);
         return ResponseEntity.ok(ApiResponse.ok(data, "Lấy dữ liệu ca làm việc thành công"));
     }
@@ -173,8 +181,27 @@ public class CashSettlementController {
         String username = authentication != null ? authentication.getName() : null;
         log.info("API POST /api/v1/cash-settlements/close-shift - employee: {}, date: {}",
                 request.getEmployeeId(), request.getSettlementDate());
+        enforceSelfShiftScope(request.getEmployeeId(), authentication);
         CashSettlement settlement = cashSettlementService.closeShift(request, username);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.ok(CashSettlementResponse.fromEntity(settlement), "Chốt ca thành công"));
+    }
+
+    /**
+     * Nhân viên chỉ có quyền chốt ca (không có COD_RECONCILE) chỉ được xem/chốt ca
+     * của chính mình. Kế toán/quản lý có COD_RECONCILE được thao tác cho mọi nhân viên.
+     */
+    private void enforceSelfShiftScope(UUID employeeId, Authentication authentication) {
+        if (authentication == null || authentication.getName() == null) {
+            throw new AccessDeniedException("Không xác định được tài khoản đang đăng nhập");
+        }
+        User current = userRepository.findByUsername(authentication.getName())
+                .orElseThrow(() -> new AccessDeniedException("Không tìm thấy tài khoản đang đăng nhập"));
+        if (authorizationService.has(current.getId(), PermissionCode.COD_RECONCILE)) {
+            return;
+        }
+        if (employeeId == null || !employeeId.equals(current.getId())) {
+            throw new AccessDeniedException("Bạn chỉ được xem và chốt ca của chính mình");
+        }
     }
 }

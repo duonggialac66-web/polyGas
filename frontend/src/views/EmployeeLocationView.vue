@@ -5,13 +5,18 @@
       <div>
         <div class="flex items-center gap-2">
           <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
-          <h2 class="text-xl font-bold tracking-tight text-slate-900">Bản Đồ Vị Trí Shipper</h2>
+          <h2 class="text-xl font-bold tracking-tight text-slate-900">{{ canViewTeam ? 'Bản Đồ Vị Trí Shipper' : 'Ghim Vị Trí Của Tôi' }}</h2>
           <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200">
             GPS Live
           </span>
         </div>
         <p class="text-xs text-slate-500 mt-0.5">
-          Vị trí GPS và trạng thái sẵn sàng của nhân viên giao gas · tự đồng bộ mỗi {{ POLL_SECONDS }} giây
+          <template v-if="canViewTeam">
+            Vị trí GPS và trạng thái sẵn sàng của nhân viên giao gas · tự đồng bộ mỗi {{ POLL_SECONDS }} giây
+          </template>
+          <template v-else>
+            Cập nhật vị trí GPS và trạng thái sẵn sàng nhận đơn của bạn
+          </template>
         </p>
       </div>
 
@@ -41,7 +46,7 @@
     </div>
 
     <!-- KPI -->
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5 mb-6">
+    <div v-if="canViewTeam" class="grid grid-cols-2 lg:grid-cols-4 gap-3.5 mb-6">
       <div class="bg-white border border-slate-200 p-4 rounded-xl shadow-2xs">
         <div class="text-[11px] font-semibold tracking-wider text-slate-500 uppercase mb-1">Shipper Có GPS</div>
         <div class="text-2xl font-bold font-mono text-slate-900">
@@ -75,7 +80,7 @@
       </div>
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr),340px] gap-4 items-start">
+    <div :class="canViewTeam ? 'grid grid-cols-1 lg:grid-cols-[minmax(0,1fr),340px] gap-4 items-start' : 'grid grid-cols-1 gap-4 items-start'">
       <!-- ===== Bản đồ ===== -->
       <div class="space-y-4">
         <div class="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
@@ -264,8 +269,8 @@
         </div>
       </div>
 
-      <!-- ===== Danh sách shipper ===== -->
-      <div class="bg-white rounded-xl border border-slate-200 shadow-2xs">
+      <!-- ===== Danh sách shipper (chỉ người có quyền xem toàn bộ) ===== -->
+      <div v-if="canViewTeam" class="bg-white rounded-xl border border-slate-200 shadow-2xs">
         <div class="px-3.5 py-3 border-b border-slate-200 flex items-center justify-between">
           <h3 class="text-sm font-bold text-slate-900">Đội Giao Hàng</h3>
           <span class="text-[10px] font-mono text-slate-500">{{ filteredLocations.length }} người</span>
@@ -335,6 +340,7 @@ import { formatDateTime } from '../utils/shop.js'
 import { usePermissions } from '../composables/usePermissions.js'
 
 const { hasPermission, hasAnyPermission } = usePermissions()
+const canViewTeam = computed(() => hasPermission('EMPLOYEE_LOCATION_VIEW'))
 const canUpdateLocation = computed(() => hasPermission('EMPLOYEE_LOCATION_UPDATE'))
 const canViewOrders = computed(() => hasAnyPermission(['SALES_ORDER_VIEW', 'DRIVER_OWN_DELIVERIES_VIEW', 'COD_VIEW']))
 const canOpenOrdersPage = computed(() => hasPermission('SALES_ORDER_VIEW'))
@@ -478,7 +484,14 @@ function showToast(message, type = 'success') {
 async function fetchLocations(silent = false) {
   if (!silent) loading.value = true
   try {
-    locations.value = await employeeLocationService.getLiveLocations()
+    if (canViewTeam.value) {
+      locations.value = await employeeLocationService.getLiveLocations()
+    } else if (canUpdateLocation.value) {
+      const mine = await employeeLocationService.getMyLocation()
+      locations.value = mine ? [mine] : []
+    } else {
+      locations.value = []
+    }
     secondsAgo.value = 0
     if (selectedId.value && !locations.value.some(loc => loc.id === selectedId.value)) {
       selectedId.value = null

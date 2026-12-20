@@ -66,6 +66,7 @@
         <template v-if="hasPermission('DRIVER_OWN_DELIVERIES_VIEW') && !hasPermission('SALES_ORDER_VIEW')">
           <SidebarLink to="/shipper/orders" icon="clipboard" label="Đơn của tôi" />
           <SidebarLink v-if="hasPermission('DELIVERY_REPORT_VIEW')" to="/shipper/delivery-reports" icon="checklist" label="Báo cáo giao gas" />
+          <SidebarLink v-if="hasPermission('EMPLOYEE_LOCATION_UPDATE') && !hasPermission('EMPLOYEE_LOCATION_VIEW')" to="/locations" icon="map" label="Ghim vị trí GPS" />
         </template>
       </nav>
 

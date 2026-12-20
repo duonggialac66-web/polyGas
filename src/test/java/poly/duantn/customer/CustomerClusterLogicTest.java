@@ -21,6 +21,7 @@ import poly.duantn.entity.enums.UserStatus;
 import poly.duantn.exception.BadRequestException;
 import poly.duantn.repository.*;
 import poly.duantn.security.JwtUtil;
+import poly.duantn.service.AuthorizationService;
 import poly.duantn.service.DataScopeService;
 import poly.duantn.service.NotificationService;
 import poly.duantn.service.impl.CustomerOrderServiceImpl;
@@ -50,6 +51,7 @@ public class CustomerClusterLogicTest {
     @Mock private PasswordEncoder passwordEncoder;
     @Mock private JwtUtil jwtUtil;
     @Mock private DataScopeService dataScopeService;
+    @Mock private AuthorizationService authorizationService;
 
     @InjectMocks private CustomerRegistrationServiceImpl registrationService;
     @InjectMocks private CustomerOrderServiceImpl customerOrderService;

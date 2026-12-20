@@ -64,6 +64,13 @@ export const employeeLocationService = {
     return Array.isArray(data) ? data : []
   },
 
+  /** GET /employee/location/me — vị trí đã ghim của chính tài khoản đang đăng nhập */
+  async getMyLocation() {
+    const res = await apiClient.get('/employee/location/me')
+    const data = unwrap(res)
+    return data || null
+  },
+
   /**
    * POST /employee/location — ghim vị trí GPS (mặc định ghim cho chính tài khoản đang đăng nhập,
    * chỉ ADMIN mới truyền employeeId của người khác).

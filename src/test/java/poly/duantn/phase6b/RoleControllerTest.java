@@ -20,6 +20,7 @@ import poly.duantn.entity.enums.PermissionCode;
 import poly.duantn.exception.BadRequestException;
 import poly.duantn.repository.*;
 import poly.duantn.service.AuthorizationService;
+import poly.duantn.service.PermissionBroadcastService;
 import poly.duantn.service.UserService;
 
 import java.time.LocalDateTime;
@@ -45,6 +46,7 @@ class RoleControllerTest {
     @Mock private UserRoleRepository userRoleRepository;
     @Mock private UserRepository userRepository;
     @Mock private AuthorizationService authorizationService;
+    @Mock private PermissionBroadcastService permissionBroadcastService;
     @Mock private UserService userService;
 
     @InjectMocks private RoleController controller;
