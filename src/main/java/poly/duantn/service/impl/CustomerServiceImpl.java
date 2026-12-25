@@ -18,6 +18,7 @@ import poly.duantn.repository.CustomerRepository;
 import poly.duantn.repository.UserRepository;
 import poly.duantn.service.CustomerService;
 import poly.duantn.service.DataScopeService;
+import poly.duantn.service.UserService;
 import poly.duantn.util.NameHashUtil;
 
 import java.util.ArrayList;
@@ -35,6 +36,7 @@ public class CustomerServiceImpl implements CustomerService {
     private final CustomerRepository customerRepository;
     private final UserRepository userRepository;
     private final DataScopeService dataScopeService;
+    private final UserService userService;
 
     @Override
     @Transactional(readOnly = true)
@@ -227,6 +229,12 @@ public class CustomerServiceImpl implements CustomerService {
     @Override
     @Transactional
     public CustomerResponse toggleCustomerAccountStatus(UUID id) {
+        return toggleCustomerAccountStatus(id, null);
+    }
+
+    @Override
+    @Transactional
+    public CustomerResponse toggleCustomerAccountStatus(UUID id, String lockReason) {
         Customer customer = customerRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Customer", "id", id));
         User linkedUser = customer.getUser();
@@ -236,10 +244,29 @@ public class CustomerServiceImpl implements CustomerService {
         if (linkedUser.getRole() != Role.CUSTOMER) {
             throw new BadRequestException("Tài khoản liên kết không phải tài khoản CUSTOMER");
         }
-        linkedUser.setStatus(linkedUser.getStatus() == UserStatus.ACTIVE ? UserStatus.INACTIVE : UserStatus.ACTIVE);
-        userRepository.save(linkedUser);
-        log.info("Admin toggled customer account status: customerId={}, username={}, status={}",
-                id, linkedUser.getUsername(), linkedUser.getStatus());
+        if (linkedUser.getStatus() == UserStatus.ACTIVE) {
+            String trimmedReason = lockReason != null ? lockReason.trim() : "";
+            if (trimmedReason.isEmpty()) {
+                throw new BadRequestException("Vui lòng nhập lý do khóa tài khoản");
+            }
+            if (trimmedReason.length() > 500) {
+                throw new BadRequestException("Lý do khóa tài khoản không được vượt quá 500 ký tự");
+            }
+            linkedUser.setStatus(UserStatus.INACTIVE);
+            linkedUser.setLockReason(trimmedReason);
+            userRepository.save(linkedUser);
+            if (userService != null && linkedUser.getId() != null) {
+                userService.revokeSessions(linkedUser.getId());
+            }
+        } else {
+            linkedUser.setStatus(UserStatus.ACTIVE);
+            linkedUser.setLockReason(null);
+            linkedUser.setFailedLoginAttempts(0);
+            linkedUser.setLockedUntil(null);
+            userRepository.save(linkedUser);
+        }
+        log.info("Admin toggled customer account status: customerId={}, username={}, status={}, lockReason={}",
+                id, linkedUser.getUsername(), linkedUser.getStatus(), linkedUser.getLockReason());
         return mapToResponse(customer);
     }
 
@@ -265,11 +292,13 @@ public class CustomerServiceImpl implements CustomerService {
 
     private CustomerResponse mapToResponse(Customer customer) {
         User linkedUser = customer.getUser();
+        boolean isLocked = linkedUser != null && linkedUser.getStatus() == UserStatus.INACTIVE;
         return CustomerResponse.builder()
                 .id(customer.getId())
                 .userId(linkedUser != null ? linkedUser.getId() : null)
                 .username(linkedUser != null ? linkedUser.getUsername() : null)
                 .accountStatus(linkedUser != null && linkedUser.getStatus() != null ? linkedUser.getStatus().name() : null)
+                .lockReason(isLocked ? linkedUser.getLockReason() : null)
                 .name(customer.getName())
                 .phone(customer.getPhone())
                 .address(customer.getAddress())

@@ -2,8 +2,12 @@ package poly.duantn.service.impl;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import poly.duantn.entity.enums.PermissionCode;
 import poly.duantn.dto.CloseShiftRequest;
 import poly.duantn.dto.ShiftDataResponse;
 import poly.duantn.entity.CashSettlement;
@@ -197,8 +201,14 @@ public class CashSettlementServiceImpl implements CashSettlementService {
     @Override
     @Transactional(readOnly = true)
     public CashSettlement getById(UUID settlementId) {
-        return cashSettlementRepository.findById(settlementId)
+        CashSettlement settlement = cashSettlementRepository.findById(settlementId)
                 .orElseThrow(() -> new ResourceNotFoundException("Phiếu đối soát", "id", settlementId));
+        User scopedShipper = resolveScopedShipperOrNull();
+        if (scopedShipper != null && (settlement.getShipper() == null
+                || !scopedShipper.getId().equals(settlement.getShipper().getId()))) {
+            throw new AccessDeniedException("Bạn chỉ được xem phiếu đối soát của chính mình");
+        }
+        return settlement;
     }
 
     @Override
@@ -214,6 +224,12 @@ public class CashSettlementServiceImpl implements CashSettlementService {
         }
         if (status != null) {
             result = result.stream().filter(s -> s.getStatus() == status).toList();
+        }
+        User scopedShipper = resolveScopedShipperOrNull();
+        if (scopedShipper != null) {
+            result = result.stream()
+                    .filter(s -> s.getShipper() != null && scopedShipper.getId().equals(s.getShipper().getId()))
+                    .toList();
         }
         return result;
     }
@@ -238,6 +254,10 @@ public class CashSettlementServiceImpl implements CashSettlementService {
     @Override
     @Transactional(readOnly = true)
     public ShiftDataResponse getShiftData(UUID employeeId, LocalDate settlementDate) {
+        User scopedShipper = resolveScopedShipperOrNull();
+        if (scopedShipper != null && !scopedShipper.getId().equals(employeeId)) {
+            throw new AccessDeniedException("Bạn chỉ được xem dữ liệu ca giao hàng của chính mình");
+        }
         User employee = userRepository.findById(employeeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Nhân viên", "id", employeeId));
 
@@ -299,6 +319,10 @@ public class CashSettlementServiceImpl implements CashSettlementService {
     @Transactional
     public CashSettlement closeShift(CloseShiftRequest request, String username) {
         UUID employeeId = request.getEmployeeId();
+        User scopedShipper = resolveScopedShipperOrNull();
+        if (scopedShipper != null && !scopedShipper.getId().equals(employeeId)) {
+            throw new AccessDeniedException("Bạn chỉ được chốt ca giao hàng cho chính mình");
+        }
         LocalDate settlementDate = request.getSettlementDate() != null ? request.getSettlementDate() : LocalDate.now();
         Double actualSubmitted = request.getSubmittedAmount() != null ? request.getSubmittedAmount().doubleValue() : null;
 
@@ -361,5 +385,24 @@ public class CashSettlementServiceImpl implements CashSettlementService {
                 actualSubmitted, settlement.getDifference());
 
         return saved;
+    }
+
+    private User resolveScopedShipperOrNull() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated()) {
+            return null;
+        }
+        boolean canManageAllCod = auth.getAuthorities().stream().anyMatch(a -> {
+            String code = a.getAuthority();
+            return "ROLE_OWNER".equals(code)
+                    || "ROLE_ADMIN".equals(code)
+                    || "ROLE_ACCOUNTANT".equals(code)
+                    || PermissionCode.COD_RECONCILE.authority().equals(code)
+                    || PermissionCode.COD_SETTLEMENT_CONFIRM.authority().equals(code);
+        });
+        if (canManageAllCod) {
+            return null;
+        }
+        return userRepository.findByUsername(auth.getName()).orElse(null);
     }
 }

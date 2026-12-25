@@ -38,8 +38,8 @@
       <div v-else-if="roles.length === 0" class="text-center py-12 bg-white rounded-xl border border-dashed border-slate-300">
         <p class="text-sm font-semibold text-slate-700">Chưa có vai trò nào</p>
       </div>
-      <div v-else class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div v-for="role in roles" :key="role.id" class="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
+      <div v-else class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        <div v-for="role in roles" :key="role.id" class="w-full h-full flex flex-col bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
           <div class="flex items-start justify-between gap-2">
             <div>
               <div class="flex items-center gap-2">
@@ -51,7 +51,7 @@
             </div>
             <button @click="openEditRole(role)" class="px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 border border-slate-300 rounded shrink-0">Sửa quyền</button>
           </div>
-          <div class="mt-3 pt-3 border-t border-slate-100">
+          <div class="mt-3 pt-3 border-t border-slate-100 flex-1">
             <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Quyền được cấp ({{ (role.permissions || []).length }})</div>
             <div class="flex flex-wrap gap-1 max-h-32 overflow-y-auto">
               <span 
@@ -209,8 +209,25 @@
             <div class="rounded-xl border border-slate-200 bg-slate-50 p-3 max-h-96 overflow-y-auto space-y-3">
               <!-- Group permissions by module -->
               <div v-for="(perms, module) in permissionsGrouped" :key="module" class="bg-white rounded-lg border border-slate-200 overflow-hidden">
-                <div class="bg-slate-100 px-2.5 py-1.5 border-b border-slate-200">
-                  <h4 class="text-[10px] font-bold text-slate-700 uppercase tracking-wider">{{ module }}</h4>
+                <div class="bg-slate-100 px-2.5 py-1.5 border-b border-slate-200 flex items-center justify-between gap-2">
+                  <label class="flex items-center gap-2 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      :checked="isModuleAllSelected(perms)"
+                      :indeterminate.prop="isModuleSomeSelected(perms)"
+                      @change="toggleModulePermissions(perms, $event.target.checked)"
+                      class="h-3.5 w-3.5 rounded border-slate-300 text-slate-900"
+                    />
+                    <span class="text-[10px] font-bold text-slate-700 uppercase tracking-wider">{{ module }}</span>
+                    <span class="text-[10px] font-mono text-slate-500">({{ countSelectedInModule(perms) }}/{{ perms.length }})</span>
+                  </label>
+                  <button
+                    type="button"
+                    @click="toggleModulePermissions(perms, !isModuleAllSelected(perms))"
+                    class="text-[10px] font-semibold text-sky-700 hover:underline shrink-0"
+                  >
+                    {{ isModuleAllSelected(perms) ? 'Bỏ chọn cụm' : 'Chọn tất cả' }}
+                  </button>
                 </div>
                 <div class="p-2 grid grid-cols-1 sm:grid-cols-2 gap-1">
                   <label v-for="perm in perms" :key="perm.code" class="flex items-start gap-2 px-2 py-1.5 rounded-md hover:bg-slate-50 cursor-pointer">
@@ -304,6 +321,31 @@ function selectAllPermissions() {
   roleModal.form.permissions = permissions.value
     .map(p => (typeof p === 'string' ? p : p?.code))
     .filter(Boolean)
+}
+
+function countSelectedInModule(perms) {
+  const selected = new Set(roleModal.form.permissions)
+  return (perms || []).filter(p => selected.has(p.code)).length
+}
+
+function isModuleAllSelected(perms) {
+  return (perms || []).length > 0 && countSelectedInModule(perms) === perms.length
+}
+
+function isModuleSomeSelected(perms) {
+  const count = countSelectedInModule(perms)
+  return count > 0 && count < (perms || []).length
+}
+
+function toggleModulePermissions(perms, checked) {
+  const moduleCodes = (perms || []).map(p => p.code)
+  const current = new Set(roleModal.form.permissions)
+  if (checked) {
+    moduleCodes.forEach(code => current.add(code))
+  } else {
+    moduleCodes.forEach(code => current.delete(code))
+  }
+  roleModal.form.permissions = Array.from(current)
 }
 
 function openCreateRole() {

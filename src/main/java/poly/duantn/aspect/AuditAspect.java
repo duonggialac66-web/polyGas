@@ -6,6 +6,7 @@ import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
 import org.springframework.core.annotation.Order;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
@@ -48,6 +49,10 @@ public class AuditAspect {
                     null, "API");
             return result;
         } catch (Throwable throwable) {
+            // Từ chối quyền (403) chưa tác động vào dữ liệu nghiệp vụ nên không ghi nhật ký kiểm toán
+            if (throwable instanceof AccessDeniedException) {
+                throw throwable;
+            }
             auditLogService.recordForActor(
                     actorId, audit.action(), audit.entity(),
                     resolveEntityId(args, null), beforeJson, null,
@@ -79,9 +84,16 @@ public class AuditAspect {
             }
         }
         if (result != null) {
+            Object target = result;
+            if (target instanceof org.springframework.http.ResponseEntity<?> responseEntity) {
+                target = responseEntity.getBody();
+            }
+            if (target instanceof poly.duantn.dto.ApiResponse<?> apiResponse && apiResponse.getData() != null) {
+                target = apiResponse.getData();
+            }
             try {
-                Method getId = result.getClass().getMethod("getId");
-                Object id = getId.invoke(result);
+                Method getId = target.getClass().getMethod("getId");
+                Object id = getId.invoke(target);
                 if (id instanceof UUID uuid) {
                     return uuid;
                 }

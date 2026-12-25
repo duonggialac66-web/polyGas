@@ -28,10 +28,14 @@ import poly.duantn.security.JwtUtil;
 import poly.duantn.service.AuthorizationService;
 import poly.duantn.service.CustomerRegistrationService;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * REST Controller xác thực người dùng (Đăng nhập / Đăng ký)
@@ -42,6 +46,9 @@ import java.util.Optional;
 @RequiredArgsConstructor
 @Slf4j
 public class AuthController {
+
+        private static final int MAX_FAILED_LOGIN_ATTEMPTS = 5;
+        private static final long LOGIN_LOCK_MINUTES = 15L;
 
         private final UserRepository userRepository;
         private final PasswordEncoder passwordEncoder;
@@ -76,18 +83,67 @@ public class AuthController {
                 }
 
                 User user = userOpt.get();
+                LocalDateTime now = LocalDateTime.now();
+
+                // Chống dò mật khẩu: nếu đang trong thời gian tạm khóa 15 phút → chặn ngay (không đổi status sang INACTIVE)
+                if (user.getLockedUntil() != null && user.getLockedUntil().isAfter(now)) {
+                        long secondsLeft = Math.max(1L, Duration.between(now, user.getLockedUntil()).getSeconds());
+                        long minutesLeft = (secondsLeft + 59L) / 60L;
+                        return ResponseEntity.status(HttpStatus.LOCKED)
+                                        .body(ApiResponse.error(
+                                                        "Tài khoản tạm khóa do nhập sai mật khẩu quá "
+                                                                        + MAX_FAILED_LOGIN_ATTEMPTS
+                                                                        + " lần. Vui lòng thử lại sau "
+                                                                        + minutesLeft + " phút."));
+                }
 
                 // Kiểm tra mật khẩu
                 if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+                        if (user.getLockedUntil() != null && !user.getLockedUntil().isAfter(now)) {
+                                user.setLockedUntil(null);
+                        }
+                        int currentAttempts = user.getFailedLoginAttempts() == null ? 0 : user.getFailedLoginAttempts();
+                        int nextAttempts = currentAttempts + 1;
+
+                        if (nextAttempts >= MAX_FAILED_LOGIN_ATTEMPTS) {
+                                user.setFailedLoginAttempts(0);
+                                user.setLockedUntil(now.plusMinutes(LOGIN_LOCK_MINUTES));
+                                userRepository.save(user);
+                                log.warn("Tạm khóa đăng nhập {} phút do nhập sai mật khẩu {} lần: {}",
+                                                LOGIN_LOCK_MINUTES, MAX_FAILED_LOGIN_ATTEMPTS, user.getUsername());
+                                return ResponseEntity.status(HttpStatus.LOCKED)
+                                                .body(ApiResponse.error(
+                                                                "Tài khoản tạm khóa do nhập sai mật khẩu quá "
+                                                                                + MAX_FAILED_LOGIN_ATTEMPTS
+                                                                                + " lần. Vui lòng thử lại sau "
+                                                                                + LOGIN_LOCK_MINUTES + " phút."));
+                        }
+
+                        user.setFailedLoginAttempts(nextAttempts);
+                        userRepository.save(user);
+                        int remainingAttempts = MAX_FAILED_LOGIN_ATTEMPTS - nextAttempts;
                         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                                        .body(ApiResponse.error("Tên đăng nhập hoặc mật khẩu không chính xác"));
+                                        .body(ApiResponse.error(
+                                                        "Tên đăng nhập hoặc mật khẩu không chính xác. Còn "
+                                                                        + remainingAttempts + " lần thử."));
                 }
 
-                // Kiểm tra trạng thái
+                // Kiểm tra trạng thái khóa thủ công bởi Admin
                 if (user.getStatus() == UserStatus.INACTIVE) {
+                        String reason = user.getLockReason() != null ? user.getLockReason().trim() : "";
+                        String message = reason.isEmpty()
+                                        ? "Tài khoản đã bị tạm khóa. Vui lòng liên hệ quản trị viên."
+                                        : "Tài khoản đã bị tạm khóa. Lý do: " + reason;
                         return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                                        .body(ApiResponse.error(
-                                                        "Tài khoản đã bị vô hiệu hóa. Vui lòng liên hệ quản trị viên"));
+                                        .body(ApiResponse.error(message));
+                }
+
+                // Đăng nhập đúng -> reset bộ đếm sai mật khẩu và thời gian tạm khóa
+                if ((user.getFailedLoginAttempts() != null && user.getFailedLoginAttempts() > 0)
+                                || user.getLockedUntil() != null) {
+                        user.setFailedLoginAttempts(0);
+                        user.setLockedUntil(null);
+                        userRepository.save(user);
                 }
 
                 // Tạo JWT thật — claims chứa username (subject), roles, userId, name
@@ -98,12 +154,19 @@ public class AuthController {
                 claims.put("tokenVersion", user.getTokenVersion() == null ? 0 : user.getTokenVersion());
 
                 String token = jwtUtil.generateToken(claims, user.getUsername());
+                Set<String> roleCodes = authorizationService.getRoleCodes(user.getId());
+                List<String> roleNames = roleCodes != null && !roleCodes.isEmpty()
+                                ? new ArrayList<>(roleCodes)
+                                : List.of();
+                List<String> roleDisplayNames = resolveRoleDisplayNames(user.getId(), roleNames);
 
                 LoginResponse response = LoginResponse.builder()
                                 .token(token)
                                 .username(user.getUsername())
                                 .name(user.getName())
                                 .role(user.getRole().name())
+                                .roleNames(roleNames)
+                                .roleDisplayNames(roleDisplayNames)
                                 .expiresIn(jwtUtil.getExpirationMs())
                                 .build();
 
@@ -202,7 +265,14 @@ public class AuthController {
                         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                                         .body(ApiResponse.error("Phiên đăng nhập không hợp lệ hoặc đã hết hạn"));
                 }
-                return ResponseEntity.ok(ApiResponse.ok(UserResponse.fromEntity(user), "OK"));
+                UserResponse dto = UserResponse.fromEntity(user);
+                Set<String> roleCodes = authorizationService.getRoleCodes(user.getId());
+                if (roleCodes != null && !roleCodes.isEmpty()) {
+                        List<String> roleNames = new ArrayList<>(roleCodes);
+                        dto.setRoleNames(roleNames);
+                        dto.setRoleDisplayNames(resolveRoleDisplayNames(user.getId(), roleNames));
+                }
+                return ResponseEntity.ok(ApiResponse.ok(dto, "OK"));
         }
 
         /**
@@ -322,6 +392,14 @@ public class AuthController {
         /**
          * Lấy User đang đăng nhập từ SecurityContext (JwtAuthenticationFilter gắn sau khi xác thực JWT)
          */
+        private List<String> resolveRoleDisplayNames(java.util.UUID userId, List<String> roleCodes) {
+                Map<String, String> displayMap = authorizationService.getRoleDisplayMap(userId);
+                if (displayMap != null && !displayMap.isEmpty()) {
+                        return new ArrayList<>(displayMap.values());
+                }
+                return List.of();
+        }
+
         private User currentUser(Authentication authentication) {
                 if (authentication == null || !authentication.isAuthenticated()) {
                         return null;

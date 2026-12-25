@@ -56,7 +56,7 @@
         {{ summaryError }}
       </div>
 
-      <div v-if="dashboardSummary" class="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-4">
+      <div v-if="dashboardSummary" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 mb-4">
         <div class="rounded-lg border border-slate-200 p-3">
           <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Tổng đơn hàng</div>
           <div class="text-xl font-bold font-mono text-slate-900 mt-1">{{ dashboardSummary.totalOrders ?? 0 }}</div>
@@ -100,14 +100,17 @@
         {{ financialError }}
       </div>
 
-      <div v-else-if="hasFinancialData" class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div v-else-if="hasFinancialData" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <div class="rounded-lg border border-slate-200 p-3">
           <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Doanh thu</div>
           <div class="text-base font-bold font-mono text-slate-900 mt-1">{{ formatCurrency(financialData.revenue) }}</div>
         </div>
         <div class="rounded-lg border border-slate-200 p-3">
           <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Giá vốn (COGS)</div>
-          <div class="text-base font-bold font-mono text-slate-900 mt-1">{{ formatCurrency(financialData.cogs) }}</div>
+          <div class="text-base font-bold font-mono text-slate-900 mt-1">
+            <span v-if="financialData.maskedCost" class="text-xs text-slate-400">*** Đã ẩn (thiếu quyền COST_VIEW)</span>
+            <span v-else>{{ formatCurrency(financialData.cogs) }}</span>
+          </div>
         </div>
         <div class="rounded-lg border border-slate-200 p-3">
           <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Chi phí vận hành</div>
@@ -115,7 +118,10 @@
         </div>
         <div class="rounded-lg border border-emerald-200 bg-emerald-50/40 p-3">
           <div class="text-[10px] font-semibold uppercase tracking-wider text-emerald-700">Lợi nhuận ròng</div>
-          <div class="text-base font-bold font-mono text-emerald-700 mt-1">{{ formatCurrency(financialData.netProfit) }}</div>
+          <div class="text-base font-bold font-mono text-emerald-700 mt-1">
+            <span v-if="financialData.maskedProfit" class="text-xs text-slate-400">*** Đã ẩn (thiếu quyền PROFIT_VIEW)</span>
+            <span v-else>{{ formatCurrency(financialData.netProfit) }}</span>
+          </div>
         </div>
         <div class="rounded-lg border border-slate-200 p-3">
           <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Số dư tiền mặt</div>
@@ -159,7 +165,12 @@
           {{ formatCurrency(salesMetrics.paidAmount) }}
         </div>
         <div class="text-xs text-slate-500 mt-1">
-          Đơn online ngày chọn: <strong class="text-slate-800">{{ orderMetrics.todayCount }}</strong> ({{ formatCurrency(orderMetrics.todayAmount) }})
+          <span v-if="canViewOrders">
+            Đơn online ngày chọn: <strong class="text-slate-800">{{ orderMetrics.todayCount }}</strong> ({{ formatCurrency(orderMetrics.todayAmount) }})
+          </span>
+          <span v-else class="text-slate-400">
+            Đơn online: Không thuộc phạm vi quyền
+          </span>
         </div>
       </div>
 
@@ -193,30 +204,44 @@
     </div>
 
     <!-- Main Workspace Split -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
-      <!-- Cột Trái (2 cols): Tồn Kho Gas & Đơn Hàng Online -->
-      <div class="lg:col-span-2 space-y-6">
-        <!-- Bảng Tồn Kho -->
-        <div class="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 mb-6 items-stretch">
+      <!-- Bảng Tồn Kho -->
+      <div class="xl:col-span-7 bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs flex flex-col">
           <div class="p-4 border-b border-slate-100 flex items-center justify-between">
             <div>
               <h3 class="text-sm font-bold text-slate-900 uppercase tracking-tight flex items-center gap-2">
                 <span class="w-2 h-2 rounded-full bg-slate-800"></span>
                 Tình Trạng Tồn Kho Gas Thực Tế
               </h3>
-              <p class="text-xs text-slate-500 mt-0.5">
+              <p v-if="canViewInventory" class="text-xs text-slate-500 mt-0.5">
                 {{ lowStockCount > 0 ? `${lowStockCount} loại bình đang dưới ngưỡng an toàn` : 'Tất cả loại bình đều đạt ngưỡng tồn kho an toàn' }}
+              </p>
+              <p v-else class="text-xs text-slate-400 mt-0.5">
+                Không thuộc phạm vi quyền xem tồn kho trực tiếp (cần quyền INVENTORY_VIEW).
               </p>
             </div>
             <router-link
+              v-if="canViewInventory"
               to="/inventory"
               class="text-xs font-semibold text-slate-700 hover:text-slate-900 hover:underline"
             >
               Vào Quản Lý Kho &rarr;
             </router-link>
+            <router-link
+              v-else-if="canViewInventoryHistory"
+              to="/inventory-history"
+              class="text-xs font-semibold text-slate-700 hover:text-slate-900 hover:underline"
+            >
+              Xem Nhật Ký Kho &rarr;
+            </router-link>
           </div>
 
-          <div class="overflow-x-auto">
+          <div v-if="!canViewInventory" class="flex-1 px-4 py-6 text-center text-xs text-slate-400">
+            Không thuộc phạm vi quyền — tài khoản hiện tại không xem chi tiết bảng tồn kho trực tiếp.
+          </div>
+
+          <template v-else>
+          <div class="overflow-x-auto flex-1">
             <table class="w-full text-left border-collapse text-xs">
               <thead>
                 <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
@@ -275,30 +300,38 @@
             </table>
           </div>
 
-          <div class="p-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-xs text-slate-600">
+          <div class="mt-auto p-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-xs text-slate-600">
             <span>Tổng bình đầy toàn kho: <strong class="text-slate-900 font-mono">{{ totalFullStock }}</strong> bình</span>
             <span>Tổng vỏ rỗng sẵn sàng nạp: <strong class="text-slate-900 font-mono">{{ totalEmptyStock }}</strong> vỏ</span>
           </div>
-        </div>
+          </template>
+      </div>
 
-        <!-- Đơn Đặt Gas Online từ /shop -->
-        <div class="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
+      <!-- Đơn Đặt Gas Online từ /shop -->
+      <div class="xl:col-span-5 bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs flex flex-col">
           <div class="p-4 border-b border-slate-100 flex items-center justify-between gap-2">
             <div>
               <h3 class="text-sm font-bold text-slate-900 uppercase tracking-tight flex items-center gap-2">
                 <span class="w-2 h-2 rounded-full bg-orange-600"></span>
                 Đơn Đặt Gas Online Mới Nhất (/shop)
               </h3>
-              <p class="text-xs text-slate-500 mt-0.5">
+              <p v-if="canViewOrders" class="text-xs text-slate-500 mt-0.5">
                 {{ orderMetrics.pendingCount }} đơn chờ điều phối · {{ orderMetrics.inProgressCount }} đơn đang xử lý giao
               </p>
+              <p v-else class="text-xs text-slate-400 mt-0.5">
+                Không thuộc phạm vi quyền xem đơn bán hàng (cần quyền SALES_ORDER_VIEW).
+              </p>
             </div>
-            <router-link to="/orders" class="text-xs font-semibold text-orange-700 hover:underline">
+            <router-link v-if="canManageOrders" to="/orders" class="text-xs font-semibold text-orange-700 hover:underline">
               Điều Phối Đơn &rarr;
             </router-link>
           </div>
 
-          <div v-if="recentOnlineOrders.length" class="divide-y divide-slate-100">
+          <div v-if="!canViewOrders" class="px-4 py-6 text-center text-xs text-slate-400">
+            Không thuộc phạm vi quyền — mục đơn đặt gas chỉ hiển thị cho nhân sự bán hàng / điều phối.
+          </div>
+
+          <div v-else-if="recentOnlineOrders.length" class="divide-y divide-slate-100">
             <div
               v-for="ord in recentOnlineOrders"
               :key="ord.id"
@@ -324,16 +357,16 @@
           <p v-else class="px-4 py-6 text-center text-xs text-slate-400">
             Chưa có đơn đặt gas trực tuyến nào từ cổng khách hàng.
           </p>
-        </div>
       </div>
     </div>
 
     <!-- Phân Hệ Quản Trị Trung Tâm -->
-    <div>
+    <div v-if="canManageOrders || canViewInventory || canViewStorefront || canViewUsers || canViewInventoryHistory || canViewAuditLogs">
       <h3 class="text-sm font-bold text-slate-900 uppercase tracking-tight mb-3">Lối Tắt Nghiệp Vụ Quản Trị</h3>
 
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         <router-link
+          v-if="canManageOrders"
           to="/orders"
           class="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs hover:border-slate-400 transition-all flex flex-col justify-between group"
         >
@@ -349,6 +382,7 @@
         </router-link>
 
         <router-link
+          v-if="canViewInventory"
           to="/inventory"
           class="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs hover:border-slate-400 transition-all flex flex-col justify-between group"
         >
@@ -364,6 +398,7 @@
         </router-link>
 
         <router-link
+          v-if="canViewStorefront"
           to="/storefront-settings"
           class="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs hover:border-orange-500 transition-all flex flex-col justify-between group"
         >
@@ -379,6 +414,7 @@
         </router-link>
 
         <router-link
+          v-if="canViewUsers"
           to="/users"
           class="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs hover:border-slate-400 transition-all flex flex-col justify-between group"
         >
@@ -389,6 +425,38 @@
             </div>
             <p class="text-xs text-slate-500 leading-relaxed">
               Tạo tài khoản nhân viên, bổ nhiệm quản lý và theo dõi lương.
+            </p>
+          </div>
+        </router-link>
+
+        <router-link
+          v-if="canViewInventoryHistory"
+          to="/inventory-history"
+          class="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs hover:border-slate-400 transition-all flex flex-col justify-between group"
+        >
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-bold text-slate-900">Nhật Ký Biến Động Kho</span>
+              <span class="text-slate-400 group-hover:translate-x-0.5 transition-transform">&rarr;</span>
+            </div>
+            <p class="text-xs text-slate-500 leading-relaxed">
+              Đối chiếu lịch sử nhập, xuất, điều chỉnh tồn kho với chứng từ NCC &amp; đơn giao.
+            </p>
+          </div>
+        </router-link>
+
+        <router-link
+          v-if="canViewAuditLogs"
+          to="/audit-logs"
+          class="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs hover:border-slate-400 transition-all flex flex-col justify-between group"
+        >
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-bold text-slate-900">Nhật Ký Kiểm Toán</span>
+              <span class="text-slate-400 group-hover:translate-x-0.5 transition-transform">&rarr;</span>
+            </div>
+            <p class="text-xs text-slate-500 leading-relaxed">
+              Tra cứu nhật ký thao tác tiền bạc, kho, vỏ bình &amp; phân quyền (chỉ đọc).
             </p>
           </div>
         </router-link>
@@ -407,8 +475,26 @@ import { expenseService } from '../services/expenseService.js'
 import { inventoryService } from '../services/inventoryService.js'
 import dashboardService from '../services/dashboardService.js'
 import { FALLBACK_IMAGE, formatDateTime, resolveImageUrl } from '../utils/shop.js'
+import { usePermissions } from '../composables/usePermissions.js'
 
-const currentDate = ref(new Date().toISOString().split('T')[0])
+const { hasPermission, hasAnyPermission } = usePermissions()
+
+const canViewInventory = computed(() => hasPermission('INVENTORY_VIEW'))
+const canViewInventoryHistory = computed(() => hasPermission('INVENTORY_HISTORY_VIEW'))
+const canViewOrders = computed(() => hasAnyPermission(['SALES_ORDER_VIEW', 'DRIVER_OWN_DELIVERIES_VIEW']))
+const canManageOrders = computed(() => hasPermission('SALES_ORDER_VIEW'))
+const canViewDebts = computed(() => hasPermission('CUSTOMER_CREDIT_VIEW'))
+const canViewCustomers = computed(() => hasPermission('CUSTOMER_VIEW'))
+const canViewExpenses = computed(() => hasPermission('EXPENSE_MANAGE'))
+const canViewStorefront = computed(() => hasPermission('STOREFRONT_SETTING_MANAGE'))
+const canViewUsers = computed(() => hasPermission('USER_VIEW'))
+const canViewAuditLogs = computed(() => hasPermission('AUDIT_LOG_VIEW'))
+
+function getTodayVietnamDate() {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
+}
+
+const currentDate = ref(getTodayVietnamDate())
 const inventoryList = ref([])
 const expensesList = ref([])
 const customerOrders = ref([])
@@ -425,7 +511,17 @@ const financialError = ref('')
 const hasFinancialData = computed(() => Object.keys(financialData.value || {}).length > 0)
 
 const salesMetrics = computed(() => {
-  // Delivery reports endpoint đã bị xóa, tạm thời hiển thị 0
+  const s = dashboardSummary.value
+  if (s) {
+    return {
+      totalBills: Number(s.deliveryBillsCount) || 0,
+      totalQuantity: Number(s.deliveredQuantity) || 0,
+      totalAmount: Number(s.totalRevenue) || 0,
+      paidAmount: Number(s.actualCollectedAmount) || 0,
+      todayDebtAmount: Number(s.periodDebtAmount) || 0,
+      debtShells: 0
+    }
+  }
   return { totalBills: 0, totalQuantity: 0, totalAmount: 0, paidAmount: 0, todayDebtAmount: 0, debtShells: 0 }
 })
 
@@ -532,23 +628,27 @@ async function loadAllData() {
   loadError.value = ''
   let failedEndpoints = 0
   const track = (promise, fallback) =>
-    promise.catch(() => {
-      failedEndpoints += 1
+    promise.catch((err) => {
+      const status = err?.status || err?.response?.status
+      // Không coi 403 Forbidden là lỗi mất kết nối Spring Boot (:8080)
+      if (status !== 403) {
+        failedEndpoints += 1
+      }
       return fallback
     })
 
   try {
     const [invRes, expRes, ordersRes, debtsRes, custRes] = await Promise.all([
-      track(inventoryService.getInventories(), { data: [] }),
-      track(expenseService.getTodayExpenses(currentDate.value), { data: [] }),
-      track(customerOrderService.getOrders(), []),
-      track(debtService.getDebts(), []),
-      track(customerService.getAll(), { data: [] }),
-      loadSummary(),
-      loadFinancial()
+      canViewInventory.value ? track(inventoryService.getInventories(), { data: [] }) : Promise.resolve({ data: [] }),
+      canViewExpenses.value ? track(expenseService.getTodayExpenses(currentDate.value), { data: [] }) : Promise.resolve({ data: [] }),
+      canViewOrders.value ? track(customerOrderService.getOrders(), []) : Promise.resolve([]),
+      canViewDebts.value ? track(debtService.getDebts(), []) : Promise.resolve([]),
+      canViewCustomers.value ? track(customerService.getAll(), { data: [] }) : Promise.resolve({ data: [] }),
+      hasPermission('DASHBOARD_VIEW') ? loadSummary() : Promise.resolve(),
+      hasPermission('FINANCIAL_DASHBOARD_VIEW') ? loadFinancial() : Promise.resolve()
     ])
 
-    inventoryList.value = invRes?.data || [];
+    inventoryList.value = invRes?.data || []
     expensesList.value = expRes?.data || []
     customerOrders.value = Array.isArray(ordersRes) ? ordersRes : []
     debtsList.value = Array.isArray(debtsRes) ? debtsRes : []

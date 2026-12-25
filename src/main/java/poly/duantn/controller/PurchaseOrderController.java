@@ -74,6 +74,7 @@ public class PurchaseOrderController {
      */
     @PostMapping
     @RequirePermission(PermissionCode.PURCHASE_ORDER_CREATE)
+    @Audit(action = "PO_CREATE", entity = "PurchaseOrder")
     public ResponseEntity<ApiResponse<PurchaseOrderResponse>> createPurchaseOrder(
             @Valid @RequestBody PurchaseOrderRequest request,
             Authentication authentication
@@ -91,6 +92,7 @@ public class PurchaseOrderController {
      */
     @PutMapping("/{id}")
     @RequirePermission(PermissionCode.PURCHASE_ORDER_UPDATE)
+    @Audit(action = "PO_UPDATE", entity = "PurchaseOrder")
     public ResponseEntity<ApiResponse<PurchaseOrderResponse>> updatePurchaseOrder(
             @PathVariable UUID id,
             @Valid @RequestBody PurchaseOrderRequest request,
@@ -108,6 +110,7 @@ public class PurchaseOrderController {
      */
     @PatchMapping("/{id}/status")
     @RequirePermission(PermissionCode.PURCHASE_ORDER_UPDATE)
+    @Audit(action = "PO_STATUS_UPDATE", entity = "PurchaseOrder")
     public ResponseEntity<ApiResponse<PurchaseOrderResponse>> updateStatus(
             @PathVariable UUID id,
             @RequestBody Map<String, String> body
@@ -218,6 +221,7 @@ public class PurchaseOrderController {
      */
     @DeleteMapping("/{id}")
     @RequirePermission(PermissionCode.PURCHASE_ORDER_UPDATE)
+    @Audit(action = "PO_DELETE", entity = "PurchaseOrder")
     public ResponseEntity<ApiResponse<Void>> deletePurchaseOrder(@PathVariable UUID id) {
         log.info("API DELETE /api/v1/purchase-orders/{}", id);
         purchaseOrderService.deletePurchaseOrder(id);

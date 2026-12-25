@@ -80,36 +80,44 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             // Chỉ set SecurityContext nếu chưa được xác thực trong request này
             if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
 
-                // Phase 6A: role legacy từ token (tương thích ngược) + quyền PERM_* từ DB
+                // Nguồn quyền duy nhất từ RBAC (RoleDefinition + RolePermission) trong DB.
+                // CUSTOMER dùng ROLE_CUSTOMER (không nằm trong catalog nhân viên).
                 final Set<String> authorityStrings = new LinkedHashSet<>();
-                if (rolesStr != null && !rolesStr.isBlank()) {
+
+                // Nạp User để kiểm tra trạng thái tài khoản (INACTIVE) và phiên bản token
+                User user = userRepository.findByUsername(username).orElse(null);
+
+                if (user != null && isStaleTokenVersion(token, user)) {
+                    log.warn("JWT có tokenVersion cũ hơn hiện tại → từ chối: {}", username);
+                    response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                    response.setContentType("application/json;charset=UTF-8");
+                    response.getWriter().write("{\"success\":false,\"message\":\"Phiên đăng nhập đã hết hạn hoặc bị thu hồi, vui lòng đăng nhập lại\"}");
+                    return;
+                }
+
+                if (user != null) {
+                    if (user.getRole() == poly.duantn.entity.enums.Role.CUSTOMER) {
+                        authorityStrings.add("ROLE_CUSTOMER");
+                    } else {
+                        Set<String> rbacAuthorities = authorizationService.getAuthorityStrings(user.getId());
+                        if (rbacAuthorities != null && !rbacAuthorities.isEmpty()) {
+                            rbacAuthorities.stream()
+                                    .filter(Objects::nonNull)
+                                    .forEach(authorityStrings::add);
+                        } else if (rolesStr != null && !rolesStr.isBlank()) {
+                            Arrays.stream(rolesStr.split(","))
+                                    .map(String::trim)
+                                    .filter(role -> !role.isEmpty())
+                                    .map(role -> role.startsWith("ROLE_") ? role : "ROLE_" + role)
+                                    .forEach(authorityStrings::add);
+                        }
+                    }
+                } else if (rolesStr != null && !rolesStr.isBlank()) {
                     Arrays.stream(rolesStr.split(","))
                             .map(String::trim)
                             .filter(role -> !role.isEmpty())
                             .map(role -> role.startsWith("ROLE_") ? role : "ROLE_" + role)
                             .forEach(authorityStrings::add);
-                }
-
-                // Nạp User để kiểm tra trạng thái tài khoản (INACTIVE / LOCKED) và mốc đổi mật khẩu
-                User user = userRepository.findByUsername(username).orElse(null);
-
-        // Nếu user tồn tại trong DB, kiểm tra xem token có được phát hành trước khi user bị thay đổi/reset không
-        // Nếu user.tokenVersion > 0 và token cũ, trả về 401 trực tiếp thay vì lờ đi (cho phép FE chuyển hướng /login mượt mà)
-        if (user != null && isStaleTokenVersion(token, user)) {
-            log.warn("JWT có tokenVersion cũ hơn hiện tại → trả về 401: {}", username);
-            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-            response.setContentType("application/json;charset=UTF-8");
-            response.getWriter().write("{\"success\":false,\"message\":\"Phiên đăng nhập đã hết hạn hoặc bị thu hồi, vui lòng đăng nhập lại\"}");
-            return;
-        }
-
-                if (user != null) {
-                    Set<String> permissionAuthorities = authorizationService.getAuthorityStrings(user.getId());
-                    if (permissionAuthorities != null) {
-                        permissionAuthorities.stream()
-                                .filter(authority -> authority != null && authority.startsWith("PERM_"))
-                                .forEach(authorityStrings::add);
-                    }
                 }
 
                 final List<SimpleGrantedAuthority> authorities = authorityStrings.stream()

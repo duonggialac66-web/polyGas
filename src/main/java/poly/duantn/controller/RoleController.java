@@ -57,7 +57,9 @@ public class RoleController {
     @GetMapping("/api/v1/roles")
     @RequirePermission(PermissionCode.ROLE_VIEW)
     public ResponseEntity<ApiResponse<List<RoleResponse>>> getAllRoles() {
-        List<RoleDefinition> roles = roleDefinitionRepository.findAll();
+        List<RoleDefinition> roles = roleDefinitionRepository.findAll().stream()
+                .filter(RoleDefinition::isActive)
+                .collect(Collectors.toList());
         List<RoleResponse> response = roles.stream().map(role -> {
             Set<PermissionCode> perms = rolePermissionRepository.findByRoleId(role.getId()).stream()
                     .map(rp -> rp.getPermissionCode())

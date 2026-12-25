@@ -16,9 +16,15 @@ import poly.duantn.entity.enums.Role;
 import poly.duantn.entity.enums.UserStatus;
 import poly.duantn.repository.UserRepository;
 import poly.duantn.security.RequirePermission;
+import poly.duantn.service.AuthorizationService;
+import poly.duantn.service.UserService;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -32,8 +38,12 @@ import java.util.stream.Collectors;
 @Slf4j
 public class UserController {
 
+    private static final ZoneId VIETNAM_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final AuthorizationService authorizationService;
+    private final UserService userService;
 
     /**
      * Lấy danh sách nhân viên nội bộ có hỗ trợ tìm kiếm và lọc.
@@ -49,16 +59,17 @@ public class UserController {
             @RequestParam(required = false, defaultValue = "false") boolean includeCustomers,
             Authentication authentication
     ) {
-        Role parsedRole = parseRoleParam(role);
+        String normalizedRoleParam = normalizeRoleCodeParam(role);
+        Role parsedLegacyRole = parseLegacyRoleOrNull(normalizedRoleParam);
         boolean callerIsAdmin = isAdmin(authentication);
-        log.info("API GET users: role={}, status={}, keyword={}, includeCustomers={}", parsedRole, status, keyword, includeCustomers);
+        log.info("API GET users: role={}, status={}, keyword={}, includeCustomers={}", normalizedRoleParam, status, keyword, includeCustomers);
         List<User> users = userRepository.findAll();
 
-        // Mặc định màn Nhân sự chỉ hiển thị tài khoản nội bộ (ADMIN, EMPLOYMENT)
+        // Mặc định màn Nhân sự chỉ hiển thị tài khoản nội bộ
         // CUSTOMER được quản lý riêng ở CustomersView
-        if (parsedRole != null) {
+        if (normalizedRoleParam != null) {
             users = users.stream()
-                    .filter(u -> matchesRole(u.getRole(), parsedRole))
+                    .filter(u -> matchesRoleFilter(u, normalizedRoleParam, parsedLegacyRole))
                     .collect(Collectors.toList());
         } else if (!includeCustomers) {
             users = users.stream()
@@ -84,12 +95,7 @@ public class UserController {
         }
 
         List<UserResponse> responses = users.stream()
-                .map(UserResponse::fromEntity)
-                .peek(dto -> {
-                    if (!callerIsAdmin) {
-                        dto.setBaseSalary(null);
-                    }
-                })
+                .map(u -> toUserResponse(u, callerIsAdmin))
                 .collect(Collectors.toList());
 
         return ResponseEntity.ok(ApiResponse.ok(responses, "Lấy danh sách nhân viên thành công"));
@@ -107,13 +113,7 @@ public class UserController {
     ) {
         boolean callerIsAdmin = isAdmin(authentication);
         return userRepository.findById(id)
-                .map(u -> {
-                    UserResponse dto = UserResponse.fromEntity(u);
-                    if (!callerIsAdmin) {
-                        dto.setBaseSalary(null);
-                    }
-                    return ResponseEntity.ok(ApiResponse.ok(dto));
-                })
+                .map(u -> ResponseEntity.ok(ApiResponse.ok(toUserResponse(u, callerIsAdmin))))
                 .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND)
                         .body(ApiResponse.error("Không tìm thấy nhân viên với ID: " + id)));
     }
@@ -130,6 +130,11 @@ public class UserController {
         if (request.getUsername() == null || request.getUsername().trim().isEmpty()) {
             return ResponseEntity.badRequest().body(ApiResponse.error("Tên đăng nhập không được để trống"));
         }
+        String normalizedUsername = request.getUsername().trim();
+        if (normalizedUsername.length() < 4 || normalizedUsername.chars().anyMatch(Character::isWhitespace)) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(
+                    "Tên đăng nhập phải có ít nhất 4 ký tự và không chứa khoảng trắng"));
+        }
 
         if (request.getRole() == Role.CUSTOMER) {
             return ResponseEntity.badRequest().body(ApiResponse.error(
@@ -142,21 +147,41 @@ public class UserController {
                     "Chỉ chủ cửa hàng (OWNER) mới được cấp vai trò OWNER"));
         }
 
-        if (userRepository.existsByUsername(request.getUsername())) {
+        if (userRepository.existsByUsername(normalizedUsername)) {
             return ResponseEntity.badRequest().body(ApiResponse.error("Tên đăng nhập đã tồn tại trong hệ thống"));
+        }
+
+        if (request.getBaseSalary() != null && request.getBaseSalary() < 0) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("Lương cơ bản không được âm"));
+        }
+
+        String normalizedPhone = normalizeOptionalPhone(request.getPhone());
+        if (normalizedPhone != null && !normalizedPhone.matches("^0[35789]\\d{8}$")) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(
+                    "Số điện thoại không hợp lệ (10 chữ số, đầu 03/05/07/08/09)."));
         }
 
         String rawPassword = (request.getPassword() != null && !request.getPassword().trim().isEmpty())
                 ? request.getPassword()
                 : "123456";
+        if (rawPassword.length() < 6) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("Mật khẩu phải có ít nhất 6 ký tự"));
+        }
+
+        String resolvedName = (request.getName() != null && !request.getName().trim().isEmpty())
+                ? request.getName().trim()
+                : normalizedUsername;
+        LocalDate resolvedStartDate = request.getStartDate() != null
+                ? request.getStartDate()
+                : LocalDate.now(VIETNAM_ZONE);
 
         User user = User.builder()
-                .name(request.getName() != null ? request.getName() : request.getUsername())
-                .username(request.getUsername().trim())
+                .name(resolvedName)
+                .username(normalizedUsername)
                 .password(passwordEncoder.encode(rawPassword))
                 .role(request.getRole() != null ? request.getRole() : Role.EMPLOYEE) // Default to EMPLOYEE
-                .phone(request.getPhone())
-                .startDate(request.getStartDate())
+                .phone(normalizedPhone)
+                .startDate(resolvedStartDate)
                 .status(request.getStatus() != null ? request.getStatus() : UserStatus.ACTIVE)
                 .baseSalary(request.getBaseSalary() != null ? request.getBaseSalary() : 0.0)
                 .avatarUrl(request.getAvatarUrl())
@@ -207,18 +232,48 @@ public class UserController {
                 return ResponseEntity.badRequest()
                         .body(ApiResponse.<UserResponse>error("Không thể tự khóa tài khoản đang đăng nhập"));
             }
-            // BR-024: không khóa OWNER cuối cùng
-            if (request.getStatus() == UserStatus.INACTIVE
-                    && user.getRole() == Role.OWNER && isLastActiveOwner(user)) {
+            // Bảo vệ tài khoản OWNER (kể cả legacy vai_tro lẫn RBAC role OWNER)
+            if (request.getStatus() == UserStatus.INACTIVE && isOwnerAccount(user)) {
                 return ResponseEntity.badRequest()
-                        .body(ApiResponse.<UserResponse>error("Không thể khóa OWNER cuối cùng của hệ thống"));
+                        .body(ApiResponse.<UserResponse>error("Không thể khóa tài khoản Chủ cửa hàng (OWNER)"));
             }
 
-            if (request.getName() != null) user.setName(request.getName());
+            UserStatus previousStatus = user.getStatus();
+
+            if (request.getBaseSalary() != null && request.getBaseSalary() < 0) {
+                return ResponseEntity.badRequest()
+                        .body(ApiResponse.<UserResponse>error("Lương cơ bản không được âm"));
+            }
+            if (request.getPhone() != null) {
+                String normalizedPhone = normalizeOptionalPhone(request.getPhone());
+                if (normalizedPhone != null && !normalizedPhone.matches("^0[35789]\\d{8}$")) {
+                    return ResponseEntity.badRequest()
+                            .body(ApiResponse.<UserResponse>error(
+                                    "Số điện thoại không hợp lệ (10 chữ số, đầu 03/05/07/08/09)."));
+                }
+                user.setPhone(normalizedPhone);
+            }
+            if (request.getPassword() != null && !request.getPassword().trim().isEmpty()
+                    && request.getPassword().length() < 6) {
+                return ResponseEntity.badRequest()
+                        .body(ApiResponse.<UserResponse>error("Mật khẩu mới phải có ít nhất 6 ký tự"));
+            }
+
+            if (request.getName() != null && !request.getName().trim().isEmpty()) {
+                user.setName(request.getName().trim());
+            }
             if (request.getRole() != null) user.setRole(request.getRole());
-            if (request.getPhone() != null) user.setPhone(request.getPhone());
             if (request.getStartDate() != null) user.setStartDate(request.getStartDate());
-            if (request.getStatus() != null) user.setStatus(request.getStatus());
+            if (request.getStatus() != null) {
+                user.setStatus(request.getStatus());
+                if (request.getStatus() == UserStatus.ACTIVE) {
+                    user.setLockReason(null);
+                    user.setFailedLoginAttempts(0);
+                    user.setLockedUntil(null);
+                } else if (request.getStatus() == UserStatus.INACTIVE) {
+                    user.setLockReason(normalizeLockReason(request.getLockReason()));
+                }
+            }
             if (request.getBaseSalary() != null) user.setBaseSalary(request.getBaseSalary());
             if (request.getAvatarUrl() != null) user.setAvatarUrl(request.getAvatarUrl());
 
@@ -229,6 +284,9 @@ public class UserController {
             }
 
             User updated = userRepository.save(user);
+            if (updated.getStatus() == UserStatus.INACTIVE && previousStatus != UserStatus.INACTIVE) {
+                revokeUserSessionsSafely(updated.getId());
+            }
             log.info("Đã cập nhật nhân viên: {}", updated.getUsername());
             return ResponseEntity.ok(ApiResponse.ok(UserResponse.fromEntity(updated), "Cập nhật thành công"));
         }).orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND)
@@ -252,18 +310,27 @@ public class UserController {
                 return ResponseEntity.badRequest()
                         .body(ApiResponse.<UserResponse>error("Không thể tự khóa chính tài khoản đang đăng nhập"));
             }
-            // BR-024: ADMIN không thao tác tài khoản OWNER; không khóa OWNER cuối cùng
+            // BR-024: ADMIN không thao tác tài khoản OWNER; không khóa tài khoản OWNER
             if (user.getRole() == Role.OWNER && !isOwner(authentication)) {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN)
                         .body(ApiResponse.<UserResponse>error(
                                 "Chỉ chủ cửa hàng (OWNER) mới được thay đổi tài khoản OWNER"));
             }
-            if (user.getRole() == Role.OWNER && user.getStatus() == UserStatus.ACTIVE && isLastActiveOwner(user)) {
+            UserStatus nextStatus = user.getStatus() == UserStatus.ACTIVE ? UserStatus.INACTIVE : UserStatus.ACTIVE;
+            if (nextStatus == UserStatus.INACTIVE && isOwnerAccount(user)) {
                 return ResponseEntity.badRequest()
-                        .body(ApiResponse.<UserResponse>error("Không thể khóa OWNER cuối cùng của hệ thống"));
+                        .body(ApiResponse.<UserResponse>error("Không thể khóa tài khoản Chủ cửa hàng (OWNER)"));
             }
-            user.setStatus(user.getStatus() == UserStatus.ACTIVE ? UserStatus.INACTIVE : UserStatus.ACTIVE);
+            user.setStatus(nextStatus);
+            if (nextStatus == UserStatus.ACTIVE) {
+                user.setLockReason(null);
+                user.setFailedLoginAttempts(0);
+                user.setLockedUntil(null);
+            }
             User updated = userRepository.save(user);
+            if (updated.getStatus() == UserStatus.INACTIVE) {
+                revokeUserSessionsSafely(updated.getId());
+            }
             return ResponseEntity.ok(ApiResponse.ok(
                     UserResponse.fromEntity(updated),
                     "Đã chuyển trạng thái thành: " + updated.getStatus()
@@ -305,7 +372,25 @@ public class UserController {
                 .body(ApiResponse.<Void>error("Không tìm thấy nhân viên với ID: " + id)));
     }
 
-    private Role parseRoleParam(String role) {
+    private UserResponse toUserResponse(User user, boolean callerIsAdmin) {
+        UserResponse dto = UserResponse.fromEntity(user);
+        if (!callerIsAdmin) {
+            dto.setBaseSalary(null);
+        }
+        if (authorizationService != null && user.getId() != null) {
+            Set<String> roleCodes = authorizationService.getRoleCodes(user.getId());
+            if (roleCodes != null && !roleCodes.isEmpty()) {
+                List<String> sorted = roleCodes.stream()
+                        .sorted(Comparator.comparingInt((String c) -> "OWNER".equals(c) ? 0 : ("ADMIN".equals(c) ? 1 : 2))
+                                .thenComparing(Comparator.naturalOrder()))
+                        .collect(Collectors.toList());
+                dto.setRoleNames(sorted);
+            }
+        }
+        return dto;
+    }
+
+    private String normalizeRoleCodeParam(String role) {
         if (role == null || role.trim().isEmpty()) {
             return null;
         }
@@ -313,22 +398,77 @@ public class UserController {
         if (normalized.startsWith("ROLE_")) {
             normalized = normalized.substring("ROLE_".length());
         }
-        // Accept both EMPLOYMENT and EMPLOYEE (they mean the same)
         if ("EMPLOYMENT".equals(normalized)) {
             normalized = "EMPLOYEE";
         }
+        return normalized;
+    }
+
+    private Role parseLegacyRoleOrNull(String normalizedRole) {
+        if (normalizedRole == null) {
+            return null;
+        }
         try {
-            return Role.valueOf(normalized);
+            return Role.valueOf(normalizedRole);
         } catch (IllegalArgumentException ex) {
-            throw new poly.duantn.exception.BadRequestException("Vai trò không hợp lệ: " + role);
+            return null;
         }
     }
 
-    /**
-     * Check if user role matches the target role
-     */
-    private boolean matchesRole(Role userRole, Role targetRole) {
-        return userRole == targetRole;
+    private boolean matchesRoleFilter(User user, String normalizedRole, Role legacyRole) {
+        if (authorizationService != null && user.getId() != null) {
+            Set<String> roleCodes = authorizationService.getRoleCodes(user.getId());
+            if (roleCodes != null && !roleCodes.isEmpty()) {
+                if (roleCodes.contains(normalizedRole)) {
+                    return true;
+                }
+                // Tương thích bộ lọc legacy EMPLOYEE
+                if (legacyRole == Role.EMPLOYEE) {
+                    return user.getRole() == Role.EMPLOYEE;
+                }
+                return false;
+            }
+        }
+        return legacyRole != null && user.getRole() == legacyRole;
+    }
+
+    private void revokeUserSessionsSafely(UUID userId) {
+        if (userService != null && userId != null) {
+            userService.revokeSessions(userId);
+        }
+    }
+
+    private boolean isOwnerAccount(User target) {
+        if (target == null) {
+            return false;
+        }
+        if (target.getRole() == Role.OWNER) {
+            return true;
+        }
+        if (authorizationService != null && target.getId() != null) {
+            Set<String> codes = authorizationService.getRoleCodes(target.getId());
+            return codes != null && codes.contains("OWNER");
+        }
+        return false;
+    }
+
+    private String normalizeOptionalPhone(String phone) {
+        if (phone == null) {
+            return null;
+        }
+        String trimmed = phone.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private String normalizeLockReason(String reason) {
+        if (reason == null) {
+            return null;
+        }
+        String trimmed = reason.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        return trimmed.length() > 500 ? trimmed.substring(0, 500) : trimmed;
     }
 
     private boolean isAdmin(Authentication authentication) {

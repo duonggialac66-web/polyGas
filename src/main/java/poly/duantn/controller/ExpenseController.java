@@ -6,6 +6,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import poly.duantn.dto.ApiResponse;
@@ -45,12 +46,15 @@ public class ExpenseController {
             @Valid @RequestBody ExpenseRequest request,
             Authentication authentication
     ) {
-        // Nếu frontend không gửi employeeId → tự lấy từ JWT token
-        if (request.getEmployeeId() == null && authentication != null) {
-            String username = authentication.getName();
-            userRepository.findByUsername(username).ifPresent(user -> {
-                request.setEmployeeId(user.getId());
-            });
+        User current = resolveCurrentUser(authentication);
+        if (!canManageAllExpenses(authentication)) {
+            if (current == null) {
+                throw new AccessDeniedException("Không xác định được nhân viên đang đăng nhập");
+            }
+            // Shipper / nhân viên thường chỉ được ghi chi phí cho chính user_id của mình
+            request.setEmployeeId(current.getId());
+        } else if (request.getEmployeeId() == null && current != null) {
+            request.setEmployeeId(current.getId());
         }
         log.info("API POST /api/v1/expenses - Ghi nhận chi phí cho nhân viên: {}, số tiền: {}",
                 request != null ? request.getEmployeeId() : null,
@@ -68,13 +72,48 @@ public class ExpenseController {
     @RequirePermission(PermissionCode.EXPENSE_MANAGE)
     public ResponseEntity<ApiResponse<List<ExpenseResponse>>> getDailyExpenses(
             @RequestParam(required = false) UUID employeeId,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            Authentication authentication
     ) {
         log.info("API GET /api/v1/expenses - employeeId: {}, date: {}", employeeId, date);
+        UUID scopedEmployeeId = employeeId;
+        if (!canManageAllExpenses(authentication)) {
+            User current = resolveCurrentUser(authentication);
+            if (current == null) {
+                throw new AccessDeniedException("Không xác định được nhân viên đang đăng nhập");
+            }
+            if (employeeId != null && !current.getId().equals(employeeId)) {
+                throw new AccessDeniedException("Bạn chỉ được xem chi phí của chính mình");
+            }
+            scopedEmployeeId = current.getId();
+        }
         LocalDate queryDate = date != null ? date : LocalDate.now();
-        List<ExpenseResponse> expenses = (employeeId != null) 
-                ? expenseService.getDailyExpenses(employeeId, queryDate)
+        List<ExpenseResponse> expenses = (scopedEmployeeId != null)
+                ? expenseService.getDailyExpenses(scopedEmployeeId, queryDate)
                 : expenseService.getExpensesByDate(queryDate);
         return ResponseEntity.ok(ApiResponse.ok(expenses, "Lấy danh sách chi phí trong ngày thành công"));
+    }
+
+    private User resolveCurrentUser(Authentication authentication) {
+        if (authentication == null || !authentication.isAuthenticated()) {
+            return null;
+        }
+        return userRepository.findByUsername(authentication.getName()).orElse(null);
+    }
+
+    private boolean canManageAllExpenses(Authentication authentication) {
+        if (authentication == null) {
+            return false;
+        }
+        return authentication.getAuthorities().stream()
+                .anyMatch(a -> {
+                    String auth = a.getAuthority();
+                    return "ROLE_OWNER".equals(auth)
+                            || "ROLE_ADMIN".equals(auth)
+                            || "ROLE_ACCOUNTANT".equals(auth)
+                            || PermissionCode.SALARY_MANAGE.authority().equals(auth)
+                            || PermissionCode.COD_RECONCILE.authority().equals(auth)
+                            || PermissionCode.FINANCIAL_DASHBOARD_VIEW.authority().equals(auth);
+                });
     }
 }

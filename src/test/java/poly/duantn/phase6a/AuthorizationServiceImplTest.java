@@ -99,6 +99,8 @@ class AuthorizationServiceImplTest {
         assertTrue(authorities.contains("PERM_CUSTOMER_CREATE"));
         assertTrue(authorities.contains("PERM_INVENTORY_VIEW"));
         assertEquals(Set.of("SALES", "WAREHOUSE"), service.getRoleCodes(userId));
+        assertEquals("Bán hàng", service.getRoleDisplayMap(userId).get("SALES"));
+        assertEquals("Thủ kho", service.getRoleDisplayMap(userId).get("WAREHOUSE"));
     }
 
     @Test
