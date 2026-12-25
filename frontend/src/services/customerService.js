@@ -65,8 +65,9 @@ export const customerService = {
   },
 
   /** Admin khóa / mở khóa tài khoản CUSTOMER gắn với khách hàng */
-  toggleAccountStatus(id) {
-    return apiClient.patch(`/customers/${id}/toggle-account-status`)
+  toggleAccountStatus(id, lockReason = null) {
+    const payload = lockReason && lockReason.trim() ? { lockReason: lockReason.trim() } : {}
+    return apiClient.patch(`/customers/${id}/toggle-account-status`, payload)
   }
 }
 

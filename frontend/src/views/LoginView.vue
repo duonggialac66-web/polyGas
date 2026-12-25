@@ -19,8 +19,8 @@
 
         <!-- General Error Banner -->
         <div v-if="generalError" class="mb-4 p-3 bg-rose-50 border border-rose-200 rounded-lg flex items-start gap-2.5">
-          <span class="text-rose-600 font-bold text-xs mt-0.5">⚠️</span>
-          <p class="text-xs text-rose-700 leading-normal">{{ generalError }}</p>
+          <span class="text-rose-600 font-bold text-xs mt-0.5 shrink-0">⚠️</span>
+          <p class="text-xs font-medium text-rose-700 leading-normal break-words">{{ generalError }}</p>
         </div>
 
         <form @submit.prevent="handleLogin" class="space-y-4">

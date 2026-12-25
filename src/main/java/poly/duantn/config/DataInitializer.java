@@ -65,6 +65,7 @@ public class DataInitializer implements CommandLineRunner {
     private final UserRoleRepository userRoleRepository;
     private final poly.duantn.repository.RolePermissionScopeRepository rolePermissionScopeRepository;
     private final ApprovalPolicyRepository approvalPolicyRepository;
+    private final ChatTemplateRepository chatTemplateRepository;
 
     @Value("${app.data.reset-on-startup:false}")
     private boolean resetOnStartup;
@@ -95,6 +96,7 @@ public class DataInitializer implements CommandLineRunner {
             seedSampleCustomer();
             ensureCustomerAccountsIntegrity();
             seedRbac();
+            seedChatTemplates();
             seedApprovalPolicies();
             seedSuppliers();
             seedSupplierItems();
@@ -498,12 +500,18 @@ public class DataInitializer implements CommandLineRunner {
                 log.info("-> Đã tạo tài khoản Shipper 02: shipper02 / 123456 (Trần Văn Tốc)");
             }
 
-            if (!userRepository.existsByUsername("accountant01")) {
+            userRepository.findByUsername("accountant01").ifPresentOrElse(accountant -> {
+                if (accountant.getRole() != Role.EMPLOYEE) {
+                    accountant.setRole(Role.EMPLOYEE);
+                    userRepository.save(accountant);
+                    log.info("-> Đã chuẩn hóa legacy role của accountant01 từ ADMIN -> EMPLOYEE");
+                }
+            }, () -> {
                 User accountant = User.builder()
                         .username("accountant01")
                         .password(passwordEncoder.encode("123456"))
                         .name("Trần Thị Hạnh")
-                        .role(Role.ADMIN)
+                        .role(Role.EMPLOYEE)
                         .status(UserStatus.ACTIVE)
                         .phone("0912345678")
                         .baseSalary(10000000.0)
@@ -511,7 +519,7 @@ public class DataInitializer implements CommandLineRunner {
                         .build();
                 userRepository.save(accountant);
                 log.info("-> Đã tạo tài khoản Kế toán: accountant01 / 123456 (Trần Thị Hạnh)");
-            }
+            });
 
             if (!userRepository.existsByUsername("customer01")) {
                 User customerUser = User.builder()
@@ -583,17 +591,56 @@ public class DataInitializer implements CommandLineRunner {
     }
 
     // =====================================================================
-    // Phase 6A - P6A-3: Seed 9 vai trò hệ thống + quyền mặc định + backfill UserRole
+    // RBAC chuẩn hóa: OWNER + 5 vai trò (ADMIN, CSKH, SHIPPER, ACCOUNTANT, CUSTOMER)
     // =====================================================================
 
     private void seedRbac() {
         try {
+            cleanupObsoletePermissionsAndLegacyRoles();
             Map<String, RoleDefinition> roles = ensureRoleDefinitions();
             seedDefaultRolePermissions(roles);
             seedDataScopes(roles);
             backfillUserRoles(roles);
         } catch (Exception ex) {
             log.warn("-> Lỗi khởi tạo RBAC: {}", ex.getMessage(), ex);
+        }
+    }
+
+    /**
+     * Dọn sạch các mã quyền cũ không còn trong {@link PermissionCode} trước khi JPA đọc bảng,
+     * đồng thời đồng bộ CHECK constraint trên SQL Server để không lỗi khi seed quyền mới.
+     */
+    private void cleanupObsoletePermissionsAndLegacyRoles() {
+        try {
+            Set<String> validCodes = EnumSet.allOf(PermissionCode.class).stream()
+                    .map(Enum::name)
+                    .collect(Collectors.toSet());
+            String inClause = validCodes.stream()
+                    .sorted()
+                    .map(c -> "'" + c + "'")
+                    .collect(Collectors.joining(", "));
+
+            // Xóa mã quyền dư thừa không còn tồn tại trong enum
+            jdbcTemplate.execute("DELETE FROM vai_tro_quyen WHERE ma_quyen NOT IN (" + inClause + ")");
+            jdbcTemplate.execute("DELETE FROM vai_tro_quyen_pham_vi WHERE ma_quyen NOT IN (" + inClause + ")");
+
+            // Cập nhật lại CHECK constraint cột ma_quyen (SQL Server)
+            for (String table : List.of("vai_tro_quyen", "vai_tro_quyen_pham_vi")) {
+                List<String> ckNames = jdbcTemplate.queryForList(
+                        "SELECT name FROM sys.check_constraints "
+                                + "WHERE parent_object_id = OBJECT_ID(?) "
+                                + "AND COL_NAME(parent_object_id, parent_column_id) = 'ma_quyen'",
+                        String.class,
+                        "dbo." + table
+                );
+                for (String ckName : ckNames) {
+                    jdbcTemplate.execute("ALTER TABLE dbo." + table + " DROP CONSTRAINT [" + ckName + "]");
+                }
+                jdbcTemplate.execute("ALTER TABLE dbo." + table
+                        + " ADD CONSTRAINT CK_" + table + "_ma_quyen CHECK (ma_quyen IN (" + inClause + "))");
+            }
+        } catch (Exception ex) {
+            log.debug("-> Bỏ qua dọn dẹp RBAC SQL trực tiếp (có thể không phải SQL Server): {}", ex.getMessage());
         }
     }
 
@@ -648,15 +695,12 @@ public class DataInitializer implements CommandLineRunner {
     private Map<String, RoleDefinition> ensureRoleDefinitions() {
         Map<String, RoleDefinition> result = new LinkedHashMap<>();
         String[][] definitions = {
-                {"OWNER", "Chủ cửa hàng", "Toàn quyền hệ thống, vai trò được bảo vệ"},
-                {"ADMIN", "Quản trị", "Quản trị hệ thống, trừ cấp/thu OWNER"},
-                {"ACCOUNTANT", "Kế toán", "Thanh toán, công nợ, tài chính, lương"},
-                {"WAREHOUSE", "Thủ kho", "Nhập xuất tồn, kiểm kê, nhận hàng"},
-                {"SALES", "Bán hàng", "Khách hàng, đơn bán, bảng giá"},
-                {"DISPATCHER", "Điều phối", "Phân công và điều phối giao hàng"},
-                {"SHIPPER", "Giao hàng", "Đơn được phân công, thu tiền, vỏ bình"},
-                {"EMPLOYEE", "Nhân viên chung", "Quyền hạn chế (legacy)"},
-                {"CUSTOMER", "Khách hàng", "Chỉ self-service, không vào catalog nhân viên"}
+                {"OWNER", "Chủ cửa hàng", "Vai trò bảo vệ tối cao, toàn quyền hệ thống"},
+                {"ADMIN", "Quản trị", "Quản trị hệ thống, cấu hình, kho và toàn quyền nghiệp vụ (trừ cấp/thu OWNER)"},
+                {"CSKH", "Chăm sóc khách hàng & Điều phối", "Quản lý khách hàng, báo giá, tạo/xác nhận đơn bán và phân công shipper"},
+                {"SHIPPER", "Giao hàng", "Chỉ thao tác trên đơn được giao cho chính mình, thu tiền và vỏ bình"},
+                {"ACCOUNTANT", "Kế toán", "Doanh thu/lợi nhuận, chi phí, công nợ, đối soát COD và bảng lương"},
+                {"CUSTOMER", "Khách hàng", "Chỉ tự đặt hàng, xem đơn và sửa hồ sơ trên cổng khách hàng"}
         };
 
         for (String[] definition : definitions) {
@@ -676,6 +720,10 @@ public class DataInitializer implements CommandLineRunner {
                 role.setSystemRole(true);
                 changed = true;
             }
+            if (!role.isActive()) {
+                role.setActive(true);
+                changed = true;
+            }
             if ("OWNER".equals(code) && !role.isProtectedRole()) {
                 role.setProtectedRole(true);
                 changed = true;
@@ -685,7 +733,52 @@ public class DataInitializer implements CommandLineRunner {
             }
             result.put(code, role);
         }
+
+        // Gộp SALES/DISPATCHER -> CSKH và ngừng dùng WAREHOUSE/EMPLOYEE legacy nếu tồn tại trong DB cũ
+        migrateLegacyRolesToNormalized(result.get("CSKH"));
         return result;
+    }
+
+    private void migrateLegacyRolesToNormalized(RoleDefinition cskhRole) {
+        LocalDateTime now = LocalDateTime.now();
+        if (cskhRole != null) {
+            for (String legacyDispatchCode : List.of("SALES", "DISPATCHER")) {
+                roleDefinitionRepository.findByCode(legacyDispatchCode).ifPresent(oldRole -> {
+                    List<UserRole> activeAssignments = userRoleRepository.findAll().stream()
+                            .filter(ur -> ur.getRole() != null && oldRole.getId().equals(ur.getRole().getId()) && ur.getRevokedAt() == null)
+                            .toList();
+                    for (UserRole ur : activeAssignments) {
+                        boolean hasCskh = userRoleRepository.existsByUserIdAndRoleIdAndRevokedAtIsNull(
+                                ur.getUser().getId(), cskhRole.getId());
+                        if (!hasCskh) {
+                            userRoleRepository.save(UserRole.builder()
+                                    .user(ur.getUser())
+                                    .role(cskhRole)
+                                    .validFrom(now)
+                                    .assignedAt(now)
+                                    .reason("Chuẩn hóa vai trò " + legacyDispatchCode + " -> CSKH")
+                                    .build());
+                        }
+                        ur.setRevokedAt(now);
+                        userRoleRepository.save(ur);
+                    }
+                    if (oldRole.isActive()) {
+                        oldRole.setActive(false);
+                        roleDefinitionRepository.save(oldRole);
+                        log.info("-> RBAC: đã ngừng kích hoạt vai trò cũ {}", legacyDispatchCode);
+                    }
+                });
+            }
+        }
+        for (String obsoleteCode : List.of("WAREHOUSE", "EMPLOYEE")) {
+            roleDefinitionRepository.findByCode(obsoleteCode).ifPresent(oldRole -> {
+                if (oldRole.isActive()) {
+                    oldRole.setActive(false);
+                    roleDefinitionRepository.save(oldRole);
+                    log.info("-> RBAC: đã ngừng kích hoạt vai trò dư thừa {}", obsoleteCode);
+                }
+            });
+        }
     }
 
     private void seedDefaultRolePermissions(Map<String, RoleDefinition> roles) {
@@ -695,9 +788,17 @@ public class DataInitializer implements CommandLineRunner {
             if (defaults.isEmpty()) {
                 continue;
             }
-            Set<PermissionCode> existing = rolePermissionRepository.findByRoleId(role.getId()).stream()
+            List<RolePermission> currentRows = rolePermissionRepository.findByRoleId(role.getId());
+            Set<PermissionCode> existing = currentRows.stream()
                     .map(RolePermission::getPermissionCode)
                     .collect(Collectors.toSet());
+            int removed = 0;
+            for (RolePermission row : currentRows) {
+                if (!defaults.contains(row.getPermissionCode())) {
+                    rolePermissionRepository.delete(row);
+                    removed++;
+                }
+            }
             int added = 0;
             for (PermissionCode code : defaults) {
                 if (!existing.contains(code)) {
@@ -708,38 +809,36 @@ public class DataInitializer implements CommandLineRunner {
                     added++;
                 }
             }
-            if (added > 0) {
-                log.info("-> RBAC: bổ sung {} quyền mặc định cho vai trò {}", added, role.getCode());
+            if (added > 0 || removed > 0) {
+                log.info("-> RBAC: đồng bộ quyền vai trò {} (+{}, -{})", role.getCode(), added, removed);
             }
         }
     }
 
     /**
-     * Phase 6B - P6B-1: Seed phạm vi dữ liệu mặc định cho từng quyền.
-     * Chỉ các quyền cần giới hạn mới có dòng; quyền còn lại mặc định toàn cửa hàng.
+     * Phạm vi dữ liệu mặc định cho từng quyền theo bộ vai trò chuẩn hóa.
      */
     private void seedDataScopes(Map<String, RoleDefinition> roles) {
         Map<String, Map<PermissionCode, poly.duantn.entity.enums.DataScope>> matrix = new LinkedHashMap<>();
 
         Map<PermissionCode, poly.duantn.entity.enums.DataScope> shipper = new EnumMap<>(PermissionCode.class);
-        shipper.put(PermissionCode.SALES_ORDER_VIEW, poly.duantn.entity.enums.DataScope.ASSIGNED_RECORDS);
-        shipper.put(PermissionCode.SALES_ORDER_UPDATE, poly.duantn.entity.enums.DataScope.ASSIGNED_RECORDS);
-        shipper.put(PermissionCode.DELIVERY_RESULT_UPDATE, poly.duantn.entity.enums.DataScope.ASSIGNED_RECORDS);
         shipper.put(PermissionCode.DRIVER_OWN_DELIVERIES_VIEW, poly.duantn.entity.enums.DataScope.ASSIGNED_RECORDS);
+        shipper.put(PermissionCode.DELIVERY_RESULT_UPDATE, poly.duantn.entity.enums.DataScope.ASSIGNED_RECORDS);
         shipper.put(PermissionCode.DELIVERY_REPORT_VIEW, poly.duantn.entity.enums.DataScope.ASSIGNED_RECORDS);
         matrix.put("SHIPPER", shipper);
 
-        // Mô hình 1 cửa hàng/1 kho: nhân viên SALES xem toàn bộ khách hàng & đơn đặt gas.
-        Map<PermissionCode, poly.duantn.entity.enums.DataScope> sales = new EnumMap<>(PermissionCode.class);
-        sales.put(PermissionCode.CUSTOMER_VIEW, poly.duantn.entity.enums.DataScope.STORE_ALL);
-        sales.put(PermissionCode.CUSTOMER_UPDATE, poly.duantn.entity.enums.DataScope.STORE_ALL);
-        sales.put(PermissionCode.CUSTOMER_CREDIT_VIEW, poly.duantn.entity.enums.DataScope.STORE_ALL);
-        sales.put(PermissionCode.SALES_ORDER_CREATE, poly.duantn.entity.enums.DataScope.STORE_ALL);
-        sales.put(PermissionCode.SALES_ORDER_VIEW, poly.duantn.entity.enums.DataScope.STORE_ALL);
-        sales.put(PermissionCode.SALES_ORDER_UPDATE, poly.duantn.entity.enums.DataScope.STORE_ALL);
-        sales.put(PermissionCode.SALES_ORDER_CONFIRM, poly.duantn.entity.enums.DataScope.STORE_ALL);
-        sales.put(PermissionCode.SALES_ORDER_CANCEL, poly.duantn.entity.enums.DataScope.STORE_ALL);
-        matrix.put("SALES", sales);
+        Map<PermissionCode, poly.duantn.entity.enums.DataScope> cskh = new EnumMap<>(PermissionCode.class);
+        cskh.put(PermissionCode.CUSTOMER_VIEW, poly.duantn.entity.enums.DataScope.STORE_ALL);
+        cskh.put(PermissionCode.CUSTOMER_CREATE, poly.duantn.entity.enums.DataScope.STORE_ALL);
+        cskh.put(PermissionCode.CUSTOMER_UPDATE, poly.duantn.entity.enums.DataScope.STORE_ALL);
+        cskh.put(PermissionCode.CUSTOMER_CREDIT_VIEW, poly.duantn.entity.enums.DataScope.STORE_ALL);
+        cskh.put(PermissionCode.SALES_ORDER_CREATE, poly.duantn.entity.enums.DataScope.STORE_ALL);
+        cskh.put(PermissionCode.SALES_ORDER_VIEW, poly.duantn.entity.enums.DataScope.STORE_ALL);
+        cskh.put(PermissionCode.SALES_ORDER_UPDATE, poly.duantn.entity.enums.DataScope.STORE_ALL);
+        cskh.put(PermissionCode.SALES_ORDER_CONFIRM, poly.duantn.entity.enums.DataScope.STORE_ALL);
+        cskh.put(PermissionCode.SALES_ORDER_CANCEL, poly.duantn.entity.enums.DataScope.STORE_ALL);
+        cskh.put(PermissionCode.DELIVERY_ASSIGN, poly.duantn.entity.enums.DataScope.STORE_ALL);
+        matrix.put("CSKH", cskh);
 
         for (Map.Entry<String, Map<PermissionCode, poly.duantn.entity.enums.DataScope>> entry : matrix.entrySet()) {
             RoleDefinition role = roles.get(entry.getKey());
@@ -774,8 +873,7 @@ public class DataInitializer implements CommandLineRunner {
     }
 
     /**
-     * Ma trận quyền mặc định theo Phụ lục B. OWNER/ADMIN nhận toàn bộ catalog;
-     * các vai trò còn lại nhận đúng nhóm nghiệp vụ.
+     * Ma trận quyền chuẩn hóa cho 5 vai trò + OWNER.
      */
     private Set<PermissionCode> defaultPermissionsFor(String roleCode) {
         if ("OWNER".equals(roleCode) || "ADMIN".equals(roleCode)) {
@@ -783,69 +881,46 @@ public class DataInitializer implements CommandLineRunner {
         }
         Set<PermissionCode> set = EnumSet.noneOf(PermissionCode.class);
         switch (roleCode) {
-            case "ACCOUNTANT" -> set.addAll(EnumSet.of(
-                    PermissionCode.PAYMENT_RECORD, PermissionCode.PAYMENT_VERIFY,
-                    PermissionCode.COD_VIEW, PermissionCode.COD_RECONCILE,
-                    PermissionCode.COD_SETTLEMENT_CONFIRM,
-                    PermissionCode.CASH_TRANSACTION_CREATE, PermissionCode.CASH_TRANSACTION_APPROVE,
-                    PermissionCode.BANK_TRANSACTION_VIEW, PermissionCode.BANK_TRANSACTION_RECONCILE,
-                    PermissionCode.RECEIVABLE_VIEW, PermissionCode.PAYABLE_VIEW,
-                    PermissionCode.REVENUE_VIEW, PermissionCode.COGS_VIEW, PermissionCode.PROFIT_VIEW,
-                    PermissionCode.FINANCE_REPORT_VIEW, PermissionCode.EXPENSE_MANAGE,
-                    PermissionCode.SUPPLIER_PAYABLE_VIEW, PermissionCode.SUPPLIER_PAYMENT_RECORD,
-                    PermissionCode.PURCHASE_ORDER_VIEW,
-                    PermissionCode.APPROVAL_TASK_VIEW, PermissionCode.APPROVAL_DECISION_SUBMIT,
-                    PermissionCode.SALARY_VIEW));
-            case "WAREHOUSE" -> set.addAll(EnumSet.of(
-                    PermissionCode.INVENTORY_VIEW, PermissionCode.INVENTORY_HISTORY_VIEW,
-                    PermissionCode.INVENTORY_TRANSFER_CREATE, PermissionCode.INVENTORY_TRANSFER_CONFIRM,
-                    PermissionCode.STOCKTAKE_CREATE, PermissionCode.STOCKTAKE_COUNT,
-                    PermissionCode.INVENTORY_ADJUST_REQUEST,
-                    PermissionCode.GOODS_RECEIPT_CREATE, PermissionCode.GOODS_RECEIPT_COUNT,
-                    PermissionCode.GOODS_RECEIPT_INSPECT, PermissionCode.GOODS_RECEIPT_CONFIRM,
-                    PermissionCode.RECEIPT_DISCREPANCY_MANAGE, PermissionCode.SUPPLIER_RETURN_APPROVE,
-                    PermissionCode.SUPPLIER_VIEW,
-                    PermissionCode.PURCHASE_REQUEST_VIEW, PermissionCode.PURCHASE_ORDER_VIEW,
-                    PermissionCode.DELIVERY_SCHEDULE_MANAGE,
-                    PermissionCode.CYLINDER_MOVEMENT_VIEW, PermissionCode.CYLINDER_MOVEMENT_RECORD,
-                    PermissionCode.CYLINDER_RECONCILE,
-                    PermissionCode.PRODUCT_VIEW));
-            case "SALES" -> set.addAll(EnumSet.of(
+            case "CSKH" -> set.addAll(EnumSet.of(
+                    PermissionCode.DELIVERY_REPORT_VIEW,
+                    PermissionCode.SALES_ORDER_VIEW, PermissionCode.SALES_ORDER_CREATE,
+                    PermissionCode.SALES_ORDER_UPDATE, PermissionCode.SALES_ORDER_CONFIRM,
+                    PermissionCode.SALES_ORDER_CANCEL,
+                    PermissionCode.DELIVERY_ASSIGN, PermissionCode.EMPLOYEE_LOCATION_VIEW,
+                    PermissionCode.INVENTORY_VIEW,
                     PermissionCode.CUSTOMER_VIEW, PermissionCode.CUSTOMER_CREATE,
                     PermissionCode.CUSTOMER_UPDATE, PermissionCode.CUSTOMER_CREDIT_VIEW,
-                    PermissionCode.SALES_ORDER_CREATE, PermissionCode.SALES_ORDER_VIEW,
-                    PermissionCode.SALES_ORDER_UPDATE, PermissionCode.SALES_ORDER_CONFIRM,
-                    PermissionCode.SALES_ORDER_CANCEL, PermissionCode.SALES_RETURN_CREATE,
-                    PermissionCode.PRICE_LIST_VIEW, PermissionCode.CUSTOMER_PRICE_VIEW,
-                    PermissionCode.CUSTOMER_PRICE_CREATE, PermissionCode.CUSTOMER_PRICE_UPDATE,
-                    PermissionCode.PRICE_EXCEPTION_REQUEST,
-                    PermissionCode.PRODUCT_VIEW, PermissionCode.INVENTORY_VIEW,
-                    PermissionCode.SALES_REPORT_VIEW));
-            case "DISPATCHER" -> set.addAll(EnumSet.of(
-                    PermissionCode.SALES_ORDER_VIEW,
-                    PermissionCode.DELIVERY_ASSIGN, PermissionCode.DELIVERY_TRIP_CREATE,
-                    PermissionCode.DELIVERY_TRIP_UPDATE, PermissionCode.DRIVER_HANDOVER_CONFIRM,
-                    PermissionCode.DELIVERY_RESULT_UPDATE, PermissionCode.DELIVERY_RETURN_RECEIVE,
-                    PermissionCode.INVENTORY_VIEW, PermissionCode.CUSTOMER_VIEW,
-                    PermissionCode.CYLINDER_MOVEMENT_VIEW, PermissionCode.DELIVERY_REPORT_VIEW));
+                    PermissionCode.CHAT_SUPPORT,
+                    PermissionCode.CYLINDER_MOVEMENT_VIEW,
+                    PermissionCode.PROFILE_VIEW, PermissionCode.FILE_UPLOAD));
             case "SHIPPER" -> set.addAll(EnumSet.of(
+                    PermissionCode.DELIVERY_REPORT_VIEW,
                     PermissionCode.DRIVER_OWN_DELIVERIES_VIEW,
-                    PermissionCode.DELIVERY_RESULT_UPDATE, PermissionCode.DRIVER_HANDOVER_CONFIRM,
+                    PermissionCode.DELIVERY_RESULT_UPDATE,
+                    PermissionCode.EMPLOYEE_LOCATION_UPDATE,
+                    PermissionCode.INVENTORY_VIEW,
+                    PermissionCode.CUSTOMER_VIEW,
+                    PermissionCode.CYLINDER_MOVEMENT_RECORD,
                     PermissionCode.PAYMENT_RECORD, PermissionCode.COD_VIEW,
                     PermissionCode.COD_SHIFT_CLOSE,
-                    PermissionCode.CYLINDER_MOVEMENT_RECORD, PermissionCode.DELIVERY_REPORT_VIEW,
-                    PermissionCode.CUSTOMER_VIEW, PermissionCode.PRODUCT_VIEW,
-                    PermissionCode.INVENTORY_VIEW,
-                    // Bổ sung theo luồng thực tế của tài xế (GPS, chi phí, biên lai)
-                    PermissionCode.EMPLOYEE_LOCATION_UPDATE,
                     PermissionCode.EXPENSE_MANAGE,
-                    PermissionCode.FILE_UPLOAD));
-            case "EMPLOYEE" -> set.addAll(EnumSet.of(
-                    PermissionCode.DASHBOARD_VIEW, PermissionCode.CUSTOMER_VIEW,
-                    PermissionCode.PRODUCT_VIEW, PermissionCode.INVENTORY_VIEW,
-                    PermissionCode.SALES_ORDER_CREATE, PermissionCode.SALES_ORDER_VIEW,
-                    PermissionCode.DELIVERY_REPORT_VIEW, PermissionCode.CYLINDER_MOVEMENT_VIEW,
-                    PermissionCode.FILE_UPLOAD));
+                    PermissionCode.PROFILE_VIEW, PermissionCode.FILE_UPLOAD));
+            case "ACCOUNTANT" -> set.addAll(EnumSet.of(
+                    PermissionCode.DASHBOARD_VIEW, PermissionCode.FINANCIAL_DASHBOARD_VIEW,
+                    PermissionCode.DELIVERY_REPORT_VIEW,
+                    PermissionCode.INVENTORY_HISTORY_VIEW,
+                    PermissionCode.SUPPLIER_VIEW, PermissionCode.SUPPLIER_PAYABLE_VIEW,
+                    PermissionCode.SUPPLIER_PAYMENT_RECORD, PermissionCode.PURCHASE_ORDER_VIEW,
+                    PermissionCode.CUSTOMER_VIEW, PermissionCode.CUSTOMER_CREDIT_VIEW,
+                    PermissionCode.CYLINDER_MOVEMENT_VIEW,
+                    PermissionCode.PAYMENT_RECORD, PermissionCode.COD_VIEW,
+                    PermissionCode.COD_RECONCILE, PermissionCode.COD_SETTLEMENT_CONFIRM,
+                    PermissionCode.COST_VIEW, PermissionCode.PROFIT_VIEW,
+                    PermissionCode.EXPENSE_MANAGE,
+                    PermissionCode.SALARY_VIEW, PermissionCode.SALARY_MANAGE,
+                    PermissionCode.AUDIT_LOG_VIEW,
+                    PermissionCode.APPROVAL_TASK_VIEW, PermissionCode.APPROVAL_DECISION_SUBMIT,
+                    PermissionCode.PROFILE_VIEW));
             default -> {
                 // CUSTOMER không có quyền trong catalog nhân viên.
             }
@@ -854,9 +929,7 @@ public class DataInitializer implements CommandLineRunner {
     }
 
     /**
-     * Backfill {@link UserRole} từ {@code User.role} legacy. Giữ nguyên cột
-     * {@code vai_tro} cũ để tương thích ngược. Chạy idempotent: người dùng đã có
-     * vai trò còn hiệu lực sẽ được bỏ qua.
+     * Backfill {@link UserRole} từ {@code User.role} legacy.
      */
     private void backfillUserRoles(Map<String, RoleDefinition> roles) {
         List<User> users = userRepository.findAll();
@@ -870,7 +943,7 @@ public class DataInitializer implements CommandLineRunner {
                 .orElse(null);
         if (ownerUser == null) {
             ownerUser = users.stream()
-                    .filter(user -> user.getRole() == Role.ADMIN)
+                    .filter(user -> user.getRole() == Role.ADMIN || user.getRole() == Role.OWNER)
                     .min(Comparator.comparing(User::getCreatedAt,
                             Comparator.nullsLast(Comparator.naturalOrder())))
                     .orElse(null);
@@ -916,19 +989,22 @@ public class DataInitializer implements CommandLineRunner {
         if (username.startsWith("accountant")) {
             return "ACCOUNTANT";
         }
+        if (username.startsWith("shipper")) {
+            return "SHIPPER";
+        }
+        if (username.startsWith("cskh") || username.startsWith("sales") || username.startsWith("dispatch")) {
+            return "CSKH";
+        }
         if (user.getRole() == Role.OWNER) {
             return "OWNER";
         }
         if (user.getRole() == Role.ADMIN) {
             return "ADMIN";
         }
-        if (username.startsWith("shipper")) {
+        if (user.getRole() == Role.EMPLOYEE) {
             return "SHIPPER";
         }
-        if (user.getRole() == Role.EMPLOYEE) {
-            return "EMPLOYEE";
-        }
-        return user.getRole() != null ? user.getRole().name() : "EMPLOYEE";
+        return "CSKH";
     }
 
     private void seedInventories() {
@@ -1441,5 +1517,64 @@ public class DataInitializer implements CommandLineRunner {
             supplierRepository.save(supplier);
             log.info("-> Đã seed sổ vỏ NCC {}: nhập {} - trả {} = còn nợ {}", supplierName, importQty, returnedQty, balance);
         });
+    }
+
+    /**
+     * Seed 5 mẫu câu trả lời tự động / chèn nhanh cho kênh Chat hỗ trợ Hybrid.
+     */
+    private void seedChatTemplates() {
+        try {
+            if (chatTemplateRepository.count() > 0) {
+                return;
+            }
+            LocalDateTime seededAt = LocalDateTime.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+            List<ChatTemplate> templates = List.of(
+                    ChatTemplate.builder()
+                            .title("Xem giá gas")
+                            .keywords("giá gas, giá bình, bao nhiêu tiền, bảng giá, giá")
+                            .content("Bảng giá tham khảo tại PolyGas hiện tại: bình dân dụng 12kg từ 365.000đ – 390.000đ (tùy thương hiệu), bình công nghiệp 45kg từ 1.320.000đ. Bạn có thể xem chi tiết từng sản phẩm ngay trên trang /shop hoặc để lại số điện thoại để CSKH báo giá ưu đãi nhé!")
+                            .quickReply(true)
+                            .displayOrder(1)
+                            .active(true)
+                            .updatedAt(seededAt)
+                            .build(),
+                    ChatTemplate.builder()
+                            .title("Giờ giao & phí ship")
+                            .keywords("giờ giao, thời gian, phí ship, giao hàng, bao lâu, vận chuyển")
+                            .content("PolyGas phục vụ giao gas từ 07:00 đến 21:00 tất cả các ngày trong tuần (kể cả Chủ Nhật). Khu vực nội thành giao siêu tốc 20–30 phút và miễn phí vận chuyển + lắp đặt kiểm tra an toàn van dây tận nhà!")
+                            .quickReply(true)
+                            .displayOrder(2)
+                            .active(true)
+                            .build(),
+                    ChatTemplate.builder()
+                            .title("Đổi / nợ vỏ bình")
+                            .keywords("vỏ bình, đổi vỏ, nợ vỏ, cược vỏ, mượn vỏ")
+                            .content("Khi đổi gas bạn chỉ cần giao lại vỏ bình rỗng tương ứng. Với khách hàng quen/quán ăn có nhu cầu mượn thêm vỏ hoặc chưa kịp đổi vỏ, PolyGas hỗ trợ ghi nhận sổ nợ vỏ minh bạch. Nếu chưa có vỏ ban đầu, cửa hàng áp dụng cọc vỏ theo đúng giá niêm yết và hoàn 100% khi trả vỏ nguyên vẹn.")
+                            .quickReply(true)
+                            .displayOrder(3)
+                            .active(true)
+                            .build(),
+                    ChatTemplate.builder()
+                            .title("Chính sách khách sỉ")
+                            .keywords("khách sỉ, quán ăn, nhà hàng, đại lý, chiết khấu, số lượng lớn")
+                            .content("PolyGas có chính sách giá sỉ riêng và chiết khấu theo sản lượng tháng cho quán ăn, nhà hàng, bếp ăn công nghiệp và đại lý; hỗ trợ công nợ định kỳ và bảo trì hệ thống dẫn gas. Hãy bấm \"Gặp nhân viên CSKH\" để được lên báo giá riêng cho cơ sở của bạn!")
+                            .quickReply(true)
+                            .displayOrder(4)
+                            .active(true)
+                            .build(),
+                    ChatTemplate.builder()
+                            .title("Gặp nhân viên CSKH")
+                            .keywords("gặp nhân viên, cskh, tư vấn viên, người thật, hỗ trợ trực tiếp")
+                            .content("Đã chuyển tới chuyên viên CSKH. Bạn vui lòng đợi trong giây lát, nhân viên sẽ phản hồi ngay ạ!")
+                            .quickReply(true)
+                            .displayOrder(5)
+                            .active(true)
+                            .build()
+            );
+            chatTemplateRepository.saveAll(templates);
+            log.info("-> Đã seed {} mẫu trả lời nhanh cho Chat hỗ trợ", templates.size());
+        } catch (Exception ex) {
+            log.warn("-> Không thể seed mau_tra_loi: {}", ex.getMessage());
+        }
     }
 }

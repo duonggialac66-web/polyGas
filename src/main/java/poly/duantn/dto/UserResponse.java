@@ -28,13 +28,15 @@ public class UserResponse {
     private String phone;
     private LocalDate startDate;
     private UserStatus status;
+    private String lockReason;
     private Double baseSalary;
     private String avatarUrl;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     
-    // Dynamic role names from UserRole table (for new RBAC system)
+    // Dynamic role names & display names from UserRole -> RoleDefinition table (for RBAC UI)
     private java.util.List<String> roleNames;
+    private java.util.List<String> roleDisplayNames;
 
     public static UserResponse fromEntity(User user) {
         if (user == null) return null;
@@ -46,6 +48,7 @@ public class UserResponse {
                 .phone(user.getPhone())
                 .startDate(user.getStartDate())
                 .status(user.getStatus())
+                .lockReason(user.getLockReason())
                 .baseSalary(user.getBaseSalary())
                 .avatarUrl(user.getAvatarUrl())
                 .createdAt(user.getCreatedAt())

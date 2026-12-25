@@ -15,7 +15,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import poly.duantn.dto.*;
 import poly.duantn.entity.*;
 import poly.duantn.entity.enums.CustomerOrderStatus;
-import poly.duantn.entity.enums.CustomerTier;
 import poly.duantn.entity.enums.Role;
 import poly.duantn.entity.enums.UserStatus;
 import poly.duantn.exception.BadRequestException;
@@ -62,16 +61,6 @@ public class CustomerClusterLogicTest {
     }
 
     @Test
-    @DisplayName("TC-ENUM-01: CustomerTier chuẩn hóa LE/SI và chặn giá trị sai")
-    void testCustomerTierEnum() {
-        assertEquals(CustomerTier.LE, CustomerTier.fromValue(null));
-        assertEquals(CustomerTier.LE, CustomerTier.fromValue("   "));
-        assertEquals(CustomerTier.LE, CustomerTier.fromValue("le"));
-        assertEquals(CustomerTier.SI, CustomerTier.fromValue("si"));
-        assertThrows(IllegalArgumentException.class, () -> CustomerTier.fromValue("VIP"));
-    }
-
-    @Test
     @DisplayName("TC-ENUM-02: CustomerOrderStatus kiểm tra trạng thái kết thúc chính xác")
     void testCustomerOrderStatusTerminal() {
         assertFalse(CustomerOrderStatus.QUOTE_REQUESTED.isTerminal());
@@ -108,7 +97,6 @@ public class CustomerClusterLogicTest {
                 .name("A")
                 .phone("12345")
                 .address("")
-                .customerTier("VIP")
                 .build();
         Set<ConstraintViolation<CustomerRegisterRequest>> regViolations = validator.validate(invalidReg);
         assertFalse(regViolations.isEmpty());
@@ -130,7 +118,6 @@ public class CustomerClusterLogicTest {
                 .name("Quán Phở Hùng")
                 .phone("0908123456")
                 .address("45 Nguyễn Huệ, Quận 1, TP.HCM")
-                .customerTier("SI")
                 .build();
 
         when(userRepository.existsByUsername("khach01")).thenReturn(false);
@@ -154,7 +141,7 @@ public class CustomerClusterLogicTest {
         assertEquals("jwt-token", res.getToken());
         assertEquals(Role.CUSTOMER, res.getUser().getRole());
         assertEquals(UserStatus.ACTIVE, res.getUser().getStatus());
-        assertEquals("SI", res.getCustomer().getCustomerTier());
+        assertEquals("LE", res.getCustomer().getCustomerTier());
     }
 
     @Test
@@ -166,7 +153,6 @@ public class CustomerClusterLogicTest {
                 .name("Quán Cơm Tấm")
                 .phone("0912345678")
                 .address("12 Lê Lợi, Q1")
-                .customerTier("SI")
                 .build();
 
         Customer offlineCustomer1 = Customer.builder()

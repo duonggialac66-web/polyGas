@@ -7,7 +7,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import poly.duantn.aspect.Audit;
 import poly.duantn.dto.ApiResponse;
+import poly.duantn.dto.CustomerAccountStatusRequest;
 import poly.duantn.dto.CustomerProfileUpdateRequest;
 import poly.duantn.dto.CustomerRequest;
 import poly.duantn.dto.CustomerResponse;
@@ -130,9 +132,17 @@ public class CustomerController {
      */
     @PatchMapping("/{id}/toggle-account-status")
     @RequirePermission(PermissionCode.USER_DISABLE)
-    public ResponseEntity<ApiResponse<CustomerResponse>> toggleAccountStatus(@PathVariable UUID id) {
+    @Audit(action = "CUSTOMER_ACCOUNT_STATUS_UPDATE", entity = "Customer")
+    public ResponseEntity<ApiResponse<CustomerResponse>> toggleAccountStatus(
+            @PathVariable UUID id,
+            @RequestBody(required = false) CustomerAccountStatusRequest request
+    ) {
         log.info("API PATCH /api/v1/customers/{}/toggle-account-status", id);
-        CustomerResponse updated = customerService.toggleCustomerAccountStatus(id);
-        return ResponseEntity.ok(ApiResponse.ok(updated, "Đã cập nhật trạng thái tài khoản khách hàng"));
+        String lockReason = request != null ? request.getLockReason() : null;
+        CustomerResponse updated = customerService.toggleCustomerAccountStatus(id, lockReason);
+        String message = "INACTIVE".equals(updated.getAccountStatus())
+                ? "Đã tạm khóa tài khoản khách hàng"
+                : "Đã mở khóa tài khoản khách hàng";
+        return ResponseEntity.ok(ApiResponse.ok(updated, message));
     }
 }

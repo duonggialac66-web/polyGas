@@ -1,15 +1,5 @@
 /**
- * WebSocket Service for Real-time Permission Updates
- *
- * Flow:
- * 1. Connect to WebSocket on login
- * 2. Subscribe to user's permission update topic
- * 3. When admin changes permissions → receive message
- * 4. Auto-reload permissions → menu updates
- *
- * Dùng `Client` của @stomp/stompjs (thay cho Stomp.over) để có sẵn cơ chế
- * auto-reconnect + heartbeat. Lưu ý: SockJS đảm bảo kết nối WebSocket,
- * còn khả năng tự kết nối lại do STOMP Client quản lý qua `reconnectDelay`.
+ * WebSocket Service for Real-time Permission Updates & Hybrid Chat Support
  */
 
 import SockJS from 'sockjs-client'
@@ -19,6 +9,11 @@ import { loadUserPermissions } from '../stores/auth.js'
 const WS_ENDPOINT = 'http://localhost:8080/api/ws'
 
 let stompClient = null
+let activeUserId = null
+let nextListenerId = 1
+
+// Map<listenerId, { topic, handler, stompSub }>
+const customListeners = new Map()
 
 /**
  * Connect to WebSocket server
@@ -27,6 +22,7 @@ export function connectWebSocket(userId) {
   if (!userId) {
     return
   }
+  activeUserId = userId
   // Đã có client đang hoạt động → không tạo trùng
   if (stompClient && stompClient.active) {
     return
@@ -35,16 +31,13 @@ export function connectWebSocket(userId) {
   try {
     stompClient = new Client({
       webSocketFactory: () => new SockJS(WS_ENDPOINT),
-      // Tự động kết nối lại sau 5s khi mất kết nối
       reconnectDelay: 5000,
-      // Heartbeat giữ kết nối sống (ms)
       heartbeatIncoming: 10000,
       heartbeatOutgoing: 10000,
-      // Tắt log debug của thư viện
       debug: () => {}
     })
 
-    stompClient.onConnect = () => onConnected(userId)
+    stompClient.onConnect = () => onConnected(activeUserId)
 
     stompClient.onStompError = (frame) => {
       console.error('❌ STOMP broker error:', frame?.headers?.message || frame)
@@ -54,11 +47,24 @@ export function connectWebSocket(userId) {
       console.error('❌ WebSocket error:', event)
     }
 
-    // Khi mất kết nối, stompjs sẽ tự reconnect theo reconnectDelay (không cần xử lý thủ công)
-
     stompClient.activate()
   } catch (error) {
     console.error('WebSocket connection error:', error)
+  }
+}
+
+function subscribeCustomListener(entry) {
+  if (!stompClient || !stompClient.connected) return
+  try {
+    if (entry.stompSub) {
+      entry.stompSub.unsubscribe()
+    }
+    entry.stompSub = stompClient.subscribe(entry.topic, (message) => {
+      const data = safeParse(message.body)
+      entry.handler(data, message)
+    })
+  } catch (err) {
+    console.warn('Không thể subscribe topic:', entry.topic, err)
   }
 }
 
@@ -68,29 +74,53 @@ export function connectWebSocket(userId) {
 function onConnected(userId) {
   console.log('✅ WebSocket connected')
 
-  // Subscribe to user-specific permission updates
   stompClient.subscribe(`/topic/permissions-updated/${userId}`, async (message) => {
-    console.log('📢 Permission update received:', message.body)
     const data = safeParse(message.body)
-
     if (data && data.type === 'PERMISSIONS_UPDATED') {
-      console.log('🔄 Reloading permissions...')
       await loadUserPermissions()
-      console.log('✅ Permissions reloaded - menu will update automatically')
     }
   })
 
-  // Subscribe to global permission updates (when admin updates role permissions)
   stompClient.subscribe('/topic/permissions-updated-all', async (message) => {
-    console.log('📢 Global permission update received:', message.body)
     const data = safeParse(message.body)
-
     if (data && data.type === 'PERMISSIONS_UPDATED_ALL') {
-      console.log('🔄 Reloading permissions (role updated)...')
       await loadUserPermissions()
-      console.log('✅ Permissions reloaded - menu will update automatically')
     }
   })
+
+  customListeners.forEach((entry) => subscribeCustomListener(entry))
+}
+
+/**
+ * Đăng ký lắng nghe một STOMP topic bất kỳ (tự khôi phục khi reconnect).
+ * Trả về hàm hủy đăng ký.
+ */
+export function subscribeTopic(topic, handler, userIdFallback = null) {
+  if (!topic || typeof handler !== 'function') {
+    return () => {}
+  }
+  const id = nextListenerId++
+  const entry = { topic, handler, stompSub: null }
+  customListeners.set(id, entry)
+
+  if (userIdFallback && (!stompClient || !stompClient.active)) {
+    connectWebSocket(userIdFallback)
+  }
+  if (stompClient && stompClient.connected) {
+    subscribeCustomListener(entry)
+  }
+
+  return () => {
+    const target = customListeners.get(id)
+    if (target?.stompSub) {
+      try {
+        target.stompSub.unsubscribe()
+      } catch {
+        // bỏ qua lỗi khi socket đã đóng
+      }
+    }
+    customListeners.delete(id)
+  }
 }
 
 function safeParse(body) {
@@ -105,6 +135,10 @@ function safeParse(body) {
  * Disconnect from WebSocket
  */
 export function disconnectWebSocket() {
+  customListeners.forEach((entry) => {
+    entry.stompSub = null
+  })
+  activeUserId = null
   if (stompClient) {
     stompClient.deactivate()
     stompClient = null
