@@ -15,4 +15,6 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, UUID>,
     List<AuditLog> findByEntityTypeAndEntityIdOrderByOccurredAtDesc(String entityType, UUID entityId);
 
     List<AuditLog> findByActionCodeOrderByOccurredAtDesc(String actionCode);
+
+    boolean existsByEntityTypeAndEntityId(String entityType, UUID entityId);
 }

@@ -28,6 +28,7 @@ import poly.duantn.entity.enums.UserStatus;
 import poly.duantn.exception.BadRequestException;
 import poly.duantn.repository.CustomerRepository;
 import poly.duantn.repository.UserRepository;
+import poly.duantn.repository.UserRoleRepository;
 import poly.duantn.security.RequirePermission;
 import poly.duantn.service.AuthorizationService;
 import poly.duantn.service.UserService;
@@ -48,6 +49,7 @@ import static org.mockito.Mockito.*;
 public class RoleAuthorizationSecurityTest {
 
     @Mock private UserRepository userRepository;
+    @Mock private UserRoleRepository userRoleRepository;
     @Mock private CustomerRepository customerRepository;
     @Mock private PasswordEncoder passwordEncoder;
     @Mock private AuthorizationService authorizationService;
@@ -380,5 +382,58 @@ public class RoleAuthorizationSecurityTest {
         ResponseEntity<ApiResponse<UserResponse>> ownerLockRes = userController.updateUser(ownerId, lockReq, adminAuth);
         assertEquals(HttpStatus.BAD_REQUEST, ownerLockRes.getStatusCode());
         verify(userService, never()).revokeSessions(ownerId);
+    }
+
+    @Test
+    @DisplayName("TC-AUTH-08: Bảo vệ OWNER chỉ có 1 tài khoản duy nhất và chặn ADMIN đụng tài khoản OWNER qua RBAC")
+    void testSingleOwnerAndRbacOwnerProtectionInUserController() {
+        Authentication adminOnlyAuth = new UsernamePasswordAuthenticationToken(
+                "admin2", "N/A", List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+        Authentication ownerAuth = new UsernamePasswordAuthenticationToken(
+                "admin", "N/A", List.of(new SimpleGrantedAuthority("ROLE_OWNER")));
+
+        UUID soleOwnerId = UUID.randomUUID();
+        // Tài khoản chỉ có OWNER trong bảng RBAC (cột legacy vai_tro = ADMIN)
+        User soleOwner = User.builder()
+                .id(soleOwnerId)
+                .username("admin")
+                .name("Chủ cửa hàng")
+                .role(Role.ADMIN)
+                .status(UserStatus.ACTIVE)
+                .build();
+        when(userRepository.findById(soleOwnerId)).thenReturn(Optional.of(soleOwner));
+        when(authorizationService.getRoleCodes(soleOwnerId)).thenReturn(java.util.Set.of("OWNER"));
+        when(userRoleRepository.findActiveUserIdsByRoleCode(eq("OWNER"), any(java.time.LocalDateTime.class)))
+                .thenReturn(List.of(soleOwnerId));
+
+        // 1. ADMIN bị chặn 403 khi cố tạo OWNER hoặc sửa/khóa/xóa tài khoản chỉ có OWNER ở RBAC
+        UserRequest createOwnerReq = UserRequest.builder()
+                .username("newowner")
+                .name("New Owner")
+                .password("123456")
+                .role(Role.OWNER)
+                .build();
+        assertEquals(HttpStatus.FORBIDDEN, userController.createUser(createOwnerReq, adminOnlyAuth).getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN, userController.updateUser(soleOwnerId, UserRequest.builder().name("Hack").build(), adminOnlyAuth).getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN, userController.toggleStatus(soleOwnerId, adminOnlyAuth).getStatusCode());
+        assertEquals(HttpStatus.FORBIDDEN, userController.deleteUser(soleOwnerId, adminOnlyAuth).getStatusCode());
+
+        // 2. Chính OWNER cũng bị chặn 400 nếu cố tạo thêm OWNER thứ 2 hoặc nâng nhân viên khác thành OWNER
+        assertEquals(HttpStatus.BAD_REQUEST, userController.createUser(createOwnerReq, ownerAuth).getStatusCode());
+
+        UUID otherStaffId = UUID.randomUUID();
+        User otherStaff = User.builder().id(otherStaffId).username("staff01").role(Role.EMPLOYEE).status(UserStatus.ACTIVE).build();
+        when(userRepository.findById(otherStaffId)).thenReturn(Optional.of(otherStaff));
+        when(authorizationService.getRoleCodes(otherStaffId)).thenReturn(java.util.Set.of("CSKH"));
+        assertEquals(HttpStatus.BAD_REQUEST,
+                userController.updateUser(otherStaffId, UserRequest.builder().role(Role.OWNER).build(), ownerAuth).getStatusCode());
+
+        // 3. Không thể xóa, khóa hoặc hạ quyền OWNER duy nhất đang active
+        assertEquals(HttpStatus.BAD_REQUEST, userController.deleteUser(soleOwnerId, ownerAuth).getStatusCode());
+        assertEquals(HttpStatus.BAD_REQUEST, userController.toggleStatus(soleOwnerId, ownerAuth).getStatusCode());
+        assertEquals(HttpStatus.BAD_REQUEST,
+                userController.updateUser(soleOwnerId, UserRequest.builder().role(Role.ADMIN).build(), ownerAuth).getStatusCode());
+        verify(userRepository, never()).delete(any());
+        verify(userService, never()).revokeSessions(soleOwnerId);
     }
 }

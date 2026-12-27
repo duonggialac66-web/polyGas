@@ -15,6 +15,7 @@ import poly.duantn.entity.enums.PermissionCode;
 import poly.duantn.entity.enums.Role;
 import poly.duantn.entity.enums.UserStatus;
 import poly.duantn.repository.UserRepository;
+import poly.duantn.repository.UserRoleRepository;
 import poly.duantn.security.RequirePermission;
 import poly.duantn.service.AuthorizationService;
 import poly.duantn.service.UserService;
@@ -23,6 +24,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -41,6 +43,7 @@ public class UserController {
     private static final ZoneId VIETNAM_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
     private final UserRepository userRepository;
+    private final UserRoleRepository userRoleRepository;
     private final PasswordEncoder passwordEncoder;
     private final AuthorizationService authorizationService;
     private final UserService userService;
@@ -141,10 +144,14 @@ public class UserController {
                     "Không thể tạo tài khoản khách hàng tại màn Quản lý nhân sự"));
         }
 
-        // BR-024: chỉ OWNER mới được cấp vai trò OWNER
+        // BR-024: chỉ OWNER mới được cấp vai trò OWNER, và chỉ tồn tại duy nhất 1 OWNER
         if (request.getRole() == Role.OWNER && !isOwner(authentication)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.error(
                     "Chỉ chủ cửa hàng (OWNER) mới được cấp vai trò OWNER"));
+        }
+        if (request.getRole() == Role.OWNER && existsAnyActiveOwner(null)) {
+            return ResponseEntity.badRequest().body(ApiResponse.error(
+                    "Hệ thống chỉ cho phép duy nhất 1 tài khoản Chủ cửa hàng (OWNER)."));
         }
 
         if (userRepository.existsByUsername(normalizedUsername)) {
@@ -215,12 +222,18 @@ public class UserController {
                         .body(ApiResponse.<UserResponse>error(
                                 "Không thể gán vai trò CUSTOMER cho tài khoản nhân sự nội bộ"));
             }
-            // BR-024: ADMIN không được cấp/thu vai trò OWNER
-            if ((request.getRole() == Role.OWNER || user.getRole() == Role.OWNER)
+            // BR-024: ADMIN không được cấp/thu/sửa tài khoản OWNER (kiểm tra cả legacy lẫn RBAC)
+            boolean targetIsOwner = isOwnerAccount(user);
+            if ((request.getRole() == Role.OWNER || targetIsOwner)
                     && !isOwner(authentication)) {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN)
                         .body(ApiResponse.<UserResponse>error(
                                 "Chỉ chủ cửa hàng (OWNER) mới được thay đổi tài khoản OWNER"));
+            }
+            if (request.getRole() == Role.OWNER && existsAnyActiveOwner(user.getId())) {
+                return ResponseEntity.badRequest()
+                        .body(ApiResponse.<UserResponse>error(
+                                "Hệ thống chỉ cho phép duy nhất 1 tài khoản Chủ cửa hàng (OWNER)."));
             }
             String currentUsername = authentication != null ? authentication.getName() : null;
             boolean isSelf = currentUsername != null && currentUsername.equalsIgnoreCase(user.getUsername());
@@ -228,12 +241,17 @@ public class UserController {
                 return ResponseEntity.badRequest()
                         .body(ApiResponse.<UserResponse>error("Không thể tự hạ quyền tài khoản đang đăng nhập"));
             }
+            if (request.getRole() != null && request.getRole() != Role.OWNER
+                    && targetIsOwner && isLastActiveOwner(user)) {
+                return ResponseEntity.badRequest()
+                        .body(ApiResponse.<UserResponse>error("Không thể hạ quyền tài khoản Chủ cửa hàng (OWNER) cuối cùng"));
+            }
             if (isSelf && request.getStatus() == UserStatus.INACTIVE) {
                 return ResponseEntity.badRequest()
                         .body(ApiResponse.<UserResponse>error("Không thể tự khóa tài khoản đang đăng nhập"));
             }
             // Bảo vệ tài khoản OWNER (kể cả legacy vai_tro lẫn RBAC role OWNER)
-            if (request.getStatus() == UserStatus.INACTIVE && isOwnerAccount(user)) {
+            if (request.getStatus() == UserStatus.INACTIVE && targetIsOwner) {
                 return ResponseEntity.badRequest()
                         .body(ApiResponse.<UserResponse>error("Không thể khóa tài khoản Chủ cửa hàng (OWNER)"));
             }
@@ -311,13 +329,14 @@ public class UserController {
                         .body(ApiResponse.<UserResponse>error("Không thể tự khóa chính tài khoản đang đăng nhập"));
             }
             // BR-024: ADMIN không thao tác tài khoản OWNER; không khóa tài khoản OWNER
-            if (user.getRole() == Role.OWNER && !isOwner(authentication)) {
+            boolean targetIsOwner = isOwnerAccount(user);
+            if (targetIsOwner && !isOwner(authentication)) {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN)
                         .body(ApiResponse.<UserResponse>error(
                                 "Chỉ chủ cửa hàng (OWNER) mới được thay đổi tài khoản OWNER"));
             }
             UserStatus nextStatus = user.getStatus() == UserStatus.ACTIVE ? UserStatus.INACTIVE : UserStatus.ACTIVE;
-            if (nextStatus == UserStatus.INACTIVE && isOwnerAccount(user)) {
+            if (nextStatus == UserStatus.INACTIVE && targetIsOwner) {
                 return ResponseEntity.badRequest()
                         .body(ApiResponse.<UserResponse>error("Không thể khóa tài khoản Chủ cửa hàng (OWNER)"));
             }
@@ -355,13 +374,14 @@ public class UserController {
                 return ResponseEntity.badRequest()
                         .body(ApiResponse.<Void>error("Không thể tự xóa chính tài khoản đang đăng nhập"));
             }
-            // BR-024: ADMIN không xóa OWNER; không xóa OWNER cuối cùng
-            if (user.getRole() == Role.OWNER && !isOwner(authentication)) {
+            // BR-024: ADMIN không xóa OWNER (kể cả chỉ có OWNER ở RBAC); không xóa OWNER cuối cùng
+            boolean targetIsOwner = isOwnerAccount(user);
+            if (targetIsOwner && !isOwner(authentication)) {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN)
                         .body(ApiResponse.<Void>error(
                                 "Chỉ chủ cửa hàng (OWNER) mới được xóa tài khoản OWNER"));
             }
-            if (user.getRole() == Role.OWNER && isLastActiveOwner(user)) {
+            if (targetIsOwner && isLastActiveOwner(user)) {
                 return ResponseEntity.badRequest()
                         .body(ApiResponse.<Void>error("Không thể xóa OWNER cuối cùng của hệ thống"));
             }
@@ -447,9 +467,39 @@ public class UserController {
         }
         if (authorizationService != null && target.getId() != null) {
             Set<String> codes = authorizationService.getRoleCodes(target.getId());
-            return codes != null && codes.contains("OWNER");
+            if (codes != null && codes.contains("OWNER")) {
+                return true;
+            }
+        }
+        if (userRoleRepository != null && target.getId() != null) {
+            return userRoleRepository.findActiveByUserId(target.getId(), LocalDateTime.now()).stream()
+                    .anyMatch(ur -> ur.getRole() != null && "OWNER".equals(ur.getRole().getCode()));
         }
         return false;
+    }
+
+    private Set<UUID> findAllActiveOwnerIds() {
+        Set<UUID> ownerIds = new HashSet<>();
+        if (userRoleRepository != null) {
+            List<UUID> rbacOwners = userRoleRepository.findActiveUserIdsByRoleCode("OWNER", LocalDateTime.now());
+            if (rbacOwners != null) {
+                ownerIds.addAll(rbacOwners);
+            }
+        }
+        List<User> legacyOwners = userRepository.findByRole(Role.OWNER);
+        if (legacyOwners != null) {
+            for (User u : legacyOwners) {
+                if (u.getStatus() == UserStatus.ACTIVE && u.getId() != null) {
+                    ownerIds.add(u.getId());
+                }
+            }
+        }
+        return ownerIds;
+    }
+
+    private boolean existsAnyActiveOwner(UUID excludeUserId) {
+        return findAllActiveOwnerIds().stream()
+                .anyMatch(id -> !id.equals(excludeUserId));
     }
 
     private String normalizeOptionalPhone(String phone) {
@@ -492,13 +542,17 @@ public class UserController {
 
     /**
      * Kiểm tra {@code target} có phải OWNER đang hoạt động cuối cùng hay không.
-     * Đếm trực tiếp trên bảng người dùng vì dữ liệu legacy chưa chuyển hết sang UserRole.
      */
     private boolean isLastActiveOwner(User target) {
-        long activeOwners = userRepository.findAll().stream()
-                .filter(u -> u.getRole() == Role.OWNER && u.getStatus() == UserStatus.ACTIVE)
-                .count();
-        return target.getStatus() == UserStatus.ACTIVE && activeOwners <= 1;
+        if (target == null || !isOwnerAccount(target)) {
+            return false;
+        }
+        Set<UUID> activeOwnerIds = findAllActiveOwnerIds();
+        if (activeOwnerIds.isEmpty()) {
+            return target.getStatus() == UserStatus.ACTIVE;
+        }
+        return target.getStatus() == UserStatus.ACTIVE
+                && activeOwnerIds.stream().noneMatch(id -> !id.equals(target.getId()));
     }
 }
 
