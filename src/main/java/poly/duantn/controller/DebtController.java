@@ -1,9 +1,11 @@
 package poly.duantn.controller;
 
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import poly.duantn.aspect.Audit;
 import poly.duantn.dto.ApiResponse;
 import poly.duantn.dto.DebtResponse;
 import poly.duantn.dto.PayDebtRequest;
@@ -53,9 +55,10 @@ public class DebtController {
      */
     @PostMapping("/{reportId}/pay")
     @RequirePermission(PermissionCode.PAYMENT_RECORD)
+    @Audit(action = "DEBT_PAY", entity = "DeliveryReport")
     public ResponseEntity<ApiResponse<DebtResponse>> payDebt(
             @PathVariable UUID reportId,
-            @RequestBody PayDebtRequest request
+            @Valid @RequestBody PayDebtRequest request
     ) {
         log.info("API POST /api/v1/debts/{}/pay - amountPaid: {}", reportId, request != null ? request.getAmountPaid() : null);
         DebtResponse updatedDebt = debtService.payDebt(reportId, request);

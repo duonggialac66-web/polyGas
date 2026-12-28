@@ -8,7 +8,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import poly.duantn.dto.PayDebtRequest;
 import poly.duantn.entity.CustomerOrderEntity;
 import poly.duantn.entity.DeliveryReport;
+import poly.duantn.entity.enums.PaymentMethod;
 import poly.duantn.entity.enums.PaymentStatus;
+import poly.duantn.exception.BadRequestException;
 import poly.duantn.repository.CustomerOrderRepository;
 import poly.duantn.repository.DeliveryReportRepository;
 import poly.duantn.service.impl.DebtServiceImpl;
@@ -18,6 +20,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -155,5 +158,32 @@ class DebtServiceImplTest {
         assertEquals(150_000.0, result.getCashReceived());
         assertEquals(150_000.0, result.getTransferReceived());
         assertEquals("ORD-MIXED-001", result.getOrderCode());
+    }
+
+    @Test
+    void payDebt_supportsTransferPaymentMethodAndRejectsOverpayment() {
+        UUID reportId = UUID.randomUUID();
+        DeliveryReport debtReport = DeliveryReport.builder()
+                .id(reportId)
+                .paymentStatus(PaymentStatus.DEBT)
+                .total(200_000.0)
+                .actualReceived(50_000.0)
+                .cashReceived(50_000.0)
+                .transferReceived(0.0)
+                .build();
+        when(deliveryReportRepository.findById(reportId)).thenReturn(Optional.of(debtReport));
+        when(deliveryReportRepository.save(any(DeliveryReport.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        assertThrows(BadRequestException.class, () -> debtService.payDebt(reportId,
+                PayDebtRequest.builder().amountPaid(160_000.0).paymentMethod(PaymentMethod.TRANSFER).build()));
+
+        var result = debtService.payDebt(reportId,
+                PayDebtRequest.builder().amountPaid(150_000.0).paymentMethod(PaymentMethod.TRANSFER).notes("CK VietQR").build());
+
+        assertEquals(PaymentStatus.PAID, result.getPaymentStatus());
+        assertEquals(0.0, result.getRemainingDebt());
+        assertEquals(50_000.0, result.getCashReceived());
+        assertEquals(150_000.0, result.getTransferReceived());
     }
 }

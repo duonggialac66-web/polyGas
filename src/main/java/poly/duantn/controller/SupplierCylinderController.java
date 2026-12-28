@@ -1,10 +1,12 @@
 package poly.duantn.controller;
 
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import poly.duantn.aspect.Audit;
 import poly.duantn.dto.ApiResponse;
 import poly.duantn.dto.SupplierCylinderBalanceResponse;
 import poly.duantn.dto.SupplierCylinderSummaryResponse;
@@ -33,7 +35,10 @@ public class SupplierCylinderController {
      * GET /api/v1/suppliers/cylinders/summary?keyword=...
      */
     @GetMapping("/cylinders/summary")
-    @RequirePermission(PermissionCode.CYLINDER_MOVEMENT_VIEW)
+    @RequirePermission(
+            value = {PermissionCode.CYLINDER_MOVEMENT_VIEW, PermissionCode.SUPPLIER_PAYABLE_VIEW},
+            logical = RequirePermission.Logical.OR
+    )
     public ResponseEntity<ApiResponse<List<SupplierCylinderSummaryResponse>>> getSummary(
             @RequestParam(required = false) String keyword
     ) {
@@ -49,7 +54,10 @@ public class SupplierCylinderController {
      * GET /api/v1/suppliers/{supplierId}/cylinders
      */
     @GetMapping("/{supplierId}/cylinders")
-    @RequirePermission(PermissionCode.CYLINDER_MOVEMENT_VIEW)
+    @RequirePermission(
+            value = {PermissionCode.CYLINDER_MOVEMENT_VIEW, PermissionCode.SUPPLIER_PAYABLE_VIEW},
+            logical = RequirePermission.Logical.OR
+    )
     public ResponseEntity<ApiResponse<List<SupplierCylinderTransactionResponse>>> getHistory(
             @PathVariable UUID supplierId
     ) {
@@ -64,7 +72,10 @@ public class SupplierCylinderController {
      * GET /api/v1/suppliers/{supplierId}/cylinders/balances
      */
     @GetMapping("/{supplierId}/cylinders/balances")
-    @RequirePermission(PermissionCode.CYLINDER_MOVEMENT_VIEW)
+    @RequirePermission(
+            value = {PermissionCode.CYLINDER_MOVEMENT_VIEW, PermissionCode.SUPPLIER_PAYABLE_VIEW},
+            logical = RequirePermission.Logical.OR
+    )
     public ResponseEntity<ApiResponse<List<SupplierCylinderBalanceResponse>>> getBalances(
             @PathVariable UUID supplierId
     ) {
@@ -79,10 +90,14 @@ public class SupplierCylinderController {
      * POST /api/v1/suppliers/{supplierId}/cylinders
      */
     @PostMapping("/{supplierId}/cylinders")
-    @RequirePermission(PermissionCode.CYLINDER_MOVEMENT_RECORD)
+    @RequirePermission(
+            value = {PermissionCode.CYLINDER_MOVEMENT_RECORD, PermissionCode.SUPPLIER_PAYMENT_RECORD},
+            logical = RequirePermission.Logical.OR
+    )
+    @Audit(action = "SUPPLIER_CYLINDER_RECORD", entity = "SupplierCylinderTransaction")
     public ResponseEntity<ApiResponse<SupplierCylinderTransactionResponse>> recordTransaction(
             @PathVariable UUID supplierId,
-            @RequestBody SupplierCylinderTransactionRequest request
+            @Valid @RequestBody SupplierCylinderTransactionRequest request
     ) {
         log.info("API POST /api/v1/suppliers/{}/cylinders - type={}, change={}",
                 supplierId, request.getTransactionType(), request.getQuantityChange());
