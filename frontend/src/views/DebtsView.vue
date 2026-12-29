@@ -53,10 +53,23 @@
       </button>
     </div>
 
+    <!-- Toast -->
+    <div v-if="toast.message" class="mb-4 flex items-start justify-between gap-3 rounded-lg border px-3.5 py-2 text-xs" :class="toast.type === 'error' ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'">
+      <span>{{ toast.message }}</span>
+      <button class="font-bold" @click="toast.message = ''">Đóng</button>
+    </div>
+
     <!-- Loading State -->
     <div v-if="loading" class="bg-white rounded-xl border border-slate-200 p-12 text-center text-slate-500 text-xs">
       <div class="inline-block w-6 h-6 border-2 border-slate-300 border-t-slate-800 rounded-full animate-spin mb-2"></div>
       <div>Đang tải sổ nợ...</div>
+    </div>
+
+    <!-- Error State -->
+    <div v-else-if="loadError" class="bg-rose-50 rounded-xl border border-rose-200 p-8 text-center shadow-2xs">
+      <h3 class="text-sm font-semibold text-rose-800">Không tải được danh sách sổ nợ</h3>
+      <p class="text-xs text-rose-600 mt-1 max-w-md mx-auto">{{ loadError }}</p>
+      <button @click="loadDebts" class="mt-3 px-3.5 py-1.5 bg-rose-700 hover:bg-rose-800 text-white text-xs font-semibold rounded-lg">Thử lại</button>
     </div>
 
     <!-- Empty State -->
@@ -128,20 +141,22 @@
             <div class="text-[10px] text-slate-400">Tổng đơn: {{ formatCurrency(item.total) }}</div>
           </div>
 
-          <div class="flex items-center gap-2">
+          <div v-if="canRecordPayment" class="flex items-center gap-2">
             <!-- Nút Thu Đủ Nhanh -->
             <button 
               @click="quickFullPay(item)"
-              class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold rounded-lg transition-colors shadow-2xs"
+              :disabled="payingReportId === item.reportId"
+              class="px-3 py-2 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-800 text-xs font-semibold rounded-lg transition-colors shadow-2xs"
               title="Xác nhận khách trả đủ toàn bộ số nợ còn lại"
             >
-              Thu Đủ
+              {{ payingReportId === item.reportId ? 'Đang lưu...' : 'Thu Đủ' }}
             </button>
 
             <!-- Nút Mở Modal Thu Nợ (hỗ trợ trả 1 phần) -->
             <button 
               @click="openPayModal(item)"
-              class="px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold rounded-lg shadow-2xs transition-colors flex items-center gap-1.5"
+              :disabled="payingReportId === item.reportId"
+              class="px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-xs font-semibold rounded-lg shadow-2xs transition-colors flex items-center gap-1.5"
             >
               <span>💵 Thu Nợ</span>
             </button>
@@ -210,6 +225,29 @@
             </div>
           </div>
 
+          <!-- Payment Method -->
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1.5">Phương thức thanh toán:</label>
+            <div class="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                @click="payForm.paymentMethod = 'CASH'"
+                class="px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors"
+                :class="payForm.paymentMethod === 'CASH' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'"
+              >
+                Tiền mặt
+              </button>
+              <button
+                type="button"
+                @click="payForm.paymentMethod = 'TRANSFER'"
+                class="px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors"
+                :class="payForm.paymentMethod === 'TRANSFER' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'"
+              >
+                Chuyển khoản
+              </button>
+            </div>
+          </div>
+
           <!-- Amount Input -->
           <div>
             <label class="block text-xs font-semibold text-slate-700 mb-1">
@@ -219,12 +257,15 @@
               type="number" 
               v-model.number="payForm.amountPaid" 
               :max="selectedDebt?.remainingDebt"
-              min="1000"
-              step="1000"
+              min="1"
+              step="any"
               required
               class="w-full px-3 py-2 text-sm font-mono font-bold text-slate-900 border border-slate-300 rounded-lg focus:outline-none focus:border-slate-800"
             />
-            <p v-if="payForm.amountPaid >= selectedDebt?.remainingDebt" class="text-[11px] text-emerald-600 font-semibold mt-1">
+            <p v-if="payForm.amountPaid > (selectedDebt?.remainingDebt || 0) + 0.01" class="text-[11px] text-rose-600 font-semibold mt-1">
+              Số tiền thu không được vượt quá khoản nợ hiện tại ({{ formatCurrency(selectedDebt?.remainingDebt) }})
+            </p>
+            <p v-else-if="payForm.amountPaid >= selectedDebt?.remainingDebt" class="text-[11px] text-emerald-600 font-semibold mt-1">
               ✓ Đơn hàng sẽ được chuyển thành "ĐÃ THANH TOÁN ĐỦ"
             </p>
             <p v-else-if="payForm.amountPaid > 0" class="text-[11px] text-amber-600 mt-1">
@@ -243,6 +284,10 @@
             />
           </div>
 
+          <div v-if="payError" class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+            {{ payError }}
+          </div>
+
           <!-- Modal Actions -->
           <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
             <button 
@@ -254,7 +299,7 @@
             </button>
             <button 
               type="submit" 
-              :disabled="submitting || !payForm.amountPaid || payForm.amountPaid <= 0"
+              :disabled="submitting || !payForm.amountPaid || payForm.amountPaid <= 0 || payForm.amountPaid > (selectedDebt?.remainingDebt || 0) + 0.01"
               class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg disabled:opacity-50 flex items-center gap-1.5"
             >
               <span v-if="submitting" class="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
@@ -268,23 +313,43 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import EmployeeLayout from '../components/layout/EmployeeLayout.vue'
 import debtService from '../services/debtService.js'
+import { hasPermission } from '../composables/usePermissions.js'
 
 const debtList = ref([])
 const loading = ref(false)
+const loadError = ref('')
 const searchKeyword = ref('')
+const payingReportId = ref(null)
+const toast = reactive({ message: '', type: 'success' })
 let searchTimeout = null
+let toastTimer = null
+
+const canRecordPayment = computed(() => hasPermission('PAYMENT_RECORD'))
 
 // Modal state
 const showPayModal = ref(false)
 const submitting = ref(false)
+const payError = ref('')
 const selectedDebt = ref(null)
 const payForm = ref({
   amountPaid: 0,
+  paymentMethod: 'CASH',
   notes: ''
 })
+
+function showToast(message, type = 'success') {
+  toast.message = message
+  toast.type = type
+  if (toastTimer) clearTimeout(toastTimer)
+  if (message) {
+    toastTimer = setTimeout(() => {
+      toast.message = ''
+    }, 3500)
+  }
+}
 
 const totalDebtAmount = computed(() => {
   return debtList.value.reduce((sum, item) => sum + (Number(item.remainingDebt) || 0), 0)
@@ -296,6 +361,7 @@ function formatCurrency(amount) {
 
 async function loadDebts() {
   loading.value = true
+  loadError.value = ''
   try {
     const params = {}
     if (searchKeyword.value && searchKeyword.value.trim()) {
@@ -305,6 +371,8 @@ async function loadDebts() {
     debtList.value = Array.isArray(data) ? data : []
   } catch (err) {
     console.error('Lỗi tải sổ nợ:', err)
+    loadError.value = err?.message || 'Không tải được dữ liệu sổ nợ. Vui lòng thử lại.'
+    debtList.value = []
   } finally {
     loading.value = false
   }
@@ -319,45 +387,62 @@ function onSearchInput() {
 
 function openPayModal(item) {
   selectedDebt.value = item
+  payError.value = ''
   payForm.value = {
     amountPaid: item.remainingDebt || item.total,
+    paymentMethod: 'CASH',
     notes: 'Thu tiền nợ giao gas'
   }
   showPayModal.value = true
 }
 
 async function quickFullPay(item) {
+  if (payingReportId.value) return
   const amount = item.remainingDebt || item.total
   if (!confirm(`Xác nhận đã thu đủ ${formatCurrency(amount)} từ khách "${item.customerName}"?`)) {
     return
   }
+  payingReportId.value = item.reportId
   try {
     await debtService.payDebt(item.reportId, {
       amountPaid: amount,
+      paymentMethod: 'CASH',
       notes: 'Thu đủ toàn bộ tiền nợ'
     })
+    showToast(`Đã thu đủ ${formatCurrency(amount)} từ "${item.customerName}"`)
     await loadDebts()
   } catch (err) {
-    alert('Không thể cập nhật thu nợ: ' + err.message)
+    showToast('Không thể cập nhật thu nợ: ' + (err?.message || 'Lỗi máy chủ'), 'error')
+  } finally {
+    payingReportId.value = null
   }
 }
 
 async function submitPayDebt() {
-  if (!selectedDebt.value || !payForm.value.amountPaid || payForm.value.amountPaid <= 0) {
-    alert('Vui lòng nhập số tiền thu hợp lệ')
+  payError.value = ''
+  const maxDebt = Number(selectedDebt.value?.remainingDebt) || 0
+  const amount = Number(payForm.value.amountPaid)
+  if (!selectedDebt.value || !amount || amount <= 0) {
+    payError.value = 'Vui lòng nhập số tiền thu hợp lệ (> 0)'
+    return
+  }
+  if (amount > maxDebt + 0.01) {
+    payError.value = `Số tiền thu không được vượt quá ${formatCurrency(maxDebt)}`
     return
   }
 
   submitting.value = true
   try {
     await debtService.payDebt(selectedDebt.value.reportId, {
-      amountPaid: payForm.value.amountPaid,
+      amountPaid: amount,
+      paymentMethod: payForm.value.paymentMethod || 'CASH',
       notes: payForm.value.notes
     })
     showPayModal.value = false
+    showToast(`Đã thu ${formatCurrency(amount)} cho khách "${selectedDebt.value.customerName}"`)
     await loadDebts()
   } catch (err) {
-    alert('Lỗi thu tiền nợ: ' + err.message)
+    payError.value = err?.message || 'Lỗi thu tiền nợ'
   } finally {
     submitting.value = false
   }

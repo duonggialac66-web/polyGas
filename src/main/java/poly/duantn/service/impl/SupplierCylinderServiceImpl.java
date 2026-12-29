@@ -1,7 +1,7 @@
 package poly.duantn.service.impl;
 
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -24,6 +24,7 @@ import poly.duantn.repository.SupplierCylinderBalanceRepository;
 import poly.duantn.repository.SupplierCylinderTransactionRepository;
 import poly.duantn.repository.SupplierRepository;
 import poly.duantn.repository.UserRepository;
+import poly.duantn.service.InventoryService;
 import poly.duantn.service.SupplierCylinderService;
 
 import java.util.Comparator;
@@ -38,7 +39,6 @@ import java.util.stream.Collectors;
  * để luôn đối chiếu được số dư.
  */
 @Service
-@RequiredArgsConstructor
 @Slf4j
 public class SupplierCylinderServiceImpl implements SupplierCylinderService {
 
@@ -49,6 +49,32 @@ public class SupplierCylinderServiceImpl implements SupplierCylinderService {
     private final UserRepository userRepository;
     private final SupplierCylinderBalanceRepository balanceRepository;
     private final InventoryRepository inventoryRepository;
+    private final InventoryService inventoryService;
+
+    public SupplierCylinderServiceImpl(
+            SupplierRepository supplierRepository,
+            SupplierCylinderTransactionRepository transactionRepository,
+            UserRepository userRepository,
+            SupplierCylinderBalanceRepository balanceRepository,
+            InventoryRepository inventoryRepository) {
+        this(supplierRepository, transactionRepository, userRepository, balanceRepository, inventoryRepository, null);
+    }
+
+    @Autowired
+    public SupplierCylinderServiceImpl(
+            SupplierRepository supplierRepository,
+            SupplierCylinderTransactionRepository transactionRepository,
+            UserRepository userRepository,
+            SupplierCylinderBalanceRepository balanceRepository,
+            InventoryRepository inventoryRepository,
+            InventoryService inventoryService) {
+        this.supplierRepository = supplierRepository;
+        this.transactionRepository = transactionRepository;
+        this.userRepository = userRepository;
+        this.balanceRepository = balanceRepository;
+        this.inventoryRepository = inventoryRepository;
+        this.inventoryService = inventoryService;
+    }
 
     @Override
     @Transactional(readOnly = true)
@@ -129,11 +155,18 @@ public class SupplierCylinderServiceImpl implements SupplierCylinderService {
         if (type == SupplierCylinderTransactionType.RETURN && quantityChange > 0) {
             throw new BadRequestException("Trả vỏ phải là số âm (ví dụ -10) để giảm công nợ");
         }
+        if (type == SupplierCylinderTransactionType.ADJUST
+                && (request.getNotes() == null || request.getNotes().trim().length() < 3)) {
+            throw new BadRequestException("Điều chỉnh số dư bắt buộc phải nhập lý do (tối thiểu 3 ký tự)");
+        }
 
         int current = supplier.getOwedEmptyQty() != null ? supplier.getOwedEmptyQty() : 0;
         int newBalance = current + quantityChange;
         if (newBalance < 0) {
-            throw new BadRequestException("Số vỏ trả vượt quá số đang nợ NCC (hiện đang nợ " + current + " vỏ)");
+            if (type == SupplierCylinderTransactionType.RETURN) {
+                throw new BadRequestException("Số vỏ trả vượt quá số đang nợ NCC (hiện đang nợ " + current + " vỏ)");
+            }
+            throw new BadRequestException("Số dư sau điều chỉnh không được âm (hiện đang nợ " + current + " vỏ)");
         }
 
         String requestedType = request.getContainerType() != null && !request.getContainerType().isBlank()
@@ -143,8 +176,28 @@ public class SupplierCylinderServiceImpl implements SupplierCylinderService {
                 ? inventoryRepository.findByContainerType(requestedType).orElse(null)
                 : null;
 
+        List<SupplierCylinderBalance> existingBalances = balanceRepository != null
+                ? balanceRepository.findBySupplierIdOrderByContainerTypeAsc(supplierId)
+                : List.of();
+        int trackedTotal = existingBalances.stream()
+                .mapToInt(b -> b.getOwedQty() != null ? b.getOwedQty() : 0)
+                .sum();
+        if (!existingBalances.isEmpty() && trackedTotal > 0 && requestedType == null && quantityChange < 0) {
+            throw new BadRequestException("NCC đang theo dõi công nợ theo từng loại bình. Vui lòng chọn loại vỏ cần trả/giảm nợ");
+        }
+
         if (requestedType != null) {
-            adjustTypeBalance(supplier, inventory, requestedType, quantityChange, true);
+            boolean hasTrackedTypes = !existingBalances.isEmpty();
+            if (hasTrackedTypes || quantityChange > 0) {
+                adjustTypeBalance(supplier, inventory, requestedType, quantityChange, hasTrackedTypes);
+            }
+        }
+
+        if (type == SupplierCylinderTransactionType.RETURN && inventory != null && inventoryService != null) {
+            inventoryService.decreaseEmptyQuantity(
+                    inventory.getContainerType(),
+                    Math.abs(quantityChange),
+                    "Trả vỏ cho NCC " + supplier.getName());
         }
 
         supplier.setOwedEmptyQty(newBalance);
@@ -299,9 +352,9 @@ public class SupplierCylinderServiceImpl implements SupplierCylinderService {
         }
         int currentTypeQty = balance.getOwedQty() != null ? balance.getOwedQty() : 0;
         int nextTypeQty = currentTypeQty + delta;
-        if (strictWhenNegative && nextTypeQty < 0 && currentTypeQty > 0) {
+        if (strictWhenNegative && nextTypeQty < 0) {
             throw new BadRequestException(
-                    "Số vỏ trả cho loại '" + normalizedType + "' vượt quá số đang nợ (" + currentTypeQty + " vỏ)");
+                    "Số vỏ trả/giảm cho loại '" + normalizedType + "' vượt quá số đang nợ (" + currentTypeQty + " vỏ)");
         }
         balance.setOwedQty(Math.max(0, nextTypeQty));
         balanceRepository.save(balance);

@@ -132,6 +132,7 @@
                 <td class="px-4 py-3">
                   <div class="flex items-center justify-end gap-1.5">
                     <button
+                      v-if="canManageSupplierCylinders"
                       @click="openForm('RETURN', row)"
                       :disabled="row.owedEmptyQty <= 0"
                       class="px-2.5 py-1 rounded-md text-[11px] font-semibold border border-emerald-200 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
@@ -139,6 +140,7 @@
                       Trả vỏ
                     </button>
                     <button
+                      v-if="canManageSupplierCylinders"
                       @click="openForm('ADJUST', row)"
                       class="px-2.5 py-1 rounded-md text-[11px] font-semibold border border-slate-200 text-slate-600 bg-white hover:bg-slate-50 transition-colors"
                     >
@@ -178,13 +180,22 @@
             </div>
 
             <div v-if="form.balances.length > 0">
-              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Loại vỏ áp dụng</label>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">
+                Loại vỏ áp dụng <span v-if="requiresContainerTypeSelection" class="text-rose-500">*</span>
+              </label>
               <select
                 v-model="form.containerType"
                 class="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-slate-300"
               >
-                <option value="">— Không chọn riêng (cập nhật tổng NCC) —</option>
-                <option v-for="b in form.balances" :key="b.id || b.containerType" :value="b.containerType">
+                <option value="" :disabled="requiresContainerTypeSelection">
+                  {{ requiresContainerTypeSelection ? '— Chọn loại vỏ đang nợ —' : '— Không chọn riêng (cập nhật tổng NCC) —' }}
+                </option>
+                <option
+                  v-for="b in form.balances"
+                  :key="b.id || b.containerType"
+                  :value="b.containerType"
+                  :disabled="form.mode === 'RETURN' && (b.owedQty || 0) <= 0"
+                >
                   {{ b.containerType }} (đang nợ {{ formatNumber(b.owedQty) }} vỏ)
                 </option>
               </select>
@@ -199,20 +210,22 @@
                 type="number"
                 step="1"
                 :min="form.mode === 'RETURN' ? 1 : -9999"
+                :max="form.mode === 'RETURN' ? effectiveMaxBalance : undefined"
                 class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-300"
                 :placeholder="form.mode === 'RETURN' ? 'Ví dụ: 10' : 'Ví dụ: -3 hoặc 5'"
               />
               <p v-if="form.mode === 'RETURN'" class="text-[10px] text-slate-400 mt-1">
-                Tối đa {{ formatNumber(form.supplier?.owedEmptyQty || 0) }} vỏ (không trả vượt số đang nợ).
+                Tối đa {{ formatNumber(effectiveMaxBalance) }} vỏ{{ form.containerType ? ' (' + form.containerType + ')' : '' }}. Nếu chọn loại bình cụ thể, hệ thống sẽ đồng thời trừ tồn kho vỏ rỗng loại đó.
               </p>
               <p v-else class="text-[10px] text-slate-400 mt-1">
-                Nhập số âm để giảm nợ, số dương để tăng nợ. Số dư sau điều chỉnh không được âm.
+                Nhập số âm để giảm nợ, số dương để tăng nợ. Số dư sau điều chỉnh không được âm (bắt buộc ghi rõ lý do tối thiểu 3 ký tự).
               </p>
             </div>
 
             <div>
               <label class="block text-[11px] font-semibold text-slate-600 mb-1">
                 {{ form.mode === 'RETURN' ? 'Ghi chú (tuỳ chọn)' : 'Lý do điều chỉnh' }}
+                <span v-if="form.mode === 'ADJUST'" class="text-rose-500">*</span>
               </label>
               <textarea
                 v-model="form.notes"
@@ -223,11 +236,11 @@
               ></textarea>
             </div>
 
-            <div v-if="form.mode === 'RETURN' && Number(form.quantity) > 0" class="rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 text-[11px] text-emerald-700">
-              Số dư sau khi trả: <span class="font-bold">{{ formatNumber((form.supplier?.owedEmptyQty || 0) - Number(form.quantity)) }} vỏ</span>
+            <div v-if="form.mode === 'RETURN' && Number(form.quantity) > 0 && Number(form.quantity) <= effectiveMaxBalance" class="rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 text-[11px] text-emerald-700">
+              Số dư {{ form.containerType ? form.containerType : 'tổng' }} sau khi trả: <span class="font-bold">{{ formatNumber(effectiveMaxBalance - Number(form.quantity)) }} vỏ</span>
             </div>
             <div v-else-if="form.mode === 'ADJUST' && Number(form.quantity) !== 0" class="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-[11px] text-slate-600">
-              Số dư sau điều chỉnh: <span class="font-bold">{{ formatNumber((form.supplier?.owedEmptyQty || 0) + Number(form.quantity)) }} vỏ</span>
+              Số dư {{ form.containerType ? form.containerType : 'tổng' }} sau điều chỉnh: <span class="font-bold">{{ formatNumber(effectiveMaxBalance + Number(form.quantity)) }} vỏ</span>
             </div>
 
             <p v-if="form.error" class="text-[11px] text-rose-600">{{ form.error }}</p>
@@ -329,14 +342,14 @@
 
           <div class="px-5 py-3 border-t border-slate-100 flex items-center justify-end gap-2">
             <button
-              v-if="history.supplier && history.supplier.owedEmptyQty > 0"
+              v-if="canManageSupplierCylinders && history.supplier && history.supplier.owedEmptyQty > 0"
               @click="openFormFromHistory('RETURN')"
               class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"
             >
               Trả vỏ
             </button>
             <button
-              v-if="history.supplier"
+              v-if="canManageSupplierCylinders && history.supplier"
               @click="openFormFromHistory('ADJUST')"
               class="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
             >
@@ -367,6 +380,11 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import EmployeeLayout from '../components/layout/EmployeeLayout.vue'
 import { cylinderTxMeta, supplierCylinderService } from '../services/supplierCylinderService'
+import { hasAnyPermission } from '../composables/usePermissions.js'
+
+const canManageSupplierCylinders = computed(() =>
+  hasAnyPermission(['CYLINDER_MOVEMENT_RECORD', 'SUPPLIER_PAYMENT_RECORD'])
+)
 
 const rows = ref([])
 const loading = ref(false)
@@ -384,6 +402,7 @@ const form = reactive({
   balances: [],
   quantity: '',
   notes: '',
+  reopenHistory: false,
   saving: false,
   error: ''
 })
@@ -421,16 +440,36 @@ const kpi = computed(() => {
   }
 })
 
+const trackedTotalBalance = computed(() =>
+  form.balances.reduce((sum, b) => sum + (Number(b.owedQty) || 0), 0)
+)
+const requiresContainerTypeSelection = computed(() => {
+  if (form.balances.length === 0 || trackedTotalBalance.value <= 0) return false
+  if (form.mode === 'RETURN') return true
+  return Number(form.quantity) < 0
+})
+const effectiveMaxBalance = computed(() => {
+  if (form.containerType && form.balances.length > 0) {
+    const matched = form.balances.find((b) => b.containerType === form.containerType)
+    return matched ? (Number(matched.owedQty) || 0) : 0
+  }
+  return Number(form.supplier?.owedEmptyQty) || 0
+})
+
 const formQty = computed(() => Number(form.quantity))
 const formValid = computed(() => {
   const qty = formQty.value
   if (!form.mode || !Number.isInteger(qty) || qty === 0) return false
-  const balance = form.supplier?.owedEmptyQty || 0
+  if (requiresContainerTypeSelection.value && !form.containerType) return false
+  const totalBalance = Number(form.supplier?.owedEmptyQty) || 0
+  const targetBalance = effectiveMaxBalance.value
   if (form.mode === 'RETURN') {
-    return qty > 0 && qty <= balance
+    return qty > 0 && qty <= targetBalance && qty <= totalBalance
   }
   if (form.notes.trim().length < 3) return false
-  return balance + qty >= 0
+  if (totalBalance + qty < 0) return false
+  if (form.containerType && form.balances.length > 0 && targetBalance + qty < 0) return false
+  return true
 })
 
 function notify(text, type = 'success') {
@@ -454,7 +493,7 @@ async function loadSummary() {
   }
 }
 
-async function openForm(mode, row) {
+async function openForm(mode, row, reopenHistory = false) {
   form.open = true
   form.mode = mode
   form.supplier = row
@@ -462,12 +501,19 @@ async function openForm(mode, row) {
   form.balances = []
   form.quantity = ''
   form.notes = ''
+  form.reopenHistory = reopenHistory
   form.saving = false
   form.error = ''
   try {
-    form.balances = await supplierCylinderService.getBalances(row.supplierId)
+    const balances = await supplierCylinderService.getBalances(row.supplierId)
+    form.balances = Array.isArray(balances) ? balances : []
+    const positive = form.balances.filter((b) => (Number(b.owedQty) || 0) > 0)
+    if (positive.length === 1) {
+      form.containerType = positive[0].containerType
+    }
   } catch (e) {
     form.balances = []
+    form.error = e?.response?.data?.message || e?.message || 'Không tải được số dư chi tiết theo loại bình'
   }
 }
 
@@ -477,12 +523,13 @@ function closeForm() {
   form.supplier = null
   form.balances = []
   form.containerType = ''
+  form.reopenHistory = false
 }
 
 function openFormFromHistory(mode) {
   const row = history.supplier
   closeHistory()
-  if (row) openForm(mode, row)
+  if (row) openForm(mode, row, true)
 }
 
 async function submitForm() {
@@ -493,7 +540,7 @@ async function submitForm() {
   const qty = formQty.value
   const notes = form.notes.trim()
   const containerType = form.containerType || null
-  const reloadHistory = history.open && history.supplier?.supplierId === supplierId
+  const shouldReopenHistory = form.reopenHistory || (history.open && history.supplier?.supplierId === supplierId)
 
   form.saving = true
   form.error = ''
@@ -510,10 +557,11 @@ async function submitForm() {
     form.supplier = null
     form.balances = []
     form.containerType = ''
+    form.reopenHistory = false
     form.saving = false
 
     const updatedRow = await loadRowAfterChange(supplierId)
-    if (reloadHistory && updatedRow) {
+    if (shouldReopenHistory && updatedRow) {
       await openHistory(updatedRow)
     }
   } catch (e) {

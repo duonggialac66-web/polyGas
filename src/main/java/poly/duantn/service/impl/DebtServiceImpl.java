@@ -8,6 +8,7 @@ import poly.duantn.dto.DebtResponse;
 import poly.duantn.dto.PayDebtRequest;
 import poly.duantn.entity.DeliveryReport;
 import poly.duantn.entity.CustomerOrderEntity;
+import poly.duantn.entity.enums.PaymentMethod;
 import poly.duantn.entity.enums.PaymentStatus;
 import poly.duantn.exception.BadRequestException;
 import poly.duantn.exception.ResourceNotFoundException;
@@ -111,16 +112,24 @@ public class DebtServiceImpl implements DebtService {
         double currentActual = (report.getActualReceived() != null) ? report.getActualReceived() : 0.0;
         double remainingBefore = Math.max(0.0, total - currentActual);
 
-        if (remainingBefore <= 0 && report.getPaymentStatus() == PaymentStatus.PAID) {
+        if (remainingBefore <= 0.01) {
             throw new BadRequestException("Đơn hàng này đã được thanh toán đủ, không còn nợ.");
         }
 
         double amountPaid = request.getAmountPaid();
-        double newActual = currentActual + amountPaid;
+        if (amountPaid > remainingBefore + 0.01) {
+            throw new BadRequestException(String.format(
+                    "Số tiền thanh toán (%,.0f đ) vượt quá số nợ còn lại (%,.0f đ)",
+                    amountPaid, remainingBefore));
+        }
+        double effectivePaid = Math.min(amountPaid, remainingBefore);
+        double newActual = currentActual + effectivePaid;
+        if (total - newActual < 0.01) {
+            newActual = total;
+        }
         report.setActualReceived(newActual);
 
         // Chưa có tách tiền mặt/chuyển khoản (dữ liệu cũ) thì suy ra từ trạng thái trước khi cộng thêm.
-        // Khoản thu nợ không ghi rõ phương thức nên mặc định cộng vào phần tiền mặt.
         double oldCash;
         double oldTransfer;
         if (report.getCashReceived() != null || report.getTransferReceived() != null) {
@@ -133,8 +142,14 @@ public class DebtServiceImpl implements DebtService {
             oldCash = currentActual;
             oldTransfer = 0.0;
         }
-        report.setCashReceived(oldCash + amountPaid);
-        report.setTransferReceived(oldTransfer);
+        boolean isTransfer = request.getPaymentMethod() == PaymentMethod.TRANSFER;
+        if (isTransfer) {
+            report.setCashReceived(oldCash);
+            report.setTransferReceived(oldTransfer + effectivePaid);
+        } else {
+            report.setCashReceived(oldCash + effectivePaid);
+            report.setTransferReceived(oldTransfer);
+        }
 
         // Logic cốt lõi: Nếu actualReceived >= total thì tự động đổi payment_status sang PaymentStatus.PAID
         if (newActual >= total) {
@@ -143,7 +158,7 @@ public class DebtServiceImpl implements DebtService {
                     reportId, newActual, total);
         } else {
             log.info("Thu nợ đơn {}: Thu thêm {}, đã thu lũy kế {} / Tổng {}, còn nợ {}",
-                    reportId, amountPaid, newActual, total, (total - newActual));
+                    reportId, effectivePaid, newActual, total, (total - newActual));
         }
 
         // Bổ sung ghi chú nếu có
@@ -151,7 +166,8 @@ public class DebtServiceImpl implements DebtService {
             String existingNotes = (report.getNotes() != null && !report.getNotes().trim().isEmpty()) 
                     ? report.getNotes() + " | " 
                     : "";
-            report.setNotes(existingNotes + "Thu nợ: " + String.format("%,.0f đ", amountPaid) + " (" + request.getNotes().trim() + ")");
+            String methodLabel = isTransfer ? "CK" : "TM";
+            report.setNotes(existingNotes + "Thu nợ (" + methodLabel + "): " + String.format("%,.0f đ", effectivePaid) + " (" + request.getNotes().trim() + ")");
         }
 
         DeliveryReport saved = deliveryReportRepository.save(report);

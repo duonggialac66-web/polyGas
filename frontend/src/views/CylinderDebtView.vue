@@ -11,8 +11,8 @@
         <p class="text-xs text-slate-500 mt-0.5">Theo dõi số vỏ khách đang nợ theo từng loại bình, ghi nhận giao / thu vỏ và đối chiếu thực tế.</p>
       </div>
       <div class="flex items-center gap-2 self-start sm:self-auto">
-        <button @click="openRecordModal" class="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg">+ Ghi nhận giao dịch vỏ</button>
-        <button @click="openReconcileModal" class="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-lg">Đối chiếu thực tế</button>
+        <button v-if="canRecord" @click="openRecordModal" class="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg">+ Ghi nhận giao dịch vỏ</button>
+        <button v-if="canReconcile" @click="openReconcileModal" class="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-lg">Đối chiếu thực tế</button>
       </div>
     </div>
 
@@ -98,6 +98,7 @@
                 <td class="py-3 px-4">
                   <div class="flex items-center justify-end gap-1.5">
                     <button
+                      v-if="canRecord"
                       @click.stop="openCollectModal(d)"
                       class="px-2 py-1 text-[11px] font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded"
                     >Thu vỏ</button>
@@ -129,7 +130,7 @@
           <div v-for="tx in transactions" :key="tx.id" class="p-3 text-xs hover:bg-slate-50/70">
             <div class="flex items-start justify-between gap-2">
               <span class="inline-flex rounded border px-2 py-0.5 text-[10px] font-semibold" :class="customerCylinderTxMeta(tx.type).classes">{{ tx.typeLabel || customerCylinderTxMeta(tx.type).label }}</span>
-              <span class="font-mono font-bold" :class="tx.type === 'RETURN_IN' ? 'text-emerald-700' : 'text-amber-700'">{{ tx.type === 'RETURN_IN' ? '-' : '+' }}{{ tx.quantity }} vỏ</span>
+              <span class="font-mono font-bold" :class="txQuantityClass(tx)">{{ txQuantityText(tx) }}</span>
             </div>
             <div class="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-slate-600">
               <span class="font-semibold text-slate-800">{{ tx.cylinderType || '—' }}</span>
@@ -168,16 +169,20 @@
             </div>
             <div>
               <label class="block font-semibold text-slate-700 mb-1">Số lượng <span class="text-rose-500">*</span></label>
-              <input v-model.number="recordModal.form.quantity" type="number" min="1" required class="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono" />
+              <input v-model.number="recordModal.form.quantity" type="number" min="1" step="1" required class="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono" />
             </div>
           </div>
           <div class="grid grid-cols-2 gap-3">
-            <div>
+            <div v-if="!(recordModal.form.type === 'RETURN_IN' && recordModal.form.condition === 'FOREIGN')">
               <label class="block font-semibold text-slate-700 mb-1">Loại bình / vỏ <span class="text-rose-500">*</span></label>
               <select v-model="recordModal.form.cylinderType" required class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg">
                 <option value="">— Chọn loại bình —</option>
                 <option v-for="inv in inventories" :key="inv.id" :value="inv.containerType">{{ inv.containerType }}</option>
               </select>
+            </div>
+            <div v-else>
+              <label class="block font-semibold text-slate-700 mb-1">Loại bình / vỏ</label>
+              <div class="px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-600">Vỏ lạ (VO_TAP) — không trừ nợ chuẩn</div>
             </div>
             <div v-if="recordModal.form.type === 'RETURN_IN'">
               <label class="block font-semibold text-slate-700 mb-1">Tình trạng vỏ</label>
@@ -228,7 +233,7 @@
             </div>
             <div>
               <label class="block font-semibold text-slate-700 mb-1">Số vỏ thực tế <span class="text-rose-500">*</span></label>
-              <input v-model.number="reconcileModal.form.actualQuantity" type="number" min="0" required class="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono" />
+              <input v-model.number="reconcileModal.form.actualQuantity" type="number" min="0" step="1" required class="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono" />
             </div>
           </div>
           <div>
@@ -261,7 +266,7 @@
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="block font-semibold text-slate-700 mb-1">Số lượng thu <span class="text-rose-500">*</span></label>
-              <input v-model.number="collectModal.form.quantity" type="number" min="1" required class="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono" />
+              <input v-model.number="collectModal.form.quantity" type="number" min="1" step="1" required class="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono" />
             </div>
             <div>
               <label class="block font-semibold text-slate-700 mb-1">Tình trạng vỏ</label>
@@ -298,6 +303,7 @@ import cylinderService, {
 } from '../services/cylinderService.js'
 import customerService from '../services/customerService.js'
 import { inventoryService } from '../services/inventoryService.js'
+import { hasPermission } from '../composables/usePermissions.js'
 import { formatCurrency, formatDateTime } from '../utils/shop.js'
 
 const loading = ref(false)
@@ -310,6 +316,10 @@ const filterCustomerId = ref('')
 const selectedCustomerId = ref('')
 const txTypeFilter = ref('')
 const toast = reactive({ message: '', type: 'success' })
+let toastTimer = null
+
+const canRecord = computed(() => hasPermission('CYLINDER_MOVEMENT_RECORD'))
+const canReconcile = computed(() => hasPermission('CYLINDER_RECONCILE'))
 
 const recordModal = reactive({
   isOpen: false, submitting: false, error: '',
@@ -337,6 +347,35 @@ const selectedCustomerName = computed(() => {
 function showToast(message, type = 'success') {
   toast.message = message
   toast.type = type
+  if (toastTimer) clearTimeout(toastTimer)
+  if (message) {
+    toastTimer = setTimeout(() => {
+      toast.message = ''
+    }, 3500)
+  }
+}
+
+function txQuantityText(tx) {
+  const qty = Number(tx?.quantity) || 0
+  if (tx?.type === 'RETURN_IN') return `-${Math.abs(qty)} vỏ`
+  if (tx?.type === 'GIVE_OUT') return `+${Math.abs(qty)} vỏ`
+  if (tx?.type === 'ADJUST') {
+    if (qty > 0) return `+${qty} vỏ`
+    return `${qty} vỏ`
+  }
+  return `${qty} vỏ`
+}
+
+function txQuantityClass(tx) {
+  const qty = Number(tx?.quantity) || 0
+  if (tx?.type === 'RETURN_IN') return 'text-emerald-700'
+  if (tx?.type === 'ADJUST') {
+    if (qty < 0) return 'text-emerald-700'
+    if (qty > 0) return 'text-amber-700'
+    return 'text-slate-600'
+  }
+  if (tx?.type === 'EXCHANGE') return 'text-sky-700'
+  return 'text-amber-700'
 }
 
 function debtClasses(qty) {
@@ -442,17 +481,29 @@ function openCollectModal(debt) {
 
 async function submitRecord() {
   recordModal.error = ''
+  const f = recordModal.form
+  const quantity = Number(f.quantity)
+  if (!Number.isInteger(quantity) || quantity <= 0) {
+    recordModal.error = 'Số lượng vỏ phải là số nguyên lớn hơn 0'
+    return
+  }
+  const amount = f.amount !== '' && f.amount !== null && f.amount !== undefined ? Number(f.amount) : 0
+  if (Number.isNaN(amount) || amount < 0) {
+    recordModal.error = 'Số tiền không được âm'
+    return
+  }
+  const isForeignReturn = f.type === 'RETURN_IN' && f.condition === 'FOREIGN'
+
   recordModal.submitting = true
   try {
-    const f = recordModal.form
     await cylinderService.record({
       customerId: f.customerId,
-      inventoryId: inventoryIdFor(f.cylinderType),
-      cylinderType: f.cylinderType,
+      inventoryId: isForeignReturn ? null : inventoryIdFor(f.cylinderType),
+      cylinderType: isForeignReturn ? null : f.cylinderType,
       type: f.type,
       condition: f.type === 'RETURN_IN' ? f.condition : null,
-      quantity: Number(f.quantity),
-      amount: f.amount ? Number(f.amount) : null,
+      quantity,
+      amount: amount > 0 ? amount : null,
       note: f.note?.trim() || null,
       idempotencyKey: `cyl-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
     })
@@ -460,6 +511,9 @@ async function submitRecord() {
     showToast('Đã ghi nhận giao dịch vỏ')
     await fetchDebts()
     await fetchInventories()
+    if (txTypeFilter.value && txTypeFilter.value !== f.type) {
+      txTypeFilter.value = ''
+    }
     await loadTransactions(f.customerId)
   } catch (err) {
     recordModal.error = err.message || 'Ghi nhận giao dịch vỏ thất bại'
@@ -470,18 +524,31 @@ async function submitRecord() {
 
 async function submitReconcile() {
   reconcileModal.error = ''
+  const f = reconcileModal.form
+  const actualQuantity = Number(f.actualQuantity)
+  if (!Number.isInteger(actualQuantity) || actualQuantity < 0) {
+    reconcileModal.error = 'Số vỏ thực tế phải là số nguyên >= 0'
+    return
+  }
+  if (!f.reason || !f.reason.trim()) {
+    reconcileModal.error = 'Vui lòng nhập lý do đối chiếu'
+    return
+  }
+
   reconcileModal.submitting = true
   try {
-    const f = reconcileModal.form
     await cylinderService.reconcile({
       customerId: f.customerId,
       cylinderType: f.cylinderType,
-      actualQuantity: Number(f.actualQuantity),
+      actualQuantity,
       reason: f.reason.trim()
     })
     reconcileModal.isOpen = false
     showToast('Đã đối chiếu công nợ vỏ thực tế')
     await fetchDebts()
+    if (txTypeFilter.value && txTypeFilter.value !== 'ADJUST') {
+      txTypeFilter.value = ''
+    }
     await loadTransactions(f.customerId)
   } catch (err) {
     reconcileModal.error = err.message || 'Đối chiếu công nợ vỏ thất bại'
@@ -492,14 +559,20 @@ async function submitReconcile() {
 
 async function submitCollect() {
   collectModal.error = ''
+  const f = collectModal.form
+  const quantity = Number(f.quantity)
+  if (!Number.isInteger(quantity) || quantity <= 0) {
+    collectModal.error = 'Số lượng vỏ thu phải là số nguyên lớn hơn 0'
+    return
+  }
+  const isForeign = f.condition === 'FOREIGN'
+
   collectModal.submitting = true
   try {
-    const f = collectModal.form
-    const quantity = Number(f.quantity)
     await cylinderService.record({
       customerId: collectModal.customerId,
-      inventoryId: inventoryIdFor(collectModal.cylinderType),
-      cylinderType: collectModal.cylinderType,
+      inventoryId: isForeign ? null : inventoryIdFor(collectModal.cylinderType),
+      cylinderType: isForeign ? null : collectModal.cylinderType,
       type: 'RETURN_IN',
       condition: f.condition,
       quantity,
@@ -513,6 +586,9 @@ async function submitCollect() {
       : `Đã thu ${quantity} vỏ`)
     await fetchDebts()
     await fetchInventories()
+    if (txTypeFilter.value && txTypeFilter.value !== 'RETURN_IN') {
+      txTypeFilter.value = ''
+    }
     if (selectedCustomerId.value) await loadTransactions(selectedCustomerId.value)
   } catch (err) {
     collectModal.error = err.message || 'Thu vỏ thất bại'
