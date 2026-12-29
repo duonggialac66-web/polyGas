@@ -80,8 +80,8 @@ public class CylinderServiceImpl implements CylinderService {
         if (delta == null || delta == 0) {
             throw new BadRequestException("Chênh lệch điều chỉnh công nợ vỏ phải khác 0");
         }
-        String key = String.format("CYLINDER:ADJUST:%s:%s:%d", customerId, cylinderType,
-                System.currentTimeMillis());
+        String key = String.format("CYLINDER:ADJUST:%s:%s:%s", customerId, cylinderType,
+                UUID.randomUUID());
         return record(customerId, null, null, cylinderType, null,
                 CylinderTransactionType.ADJUST, delta, 0.0, username, key, reason);
     }
@@ -99,9 +99,9 @@ public class CylinderServiceImpl implements CylinderService {
 
         String key = (idempotencyKey != null && !idempotencyKey.isBlank())
                 ? idempotencyKey.trim()
-                : String.format("CYLINDER:%s:%s:%s:%s:%d", customerId,
+                : String.format("CYLINDER:%s:%s:%s:%s:%s", customerId,
                     inventoryId != null ? inventoryId : cylinderType, type,
-                    condition != null ? condition : "-", System.currentTimeMillis());
+                    condition != null ? condition : "-", UUID.randomUUID());
 
         if (transactionRepository.existsByIdempotencyKey(key)) {
             log.info("[Cylinder] Giao dịch vỏ trùng key '{}', trả kết quả cũ", key);
@@ -125,6 +125,7 @@ public class CylinderServiceImpl implements CylinderService {
         }
         if (condition == CylinderCondition.FOREIGN) {
             resolvedType = FOREIGN_CYLINDER_TYPE;
+            inventory = null;
         }
         if (resolvedType == null || resolvedType.isBlank()) {
             throw new BadRequestException("Vui lòng chọn loại bình cho giao dịch vỏ");
@@ -185,7 +186,36 @@ public class CylinderServiceImpl implements CylinderService {
                         .build());
         entity.setDebtQuantity(debt);
         entity.setLastUpdated(LocalDateTime.now());
-        return debtRepository.save(entity);
+        CylinderDebt saved = debtRepository.save(entity);
+        syncCustomerOwedEmptyQty(customer, cylinderType, debt);
+        return saved;
+    }
+
+    private void syncCustomerOwedEmptyQty(Customer customer, String updatedType, int updatedDebt) {
+        if (customer == null || customer.getId() == null) {
+            return;
+        }
+        List<CylinderDebt> customerDebts = debtRepository.findByCustomerId(customer.getId());
+        int totalOwed = 0;
+        boolean seenUpdatedType = false;
+        for (CylinderDebt d : customerDebts) {
+            if (FOREIGN_CYLINDER_TYPE.equals(d.getCylinderType())) {
+                continue;
+            }
+            if (updatedType != null && updatedType.equals(d.getCylinderType())) {
+                seenUpdatedType = true;
+                totalOwed += Math.max(0, updatedDebt);
+            } else if (d.getDebtQuantity() != null && d.getDebtQuantity() > 0) {
+                totalOwed += d.getDebtQuantity();
+            }
+        }
+        if (!seenUpdatedType && !FOREIGN_CYLINDER_TYPE.equals(updatedType) && updatedDebt > 0) {
+            totalOwed += updatedDebt;
+        }
+        if (!Integer.valueOf(totalOwed).equals(customer.getOwedEmptyQty())) {
+            customer.setOwedEmptyQty(totalOwed);
+            customerRepository.save(customer);
+        }
     }
 
     private int calculateDebt(UUID customerId, String cylinderType) {

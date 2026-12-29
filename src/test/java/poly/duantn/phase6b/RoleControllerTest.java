@@ -97,7 +97,13 @@ class RoleControllerTest {
 
         RoleRequest request = RoleRequest.builder().code("OWNER_X").name("Đổi mã").build();
 
-        assertThrows(BadRequestException.class, () -> controller.updateRole(roleId, request));
+        // Chỉ OWNER mới được sửa vai trò OWNER; dù là OWNER vẫn không được đổi mã vai trò hệ thống
+        SecurityContextHolder.getContext().setAuthentication(auth("ROLE_OWNER"));
+        try {
+            assertThrows(BadRequestException.class, () -> controller.updateRole(roleId, request));
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 
     @Test

@@ -1,7 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { setAuthRedirectResolver } from '../services/api.js'
 import { authState, getRole as getAuthRole, initAuth, isLoggedIn } from '../stores/auth.js'
-import { hasPermission } from '../composables/usePermissions.js'
+import { hasAnyPermission, hasPermission } from '../composables/usePermissions.js'
 
 // Tách bundle theo route (lazy-load) để bundle đầu vào nhẹ, trang nội bộ tải khi cần
 const LoginView = () => import('../views/LoginView.vue')
@@ -160,7 +160,7 @@ const routes = [
     path: '/supplier-debts',
     name: 'SupplierDebts',
     component: SupplierDebtView,
-    meta: { title: 'Sổ Công Nợ Vỏ Nhà Cung Cấp - PolyGas Enterprise', requiresAuth: true, permission: 'SUPPLIER_PAYABLE_VIEW' }
+    meta: { title: 'Sổ Công Nợ Vỏ Nhà Cung Cấp - PolyGas Enterprise', requiresAuth: true, permissions: ['SUPPLIER_PAYABLE_VIEW', 'CYLINDER_MOVEMENT_VIEW'] }
   },
   {
     path: '/purchase-orders',
@@ -374,7 +374,12 @@ router.beforeEach(async (to, from, next) => {
   }
 
   // Route giới hạn quyền (permission-based access control) — hoàn toàn theo quyền được cấp
-  if (to.meta && to.meta.permission) {
+  if (to.meta && to.meta.permissions && Array.isArray(to.meta.permissions) && to.meta.permissions.length > 0) {
+    if (!hasAnyPermission(to.meta.permissions)) {
+      console.warn(`Access denied: missing any permission of ${to.meta.permissions.join(', ')}`)
+      return next({ name: 'Forbidden', query: { redirect: to.fullPath } })
+    }
+  } else if (to.meta && to.meta.permission) {
     const requiredPermission = to.meta.permission
     if (!hasPermission(requiredPermission)) {
       console.warn(`Access denied: missing permission ${requiredPermission}`)
