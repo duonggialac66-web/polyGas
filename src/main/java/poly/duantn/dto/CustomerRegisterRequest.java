@@ -2,7 +2,6 @@ package poly.duantn.dto;
 
 import jakarta.validation.constraints.*;
 import lombok.*;
-import poly.duantn.entity.enums.CustomerTier;
 
 import java.io.Serializable;
 
@@ -43,20 +42,6 @@ public class CustomerRegisterRequest implements Serializable {
 
     private Double longitude;
 
-    /**
-     * Phân hạng khách hàng: LE (Khách lẻ) hoặc SI (Khách sỉ / Đại lý)
-     */
-    @Pattern(regexp = "^(LE|SI|le|si)?$", message = "Phân hạng khách hàng chỉ chấp nhận LE hoặc SI")
-    @Builder.Default
-    private String customerTier = "LE";
-
     @Size(max = 1000, message = "Ghi chú không được vượt quá 1000 ký tự")
     private String notes;
-
-    /**
-     * Chuẩn hóa phân hạng khách hàng qua Enum CustomerTier
-     */
-    public CustomerTier resolveTier() {
-        return CustomerTier.fromValue(this.customerTier);
-    }
 }

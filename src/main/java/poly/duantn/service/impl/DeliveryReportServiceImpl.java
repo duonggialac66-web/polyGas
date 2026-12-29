@@ -2,8 +2,12 @@ package poly.duantn.service.impl;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import poly.duantn.entity.enums.PermissionCode;
 import poly.duantn.dto.DeliveryReportRequest;
 import poly.duantn.dto.DeliveryReportResponse;
 import poly.duantn.entity.Customer;
@@ -171,11 +175,23 @@ public class DeliveryReportServiceImpl implements DeliveryReportService {
     public DeliveryReportResponse getReportById(UUID reportId) {
         DeliveryReport report = deliveryReportRepository.findById(reportId)
                 .orElseThrow(() -> new ResourceNotFoundException("Báo cáo giao gas không tồn tại"));
+        User scopedShipper = resolveScopedShipperOrNull();
+        if (scopedShipper != null && (report.getEmployee() == null
+                || !scopedShipper.getId().equals(report.getEmployee().getId()))) {
+            throw new AccessDeniedException("Bạn chỉ được xem phiếu giao gas của chính mình");
+        }
         return DeliveryReportResponse.fromEntity(report);
     }
 
     @Override
     public List<DeliveryReportResponse> getAllReportsFiltered(UUID employeeId, LocalDate reportDate, LocalDate fromDate, LocalDate toDate) {
+        User scopedShipper = resolveScopedShipperOrNull();
+        if (scopedShipper != null) {
+            if (employeeId != null && !scopedShipper.getId().equals(employeeId)) {
+                throw new AccessDeniedException("Bạn chỉ được xem danh sách phiếu giao gas của chính mình");
+            }
+            employeeId = scopedShipper.getId();
+        }
         List<DeliveryReport> reports;
 
         // Nếu có reportDate cụ thể, ưu tiên lọc theo ngày đó
@@ -215,7 +231,10 @@ public class DeliveryReportServiceImpl implements DeliveryReportService {
         if (orderId == null) {
             throw new BadRequestException("Mã đơn đặt hàng không được để trống");
         }
+        User scopedShipper = resolveScopedShipperOrNull();
         return deliveryReportRepository.findByCustomerOrderId(orderId).stream()
+                .filter(r -> scopedShipper == null || (r.getEmployee() != null
+                        && scopedShipper.getId().equals(r.getEmployee().getId())))
                 .sorted((a, b) -> {
                     if (a.getCreatedAt() == null) return 1;
                     if (b.getCreatedAt() == null) return -1;
@@ -223,6 +242,30 @@ public class DeliveryReportServiceImpl implements DeliveryReportService {
                 })
                 .map(DeliveryReportResponse::fromEntity)
                 .toList();
+    }
+
+    /**
+     * Trả về User hiện tại nếu người gọi chỉ có phạm vi SHIPPER (không có quyền xem toàn cửa hàng).
+     */
+    private User resolveScopedShipperOrNull() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated()) {
+            return null;
+        }
+        boolean canViewAll = auth.getAuthorities().stream().anyMatch(a -> {
+            String code = a.getAuthority();
+            return "ROLE_OWNER".equals(code)
+                    || "ROLE_ADMIN".equals(code)
+                    || "ROLE_CSKH".equals(code)
+                    || "ROLE_ACCOUNTANT".equals(code)
+                    || PermissionCode.SALES_ORDER_VIEW.authority().equals(code)
+                    || PermissionCode.COD_RECONCILE.authority().equals(code)
+                    || PermissionCode.FINANCIAL_DASHBOARD_VIEW.authority().equals(code);
+        });
+        if (canViewAll) {
+            return null;
+        }
+        return userRepository.findByUsername(auth.getName()).orElse(null);
     }
 
 }

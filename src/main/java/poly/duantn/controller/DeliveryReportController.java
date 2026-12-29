@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import poly.duantn.aspect.Audit;
 import poly.duantn.dto.ApiResponse;
 import poly.duantn.dto.DeliveryReportRequest;
 import poly.duantn.dto.DeliveryReportResponse;
@@ -28,6 +29,7 @@ public class DeliveryReportController {
      */
     @PostMapping
     @RequirePermission(PermissionCode.DELIVERY_RESULT_UPDATE)
+    @Audit(action = "DELIVERY_REPORT_CREATE", entity = "DeliveryReport")
     public ResponseEntity<ApiResponse<DeliveryReportResponse>> createReport(
             @Valid @RequestBody DeliveryReportRequest request,
             Authentication authentication) {

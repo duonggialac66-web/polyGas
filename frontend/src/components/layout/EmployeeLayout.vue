@@ -22,9 +22,10 @@
         <SidebarLink v-if="hasPermission('DASHBOARD_VIEW')" to="/dashboard" icon="dashboard" label="Tổng quan" />
 
         <!-- Bán hàng -->
-        <SidebarGroup v-if="hasAnyPermission(['SALES_ORDER_VIEW', 'CUSTOMER_VIEW', 'CUSTOMER_CREDIT_VIEW', 'CYLINDER_MOVEMENT_VIEW'])" title="Bán hàng">
+        <SidebarGroup v-if="hasAnyPermission(['SALES_ORDER_VIEW', 'CUSTOMER_VIEW', 'CUSTOMER_CREDIT_VIEW', 'CYLINDER_MOVEMENT_VIEW', 'CHAT_SUPPORT'])" title="Bán hàng">
           <SidebarLink v-if="hasPermission('SALES_ORDER_VIEW')" to="/orders" icon="clipboard" label="Đơn đặt gas" />
           <SidebarLink v-if="hasPermission('CUSTOMER_VIEW')" to="/customers" icon="users" label="Khách hàng" />
+          <SidebarLink v-if="hasPermission('CHAT_SUPPORT')" to="/cskh-chat" icon="chat" label="Hộp thư CSKH" :badge="chatPendingCount || null" />
           <SidebarLink v-if="hasPermission('CUSTOMER_CREDIT_VIEW')" to="/debts" icon="wallet" label="Sổ nợ" :badge="debtCount || null" />
           <SidebarLink v-if="hasPermission('CYLINDER_MOVEMENT_VIEW')" to="/cylinder-debts" icon="arrow-left-right" label="Công nợ vỏ khách" />
         </SidebarGroup>
@@ -48,9 +49,10 @@
         </SidebarGroup>
 
         <!-- Nhân sự & Hệ thống -->
-        <SidebarGroup v-if="hasAnyPermission(['USER_VIEW', 'ROLE_VIEW', 'APPROVAL_TASK_VIEW', 'SALARY_VIEW', 'EMPLOYEE_LOCATION_VIEW', 'STOREFRONT_SETTING_MANAGE'])" title="Nhân sự & Hệ thống">
+        <SidebarGroup v-if="hasAnyPermission(['USER_VIEW', 'ROLE_VIEW', 'AUDIT_LOG_VIEW', 'APPROVAL_TASK_VIEW', 'SALARY_VIEW', 'EMPLOYEE_LOCATION_VIEW', 'STOREFRONT_SETTING_MANAGE'])" title="Nhân sự & Hệ thống">
           <SidebarLink v-if="hasPermission('USER_VIEW')" to="/users" icon="shield" label="Nhân sự & Phân quyền" />
           <SidebarLink v-if="hasPermission('ROLE_VIEW')" to="/roles" icon="shield" label="Vai trò & quyền" />
+          <SidebarLink v-if="hasPermission('AUDIT_LOG_VIEW')" to="/audit-logs" icon="history" label="Nhật ký kiểm toán" />
           <SidebarLink v-if="hasPermission('APPROVAL_TASK_VIEW')" to="/approvals" icon="checklist" label="Phê duyệt vượt ngưỡng" />
           <SidebarLink v-if="hasPermission('SALARY_VIEW')" to="/salary" icon="cash" label="Lương & Hoa hồng" />
           <SidebarLink v-if="hasPermission('EMPLOYEE_LOCATION_VIEW')" to="/locations" icon="map" label="Vị trí shipper" />
@@ -98,7 +100,7 @@
     <!-- ===== MAIN AREA ===== -->
     <div class="lg:pl-[248px] min-h-screen flex flex-col">
       <!-- Top bar (minimal) -->
-      <header class="sticky top-0 z-20 flex items-center justify-between gap-3 bg-white/80 backdrop-blur-sm border-b border-stone-200/60 px-4 sm:px-6 h-14">
+      <header class="sticky top-0 z-20 flex items-center justify-between gap-3 bg-white/80 backdrop-blur-sm border-b border-stone-200/60 px-4 sm:px-6 lg:px-8 h-14">
         <div class="flex items-center gap-3">
           <!-- Mobile hamburger -->
           <button
@@ -140,6 +142,7 @@
           </button>
 
           <router-link
+            v-if="hasPermission('PROFILE_VIEW')"
             to="/profile"
             class="p-2 text-stone-500 hover:text-stone-700 hover:bg-stone-100 rounded-md transition-colors"
             title="Hồ sơ"
@@ -152,7 +155,10 @@
       </header>
 
       <!-- Content -->
-      <main class="flex-1 px-4 sm:px-6 py-5 pb-24" :class="wide ? 'max-w-6xl' : 'max-w-5xl'">
+      <main
+        class="flex-1 w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 pb-24"
+        :class="wide ? 'max-w-[1600px]' : 'max-w-7xl'"
+      >
         <slot />
       </main>
     </div>
@@ -169,8 +175,10 @@ import BottomNav from './BottomNav.vue'
 import SidebarLink from './SidebarLink.vue'
 import SidebarGroup from './SidebarGroup.vue'
 import { logout } from '../../services/api.js'
-import { getName, getRole } from '../../stores/auth.js'
+import { getName, getRole, getRoleDisplayNames, getRoleNames, getUserId } from '../../stores/auth.js'
 import { notificationState, refreshUnreadCount } from '../../services/notificationService.js'
+import chatService from '../../services/chatService.js'
+import { subscribeTopic } from '../../services/websocketService.js'
 import { usePermissions } from '../../composables/usePermissions.js'
 
 const { hasPermission, hasAnyPermission } = usePermissions()
@@ -187,9 +195,43 @@ const route = useRoute()
 const router = useRouter()
 const sidebarOpen = ref(false)
 
+const RBAC_ROLE_LABELS = {
+  OWNER: 'Chủ cửa hàng',
+  ADMIN: 'Quản trị viên',
+  CSKH: 'Chăm sóc khách hàng',
+  SHIPPER: 'Nhân viên giao hàng',
+  ACCOUNTANT: 'Kế toán',
+  WAREHOUSE_MANAGER: 'Quản lý kho',
+  WAREHOUSE: 'Thủ kho',
+  CUSTOMER: 'Khách hàng'
+}
+
 const userName = computed(() => getName() || 'Nhân viên')
 const userRole = computed(() => getRole() || 'EMPLOYEE')
 const userRoleLabel = computed(() => {
+  const rbacRoles = getRoleNames()
+  const normalizedRoles = Array.isArray(rbacRoles)
+    ? rbacRoles.map(code => String(code || '').trim().toUpperCase().replace(/^ROLE_/, '')).filter(Boolean)
+    : []
+
+  if (normalizedRoles.includes('OWNER')) {
+    return RBAC_ROLE_LABELS.OWNER
+  }
+
+  // Ưu tiên tên hiển thị lấy trực tiếp từ DB (vai_tro_he_thong.ten) cho mọi vai trò động mới
+  const displayNames = getRoleDisplayNames()
+    .map(n => String(n || '').trim())
+    .filter(Boolean)
+  if (displayNames.length > 0) {
+    return displayNames.join(', ')
+  }
+
+  if (normalizedRoles.length > 0) {
+    return normalizedRoles
+      .map(code => RBAC_ROLE_LABELS[code] || code)
+      .join(', ')
+  }
+
   const r = userRole.value
   if (r === 'ADMIN' || r === 'ROLE_ADMIN') return 'Quản trị viên'
   if (r === 'EMPLOYEE' || r === 'ROLE_EMPLOYEE') return 'Nhân viên'
@@ -205,10 +247,12 @@ const PAGE_TITLES = {
   '/purchase-orders': 'Đặt hàng NCC',
   '/stocktakes': 'Kiểm kê',
   '/customers': 'Khách hàng',
+  '/cskh-chat': 'Hộp thư CSKH',
   '/debts': 'Sổ nợ',
   '/expenses': 'Chi phí',
   '/users': 'Nhân sự',
   '/roles': 'Vai trò & quyền',
+  '/audit-logs': 'Nhật ký kiểm toán',
   '/approvals': 'Phê duyệt vượt ngưỡng',
   '/inventory-history': 'Lịch sử biến động kho',
   '/goods-receipts': 'Phiếu nhận hàng GRN',
@@ -246,14 +290,45 @@ async function handleLogout() {
 watch(() => route.path, () => { sidebarOpen.value = false })
 
 let notificationTimer = null
+let unsubChatStaff = null
+const chatPendingCount = ref(0)
+
+async function refreshChatBadge() {
+  if (!hasPermission('CHAT_SUPPORT')) {
+    chatPendingCount.value = 0
+    return
+  }
+  try {
+    const list = await chatService.getStaffConversations()
+    chatPendingCount.value = (list || []).reduce((acc, c) => {
+      const unread = Number(c.unreadCount) || 0
+      if (unread > 0) return acc + unread
+      if (c.status === 'OPEN' && c.mode === 'WAITING_STAFF') return acc + 1
+      return acc
+    }, 0)
+  } catch {
+    // bỏ qua lỗi badge ngầm
+  }
+}
 
 onMounted(() => {
   refreshUnreadCount()
-  notificationTimer = setInterval(refreshUnreadCount, 60000)
+  refreshChatBadge()
+  notificationTimer = setInterval(() => {
+    refreshUnreadCount()
+    refreshChatBadge()
+  }, 60000)
+
+  if (hasPermission('CHAT_SUPPORT')) {
+    unsubChatStaff = subscribeTopic('/topic/chat/staff', () => {
+      refreshChatBadge()
+    }, getUserId())
+  }
 })
 
 onBeforeUnmount(() => {
   if (notificationTimer) clearInterval(notificationTimer)
+  if (unsubChatStaff) unsubChatStaff()
 })
 </script>
 

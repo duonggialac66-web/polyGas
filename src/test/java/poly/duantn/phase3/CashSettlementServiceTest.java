@@ -13,6 +13,7 @@ import poly.duantn.entity.enums.PaymentCollectionStatus;
 import poly.duantn.entity.enums.SettlementStatus;
 import poly.duantn.exception.BadRequestException;
 import poly.duantn.repository.CashSettlementRepository;
+import poly.duantn.repository.MonthlySalaryInputRepository;
 import poly.duantn.repository.PaymentRepository;
 import poly.duantn.repository.UserRepository;
 import poly.duantn.service.impl.CashSettlementServiceImpl;
@@ -35,6 +36,7 @@ class CashSettlementServiceTest {
     @Mock private CashSettlementRepository cashSettlementRepository;
     @Mock private PaymentRepository paymentRepository;
     @Mock private UserRepository userRepository;
+    @Mock private MonthlySalaryInputRepository monthlySalaryInputRepository;
 
     @InjectMocks private CashSettlementServiceImpl service;
 

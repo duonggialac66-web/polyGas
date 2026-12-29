@@ -13,6 +13,7 @@ import poly.duantn.service.AuthorizationService;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -74,6 +75,14 @@ public class AuthorizationServiceImpl implements AuthorizationService {
     }
 
     @Override
+    public Map<String, String> getRoleDisplayMap(UUID userId) {
+        if (userId == null) {
+            return Collections.emptyMap();
+        }
+        return resolve(userId).roleDisplayMap();
+    }
+
+    @Override
     public void invalidate(UUID userId) {
         if (userId != null) {
             cache.remove(userId);
@@ -94,20 +103,25 @@ public class AuthorizationServiceImpl implements AuthorizationService {
 
         List<UserRole> activeRoles = userRoleRepository.findActiveByUserId(userId, LocalDateTime.now());
         Set<String> roleCodes;
+        Map<String, String> roleDisplayMap;
         Set<PermissionCode> permissions;
 
         if (activeRoles == null || activeRoles.isEmpty()) {
             roleCodes = Collections.emptySet();
+            roleDisplayMap = Collections.emptyMap();
             permissions = Collections.emptySet();
         } else {
-            roleCodes = activeRoles.stream()
-                    .map(UserRole::getRole)
-                    .filter(java.util.Objects::nonNull)
-                    .map(role -> role.getCode())
-                    .filter(code -> code != null && !code.isBlank())
-                    .collect(Collectors.collectingAndThen(
-                            Collectors.toCollection(LinkedHashSet::new),
-                            Collections::unmodifiableSet));
+            Map<String, String> displayBuilder = new LinkedHashMap<>();
+            for (UserRole ur : activeRoles) {
+                if (ur.getRole() == null || ur.getRole().getCode() == null || ur.getRole().getCode().isBlank()) {
+                    continue;
+                }
+                String code = ur.getRole().getCode().trim();
+                String name = ur.getRole().getName();
+                displayBuilder.putIfAbsent(code, (name != null && !name.isBlank()) ? name.trim() : code);
+            }
+            roleDisplayMap = Collections.unmodifiableMap(displayBuilder);
+            roleCodes = Collections.unmodifiableSet(new LinkedHashSet<>(displayBuilder.keySet()));
 
             Set<UUID> roleIds = activeRoles.stream()
                     .map(UserRole::getRole)
@@ -129,7 +143,7 @@ public class AuthorizationServiceImpl implements AuthorizationService {
         }
 
         CachedPermissions resolved = new CachedPermissions(
-                permissions, roleCodes, nowMs + CACHE_TTL.toMillis());
+                permissions, roleCodes, roleDisplayMap, nowMs + CACHE_TTL.toMillis());
         cache.put(userId, resolved);
         log.debug("Đã nạp quyền cho user {}: {} quyền, {} vai trò",
                 userId, permissions.size(), roleCodes.size());
@@ -138,6 +152,7 @@ public class AuthorizationServiceImpl implements AuthorizationService {
 
     private record CachedPermissions(Set<PermissionCode> permissions,
                                      Set<String> roleCodes,
+                                     Map<String, String> roleDisplayMap,
                                      long expiresAtMs) {
     }
 }

@@ -94,7 +94,7 @@ public class SupplierCylinderController {
             value = {PermissionCode.CYLINDER_MOVEMENT_RECORD, PermissionCode.SUPPLIER_PAYMENT_RECORD},
             logical = RequirePermission.Logical.OR
     )
-    @Audit(action = "SUPPLIER_CYLINDER_RECORD", entity = "SupplierCylinderTransaction")
+    @Audit(action = "SUPPLIER_CYLINDER_TRANSACTION", entity = "SupplierCylinderTransaction")
     public ResponseEntity<ApiResponse<SupplierCylinderTransactionResponse>> recordTransaction(
             @PathVariable UUID supplierId,
             @Valid @RequestBody SupplierCylinderTransactionRequest request

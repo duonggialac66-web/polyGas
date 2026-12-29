@@ -39,6 +39,8 @@ const CylinderDebtView = () => import('../views/CylinderDebtView.vue')
 const SupplierInvoiceView = () => import('../views/SupplierInvoiceView.vue')
 const ApprovalsView = () => import('../views/ApprovalsView.vue')
 const RolesView = () => import('../views/RolesView.vue')
+const AuditLogsView = () => import('../views/AuditLogsView.vue')
+const CskhChatView = () => import('../views/CskhChatView.vue')
 
 function getRole() {
   return getAuthRole()
@@ -68,8 +70,8 @@ function homeForRole() {
   return { name: 'Notifications' }
 }
 
-// Vai trò được phép vào các màn hình nội bộ (không dành cho khách hàng)
-const STAFF_ROLES = ['OWNER', 'ROLE_OWNER', 'ADMIN', 'ROLE_ADMIN', 'EMPLOYEE', 'ROLE_EMPLOYEE']
+// Nhân viên nội bộ được kiểm soát hoàn toàn qua meta.permission (RBAC),
+// không còn dùng danh sách role legacy STAFF_ROLES.
 
 const routes = [
   // ===== PUBLIC ROUTES (không cần đăng nhập) =====
@@ -215,6 +217,12 @@ const routes = [
     meta: { title: 'Danh Bạ Khách Hàng - PolyGas', requiresAuth: true, permission: 'CUSTOMER_VIEW' }
   },
   {
+    path: '/cskh-chat',
+    name: 'CskhChat',
+    component: CskhChatView,
+    meta: { title: 'Hộp Thư CSKH - PolyGas Enterprise', requiresAuth: true, permission: 'CHAT_SUPPORT' }
+  },
+  {
     path: '/notifications',
     name: 'Notifications',
     component: NotificationView,
@@ -224,13 +232,13 @@ const routes = [
     path: '/locations',
     name: 'EmployeeLocations',
     component: EmployeeLocationView,
-    meta: { title: 'Bản Đồ Vị Trí Shipper - PolyGas Enterprise', requiresAuth: true, roles: STAFF_ROLES }
+    meta: { title: 'Bản Đồ Vị Trí Shipper - PolyGas Enterprise', requiresAuth: true, permission: 'EMPLOYEE_LOCATION_VIEW' }
   },
   {
     path: '/profile',
     name: 'Profile',
     component: ProfileView,
-    meta: { title: 'Hồ Sơ Cá Nhân - PolyGas Enterprise', requiresAuth: true, roles: STAFF_ROLES }
+    meta: { title: 'Hồ Sơ Cá Nhân - PolyGas Enterprise', requiresAuth: true, permission: 'PROFILE_VIEW' }
   },
   {
     path: '/debts',
@@ -285,6 +293,12 @@ const routes = [
     name: 'Roles',
     component: RolesView,
     meta: { title: 'Vai Trò & Danh Mục Quyền - PolyGas Enterprise', requiresAuth: true, permission: 'ROLE_VIEW' }
+  },
+  {
+    path: '/audit-logs',
+    name: 'AuditLogs',
+    component: AuditLogsView,
+    meta: { title: 'Nhật Ký Kiểm Toán - PolyGas Enterprise', requiresAuth: true, permission: 'AUDIT_LOG_VIEW' }
   },
   {
     path: '/admin/delivery-reports',

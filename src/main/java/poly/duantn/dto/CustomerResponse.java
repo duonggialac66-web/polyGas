@@ -22,6 +22,7 @@ public class CustomerResponse {
     private UUID userId;
     private String username;
     private String accountStatus;
+    private String lockReason;
     private String name;
     private String phone;
     private String address;

@@ -8,7 +8,6 @@ import org.springframework.transaction.annotation.Transactional;
 import poly.duantn.dto.*;
 import poly.duantn.entity.Customer;
 import poly.duantn.entity.User;
-import poly.duantn.entity.enums.CustomerTier;
 import poly.duantn.entity.enums.Role;
 import poly.duantn.entity.enums.UserStatus;
 import poly.duantn.exception.BadRequestException;
@@ -39,7 +38,6 @@ public class CustomerRegistrationServiceImpl implements CustomerRegistrationServ
         String username = request.getUsername().trim();
         String phone = request.getPhone().trim();
         String name = request.getName().trim();
-        CustomerTier tier = request.resolveTier();
 
         if (userRepository.existsByUsername(username)) {
             throw new BadRequestException("Tên đăng nhập '" + username + "' đã tồn tại");
@@ -73,7 +71,6 @@ public class CustomerRegistrationServiceImpl implements CustomerRegistrationServ
             customer.setAddress(request.getAddress().trim());
             if (request.getLatitude() != null) customer.setLatitude(request.getLatitude());
             if (request.getLongitude() != null) customer.setLongitude(request.getLongitude());
-            customer.setCustomerTier(tier.name());
             if (request.getNotes() != null) customer.setNotes(request.getNotes());
         } else {
             String uniqueNameHash = resolveUniqueNameHash(name, phone);
@@ -84,7 +81,6 @@ public class CustomerRegistrationServiceImpl implements CustomerRegistrationServ
                     .address(request.getAddress().trim())
                     .latitude(request.getLatitude())
                     .longitude(request.getLongitude())
-                    .customerTier(tier.name())
                     .owedEmptyQty(0)
                     .notes(request.getNotes())
                     .nameHash(uniqueNameHash)
@@ -117,8 +113,8 @@ public class CustomerRegistrationServiceImpl implements CustomerRegistrationServ
                 .updatedAt(savedCustomer.getUpdatedAt())
                 .build();
 
-        log.info("Đã đăng ký tài khoản Khách hàng mới: username={}, customerId={}, tier={}",
-                savedUser.getUsername(), savedCustomer.getId(), tier.name());
+        log.info("Đã đăng ký tài khoản Khách hàng mới: username={}, customerId={}",
+                savedUser.getUsername(), savedCustomer.getId());
 
         return CustomerRegisterResponse.builder()
                 .token(token)

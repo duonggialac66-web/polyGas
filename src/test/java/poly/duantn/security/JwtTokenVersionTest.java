@@ -27,6 +27,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -153,7 +154,9 @@ class JwtTokenVersionTest {
                 .collect(java.util.stream.Collectors.toSet());
         assertTrue(authorities.contains("PERM_DELIVERY_RESULT_UPDATE"));
         assertTrue(authorities.contains("PERM_PAYMENT_RECORD"));
-        assertTrue(authorities.contains("ROLE_EMPLOYEE"), "Giữ role legacy từ token");
+        assertTrue(authorities.contains("ROLE_SHIPPER"));
+        assertFalse(authorities.contains("ROLE_EMPLOYEE"),
+                "Quyền lấy duy nhất từ RBAC DB, không trộn role legacy từ token khi đã có quyền RBAC");
     }
 
     @Test

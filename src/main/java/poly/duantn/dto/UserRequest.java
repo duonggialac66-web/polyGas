@@ -25,6 +25,7 @@ public class UserRequest {
     private String phone;
     private LocalDate startDate;
     private UserStatus status;
+    private String lockReason;
     private Double baseSalary;
     private String avatarUrl;
 }

@@ -55,7 +55,7 @@ public class DebtController {
      */
     @PostMapping("/{reportId}/pay")
     @RequirePermission(PermissionCode.PAYMENT_RECORD)
-    @Audit(action = "DEBT_PAY", entity = "DeliveryReport")
+    @Audit(action = "DEBT_PAYMENT_RECORD", entity = "Debt")
     public ResponseEntity<ApiResponse<DebtResponse>> payDebt(
             @PathVariable UUID reportId,
             @Valid @RequestBody PayDebtRequest request

@@ -54,6 +54,16 @@ public class User {
     @Builder.Default
     private UserStatus status = UserStatus.ACTIVE;
 
+    @Column(name = "ly_do_khoa", columnDefinition = "NVARCHAR(500)")
+    private String lockReason;
+
+    @Column(name = "so_lan_sai_mk")
+    @Builder.Default
+    private Integer failedLoginAttempts = 0;
+
+    @Column(name = "khoa_den_luc")
+    private LocalDateTime lockedUntil;
+
     @Column(name = "luong_co_ban", nullable = false)
     @Builder.Default
     private Double baseSalary = 0.0;
@@ -90,6 +100,9 @@ public class User {
         }
         if (this.tokenVersion == null) {
             this.tokenVersion = 0;
+        }
+        if (this.failedLoginAttempts == null) {
+            this.failedLoginAttempts = 0;
         }
     }
 

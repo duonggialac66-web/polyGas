@@ -30,6 +30,7 @@ import poly.duantn.repository.UserRepository;
 import poly.duantn.service.CustomerRegistrationService;
 import poly.duantn.service.PublicCatalogService;
 
+import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.Optional;
 import java.util.UUID;
@@ -127,15 +128,19 @@ public class AuthCookieSecurityTest {
     @Test
     @DisplayName("TC-COOKIE-03: /login, /register-customer, /public/customers/register set cookie; /logout và /change-password xóa cookie")
     void testAuthAndPublicEndpointsSetAndClearCookie() {
-        User admin = User.builder().id(UUID.randomUUID()).username("admin").name("Admin").password("encoded").role(Role.ADMIN).status(UserStatus.ACTIVE).build();
+        UUID adminId = UUID.randomUUID();
+        User admin = User.builder().id(adminId).username("admin").name("Admin").password("encoded").role(Role.ADMIN).status(UserStatus.ACTIVE).build();
         when(userRepository.findByUsername("admin")).thenReturn(Optional.of(admin));
         when(passwordEncoder.matches("123456", "encoded")).thenReturn(true);
+        when(authorizationService.getRoleCodes(adminId)).thenReturn(java.util.Set.of("WAREHOUSE_MANAGER"));
+        when(authorizationService.getRoleDisplayMap(adminId)).thenReturn(java.util.Map.of("WAREHOUSE_MANAGER", "Quản lý kho"));
 
         LoginRequest loginReq = new LoginRequest();
         loginReq.setUsername("admin");
         loginReq.setPassword("123456");
         ResponseEntity<ApiResponse<LoginResponse>> loginRes = authController.login(loginReq);
         assertEquals(HttpStatus.OK, loginRes.getStatusCode());
+        assertEquals(java.util.List.of("Quản lý kho"), loginRes.getBody().getData().getRoleDisplayNames());
         String loginSetCookie = loginRes.getHeaders().getFirst(HttpHeaders.SET_COOKIE);
         assertNotNull(loginSetCookie);
         assertTrue(loginSetCookie.contains("access_token="));
@@ -182,5 +187,98 @@ public class AuthCookieSecurityTest {
         assertFalse(cors.getAllowedOrigins().contains("*"));
         assertEquals("http://localhost:5173", cors.checkOrigin("http://localhost:5173"));
         assertNull(cors.checkOrigin("https://evil.example.com"));
+    }
+
+    @Test
+    @DisplayName("TC-COOKIE-05: /login trả đúng lý do tạm khóa khi đúng mật khẩu, không lộ lý do khi sai mật khẩu")
+    void testLoginInactiveAccountReturnsLockReasonOnlyWithValidPassword() {
+        User lockedWithReason = User.builder()
+                .id(UUID.randomUUID())
+                .username("shipper02")
+                .password("encoded")
+                .role(Role.EMPLOYEE)
+                .status(UserStatus.INACTIVE)
+                .lockReason("Nghỉ việc từ 23/12/2026")
+                .build();
+        when(userRepository.findByUsername("shipper02")).thenReturn(Optional.of(lockedWithReason));
+        when(passwordEncoder.matches("wrongpw", "encoded")).thenReturn(false);
+        when(passwordEncoder.matches("123456", "encoded")).thenReturn(true);
+
+        LoginRequest wrongPw = new LoginRequest();
+        wrongPw.setUsername("shipper02");
+        wrongPw.setPassword("wrongpw");
+        ResponseEntity<ApiResponse<LoginResponse>> wrongRes = authController.login(wrongPw);
+        assertEquals(HttpStatus.UNAUTHORIZED, wrongRes.getStatusCode());
+        assertEquals("Tên đăng nhập hoặc mật khẩu không chính xác. Còn 4 lần thử.", wrongRes.getBody().getMessage());
+        assertFalse(wrongRes.getBody().getMessage().contains("Nghỉ việc"));
+
+        LoginRequest rightPw = new LoginRequest();
+        rightPw.setUsername("shipper02");
+        rightPw.setPassword("123456");
+        ResponseEntity<ApiResponse<LoginResponse>> lockedRes = authController.login(rightPw);
+        assertEquals(HttpStatus.FORBIDDEN, lockedRes.getStatusCode());
+        assertEquals("Tài khoản đã bị tạm khóa. Lý do: Nghỉ việc từ 23/12/2026", lockedRes.getBody().getMessage());
+
+        lockedWithReason.setLockReason("   ");
+        ResponseEntity<ApiResponse<LoginResponse>> lockedNoReasonRes = authController.login(rightPw);
+        assertEquals(HttpStatus.FORBIDDEN, lockedNoReasonRes.getStatusCode());
+        assertEquals("Tài khoản đã bị tạm khóa. Vui lòng liên hệ quản trị viên.", lockedNoReasonRes.getBody().getMessage());
+    }
+
+    @Test
+    @DisplayName("TC-COOKIE-06: Sai mật khẩu 5 lần tạm khóa 15 phút (giữ status ACTIVE), hết hạn tự đăng nhập lại được và reset bộ đếm")
+    void testBruteForceProtectionLocksTemporarilyAndResetsOnSuccess() {
+        User admin = User.builder()
+                .id(UUID.randomUUID())
+                .username("admin")
+                .name("Quản trị viên")
+                .password("encoded")
+                .role(Role.ADMIN)
+                .status(UserStatus.ACTIVE)
+                .failedLoginAttempts(0)
+                .build();
+        when(userRepository.findByUsername("admin")).thenReturn(Optional.of(admin));
+        when(passwordEncoder.matches("wrongpw", "encoded")).thenReturn(false);
+        when(passwordEncoder.matches("123456", "encoded")).thenReturn(true);
+
+        LoginRequest wrongReq = new LoginRequest();
+        wrongReq.setUsername("admin");
+        wrongReq.setPassword("wrongpw");
+
+        // Sai lần 1..4 -> 401 kèm số lần còn lại (4 -> 1)
+        for (int attempt = 1; attempt <= 4; attempt++) {
+            ResponseEntity<ApiResponse<LoginResponse>> res = authController.login(wrongReq);
+            assertEquals(HttpStatus.UNAUTHORIZED, res.getStatusCode());
+            assertEquals(
+                    "Tên đăng nhập hoặc mật khẩu không chính xác. Còn " + (5 - attempt) + " lần thử.",
+                    res.getBody().getMessage());
+            assertEquals(attempt, admin.getFailedLoginAttempts());
+            assertNull(admin.getLockedUntil());
+        }
+
+        // Sai lần 5 -> 423 Locked 15 phút, KHÔNG đổi status sang INACTIVE
+        ResponseEntity<ApiResponse<LoginResponse>> fifthRes = authController.login(wrongReq);
+        assertEquals(HttpStatus.LOCKED, fifthRes.getStatusCode());
+        assertTrue(fifthRes.getBody().getMessage().contains("15 phút"));
+        assertEquals(UserStatus.ACTIVE, admin.getStatus());
+        assertEquals(0, admin.getFailedLoginAttempts());
+        assertNotNull(admin.getLockedUntil());
+        assertTrue(admin.getLockedUntil().isAfter(LocalDateTime.now().plusMinutes(14)));
+
+        // Trong thời gian đang khóa, dù nhập đúng mật khẩu vẫn bị chặn 423
+        LoginRequest rightReq = new LoginRequest();
+        rightReq.setUsername("admin");
+        rightReq.setPassword("123456");
+        ResponseEntity<ApiResponse<LoginResponse>> blockedRightRes = authController.login(rightReq);
+        assertEquals(HttpStatus.LOCKED, blockedRightRes.getStatusCode());
+        assertTrue(blockedRightRes.getBody().getMessage().contains("thử lại sau"));
+
+        // Hết 15 phút (lockedUntil ở quá khứ) + nhập đúng mật khẩu -> đăng nhập thành công & reset bộ đếm
+        admin.setLockedUntil(LocalDateTime.now().minusMinutes(1));
+        admin.setFailedLoginAttempts(2);
+        ResponseEntity<ApiResponse<LoginResponse>> unlockedRes = authController.login(rightReq);
+        assertEquals(HttpStatus.OK, unlockedRes.getStatusCode());
+        assertEquals(0, admin.getFailedLoginAttempts());
+        assertNull(admin.getLockedUntil());
     }
 }

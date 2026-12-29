@@ -3,13 +3,20 @@ package poly.duantn.controller;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
+import poly.duantn.aspect.Audit;
 import poly.duantn.dto.ApiResponse;
 import poly.duantn.dto.RoleResponse;
 import poly.duantn.entity.RoleDefinition;
 import poly.duantn.entity.User;
 import poly.duantn.entity.UserRole;
 import poly.duantn.entity.enums.PermissionCode;
+import poly.duantn.entity.enums.Role;
+import poly.duantn.entity.enums.UserStatus;
+import poly.duantn.exception.BadRequestException;
 import poly.duantn.exception.ResourceNotFoundException;
 import poly.duantn.repository.RoleDefinitionRepository;
 import poly.duantn.repository.RolePermissionRepository;
@@ -18,6 +25,7 @@ import poly.duantn.repository.UserRoleRepository;
 import poly.duantn.security.RequirePermission;
 import poly.duantn.service.AuthorizationService;
 import poly.duantn.service.PermissionBroadcastService;
+import poly.duantn.service.UserService;
 
 import java.time.LocalDateTime;
 import java.util.*;
@@ -39,6 +47,7 @@ public class UserRoleUpdateController {
     private final RolePermissionRepository rolePermissionRepository;
     private final AuthorizationService authorizationService;
     private final PermissionBroadcastService permissionBroadcastService;
+    private final UserService userService;
 
     /**
      * Get user's assigned roles (UserRole table)
@@ -78,9 +87,12 @@ public class UserRoleUpdateController {
      */
     @PutMapping("/{userId}/roles")
     @RequirePermission(PermissionCode.ROLE_ASSIGN)
+    @Audit(action = "USER_ROLE_UPDATE", entity = "UserRole")
+    @Transactional
     public ResponseEntity<ApiResponse<Void>> updateUserRoles(
             @PathVariable UUID userId,
-            @RequestBody Map<String, Object> payload
+            @RequestBody Map<String, Object> payload,
+            Authentication authentication
     ) {
         @SuppressWarnings("unchecked")
         List<String> roleIds = (List<String>) payload.get("roleIds");
@@ -91,6 +103,9 @@ public class UserRoleUpdateController {
 
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Người dùng", "id", userId));
+        if (user.getRole() == Role.CUSTOMER) {
+            throw new BadRequestException("Tài khoản khách hàng (CUSTOMER) được quản lý riêng, không gán vai trò nhân viên");
+        }
 
         // Get current active roles
         List<UserRole> currentRoles = userRoleRepository.findActiveByUserId(userId, LocalDateTime.now());
@@ -110,6 +125,40 @@ public class UserRoleUpdateController {
         // Find roles to add (in new but not in current)
         Set<UUID> toAdd = new HashSet<>(newRoleIds);
         toAdd.removeAll(currentRoleIds);
+
+        boolean callerIsOwner = isOwner(authentication);
+        boolean targetIsOwner = isOwnerUser(user, currentRoles);
+        if (targetIsOwner && !callerIsOwner) {
+            throw new AccessDeniedException("Chỉ chủ hệ thống (OWNER) mới có quyền thay đổi vai trò của tài khoản OWNER");
+        }
+
+        // Kiểm tra guard BR-024 trước khi thay đổi
+        for (UserRole ur : currentRoles) {
+            if (toRevoke.contains(ur.getRole().getId()) && "OWNER".equals(ur.getRole().getCode())) {
+                if (!callerIsOwner) {
+                    throw new AccessDeniedException("Chỉ chủ hệ thống (OWNER) mới có quyền thu hồi vai trò OWNER");
+                }
+                long activeOwners = userRoleRepository.countActiveByRoleId(ur.getRole().getId());
+                if (activeOwners <= 1) {
+                    throw new BadRequestException("Không thể thu hồi vai trò của chủ hệ thống (OWNER) cuối cùng");
+                }
+            }
+        }
+        for (UUID roleId : toAdd) {
+            RoleDefinition targetRole = roleDefinitionRepository.findById(roleId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Vai trò", "id", roleId));
+            if ("CUSTOMER".equals(targetRole.getCode())) {
+                throw new BadRequestException("Không thể gán vai trò CUSTOMER cho nhân sự nội bộ");
+            }
+            if ("OWNER".equals(targetRole.getCode())) {
+                if (!callerIsOwner) {
+                    throw new AccessDeniedException("Chỉ chủ hệ thống (OWNER) mới có quyền cấp vai trò OWNER");
+                }
+                if (hasOtherActiveOwner(userId, targetRole.getId(), currentRoles)) {
+                    throw new BadRequestException("Hệ thống chỉ cho phép duy nhất 1 tài khoản Chủ cửa hàng (OWNER).");
+                }
+            }
+        }
 
         log.info("User {} role update: current={}, new={}, toRevoke={}, toAdd={}", 
                 userId, currentRoleIds.size(), newRoleIds.size(), toRevoke.size(), toAdd.size());
@@ -138,11 +187,55 @@ public class UserRoleUpdateController {
             log.info("Assigned role {} to user {}", role.getCode(), userId);
         }
 
-        // Clear cache and broadcast update
+        // Clear cache, vô hiệu hóa phiên cũ nếu thay đổi vai trò và broadcast real-time
         authorizationService.invalidate(userId);
+        if (!toRevoke.isEmpty() || !toAdd.isEmpty()) {
+            userService.revokeSessions(userId);
+        }
         permissionBroadcastService.broadcastPermissionUpdate(userId);
 
         log.info("✅ Đã cập nhật vai trò cho user {} - Broadcasted WebSocket update", userId);
         return ResponseEntity.ok(ApiResponse.ok(null, "Cập nhật vai trò thành công"));
+    }
+
+    private boolean isOwnerUser(User user, List<UserRole> currentRoles) {
+        if (user == null) {
+            return false;
+        }
+        if (user.getRole() == Role.OWNER) {
+            return true;
+        }
+        if (currentRoles != null && currentRoles.stream()
+                .anyMatch(ur -> ur.getRole() != null && "OWNER".equals(ur.getRole().getCode()))) {
+            return true;
+        }
+        if (authorizationService != null && user.getId() != null) {
+            Set<String> codes = authorizationService.getRoleCodes(user.getId());
+            return codes != null && codes.contains("OWNER");
+        }
+        return false;
+    }
+
+    private boolean hasOtherActiveOwner(UUID targetUserId, UUID ownerRoleId, List<UserRole> currentRoles) {
+        LocalDateTime now = LocalDateTime.now();
+        List<UUID> activeRbacOwners = userRoleRepository.findActiveUserIdsByRoleCode("OWNER", now);
+        if (activeRbacOwners != null && activeRbacOwners.stream().anyMatch(id -> !id.equals(targetUserId))) {
+            return true;
+        }
+        boolean targetAlreadyHasRbacOwner = currentRoles != null && currentRoles.stream()
+                .anyMatch(ur -> ur.getRole() != null && "OWNER".equals(ur.getRole().getCode()));
+        if (!targetAlreadyHasRbacOwner && ownerRoleId != null && userRoleRepository.countActiveByRoleId(ownerRoleId) > 0) {
+            return true;
+        }
+        List<User> legacyOwners = userRepository.findByRole(Role.OWNER);
+        return legacyOwners != null && legacyOwners.stream()
+                .anyMatch(u -> u.getStatus() == UserStatus.ACTIVE
+                        && u.getId() != null
+                        && !u.getId().equals(targetUserId));
+    }
+
+    private boolean isOwner(Authentication authentication) {
+        return authentication != null && authentication.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_OWNER".equals(a.getAuthority()) || "OWNER".equals(a.getAuthority()));
     }
 }
