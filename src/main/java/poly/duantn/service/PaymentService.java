@@ -1,5 +1,6 @@
 package poly.duantn.service;
 
+import poly.duantn.entity.DeliveryReport;
 import poly.duantn.entity.Payment;
 import poly.duantn.entity.enums.PaymentMethod;
 
@@ -18,6 +19,14 @@ public interface PaymentService {
     Payment recordCollection(UUID orderId, Double amount, PaymentMethod method,
                              String referenceNumber, String note, String username,
                              String idempotencyKey);
+
+    /**
+     * Ghi nhận thanh toán cho phiếu giao gas trực tiếp (không có CustomerOrderEntity).
+     * Bắt buộc có idempotencyKey để chống tạo trùng.
+     */
+    Payment recordDeliveryReportCollection(DeliveryReport deliveryReport, Double amount, PaymentMethod method,
+                                           String referenceNumber, String note, String username,
+                                           String idempotencyKey);
 
     /**
      * Shipper nộp tiền về quỹ. Chuyển trạng thái COLLECTED_BY_SHIPPER → SUBMITTED.

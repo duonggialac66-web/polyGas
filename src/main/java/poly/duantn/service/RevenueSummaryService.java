@@ -52,6 +52,16 @@ public class RevenueSummaryService {
         log.info("Recording cash settlement revenue: date={}, employee={}, revenue={}, expenses={}", 
                  settlementDate, employee.getUsername(), totalRevenue, totalExpenses);
 
+        if (settlementId != null) {
+            java.util.List<RevenueRecord> existing = revenueRecordRepository
+                    .findBySourceTypeAndSourceId("CASH_SETTLEMENT", settlementId);
+            if (!existing.isEmpty()) {
+                log.info("[Revenue] Phiếu đối soát {} đã được ghi nhận doanh thu trước đó (recordId={}), bỏ qua",
+                        settlementId, existing.get(0).getId());
+                return existing.get(0);
+            }
+        }
+
         // 1. Create revenue record
         BigDecimal netRevenue = totalRevenue.subtract(totalExpenses);
         

@@ -4,7 +4,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import poly.duantn.entity.Customer;
 import poly.duantn.entity.CustomerOrderEntity;
+import poly.duantn.entity.DeliveryReport;
 import poly.duantn.entity.Payment;
 import poly.duantn.entity.User;
 import poly.duantn.entity.enums.PaymentCollectionStatus;
@@ -43,14 +45,46 @@ public class PaymentServiceImpl implements PaymentService {
         if (orderId == null) {
             throw new BadRequestException("Vui lòng chọn đơn hàng cần ghi nhận thanh toán");
         }
+        String fallbackKey = "PAYMENT:ORDER:" + orderId + ":"
+                + String.format("%.0f", amount != null ? amount : 0.0) + ":" + System.currentTimeMillis();
+        return saveCollection(amount, method, referenceNumber, note, username, idempotencyKey, fallbackKey,
+                key -> {
+                    CustomerOrderEntity order = customerOrderRepository.findById(orderId)
+                            .orElseThrow(() -> new ResourceNotFoundException("Đơn đặt hàng", "id", orderId));
+                    return new CollectionTarget(order, order.getCustomer(), null, "đơn " + order.getOrderCode());
+                });
+    }
+
+    @Override
+    @Transactional
+    public Payment recordDeliveryReportCollection(DeliveryReport deliveryReport, Double amount, PaymentMethod method,
+                                                  String referenceNumber, String note, String username,
+                                                  String idempotencyKey) {
+        if (deliveryReport == null || deliveryReport.getId() == null) {
+            throw new BadRequestException("Phiếu giao hàng không hợp lệ để ghi nhận thanh toán");
+        }
+        String fallbackKey = "PAYMENT:DELIVERY_REPORT:" + deliveryReport.getId() + ":"
+                + (method != null ? method.name() : PaymentMethod.CASH.name());
+        return saveCollection(amount, method, referenceNumber, note, username, idempotencyKey, fallbackKey,
+                key -> new CollectionTarget(null, deliveryReport.getCustomer(), deliveryReport,
+                        "phiếu giao " + deliveryReport.getId()));
+    }
+
+    private Payment saveCollection(Double amount,
+                                   PaymentMethod method,
+                                   String referenceNumber,
+                                   String note,
+                                   String username,
+                                   String idempotencyKey,
+                                   String fallbackKey,
+                                   java.util.function.Function<String, CollectionTarget> targetResolver) {
         if (amount == null || amount <= 0) {
             throw new BadRequestException("Số tiền thu phải lớn hơn 0");
         }
 
         String key = (idempotencyKey != null && !idempotencyKey.isBlank())
                 ? idempotencyKey.trim()
-                : "PAYMENT:ORDER:" + orderId + ":"
-                    + String.format("%.0f", amount) + ":" + System.currentTimeMillis();
+                : fallbackKey;
 
         if (paymentRepository.existsByIdempotencyKey(key)) {
             log.info("[Payment] Giao dịch trùng key '{}', trả kết quả cũ", key);
@@ -58,17 +92,21 @@ public class PaymentServiceImpl implements PaymentService {
                     .orElseThrow(() -> new ResourceNotFoundException("Thanh toán", "idempotencyKey", key));
         }
 
-        CustomerOrderEntity order = customerOrderRepository.findById(orderId)
-                .orElseThrow(() -> new ResourceNotFoundException("Đơn đặt hàng", "id", orderId));
-
+        CollectionTarget target = targetResolver.apply(key);
         User collector = resolveUser(username);
+        PaymentMethod resolvedMethod = method != null ? method : PaymentMethod.CASH;
+        // Chuyển khoản vào thẳng tài khoản cửa hàng nên đánh dấu SUBMITTED (không giữ COD tiền mặt)
+        PaymentCollectionStatus initialStatus = resolvedMethod == PaymentMethod.TRANSFER
+                ? PaymentCollectionStatus.SUBMITTED
+                : PaymentCollectionStatus.COLLECTED_BY_SHIPPER;
 
         Payment payment = Payment.builder()
-                .customerOrder(order)
-                .customer(order.getCustomer())
+                .customerOrder(target.order())
+                .customer(target.customer())
+                .deliveryReport(target.deliveryReport())
                 .amount(amount)
-                .method(method != null ? method : PaymentMethod.CASH)
-                .collectionStatus(PaymentCollectionStatus.COLLECTED_BY_SHIPPER)
+                .method(resolvedMethod)
+                .collectionStatus(initialStatus)
                 .collectedBy(collector)
                 .collectedAt(LocalDateTime.now())
                 .referenceNumber(referenceNumber)
@@ -77,9 +115,13 @@ public class PaymentServiceImpl implements PaymentService {
                 .build();
 
         Payment saved = paymentRepository.save(payment);
-        log.info("[Payment] Ghi nhận thu {} đ cho đơn {} bởi {} (key={})",
-                amount, order.getOrderCode(), username, key);
+        log.info("[Payment] Ghi nhận thu {} đ ({}) cho {} bởi {} (key={})",
+                amount, resolvedMethod, target.logLabel(), username, key);
         return saved;
+    }
+
+    private record CollectionTarget(CustomerOrderEntity order, Customer customer,
+                                    DeliveryReport deliveryReport, String logLabel) {
     }
 
     @Override

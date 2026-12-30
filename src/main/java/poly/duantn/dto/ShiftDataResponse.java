@@ -26,7 +26,10 @@ public class ShiftDataResponse {
     
     // Delivery data
     private Integer deliveryCount;
+    /** Tổng tiền mặt thực thu shipper giữ trong ca (tính vào tiền phải nộp) */
     private BigDecimal totalCollected;
+    /** Tổng tiền khách chuyển khoản trong ca (hiển thị riêng để đối chiếu, không cộng vào tiền mặt phải nộp) */
+    private BigDecimal totalTransfer;
     private List<DeliveryItem> deliveries;
     
     // Expense data
@@ -48,6 +51,8 @@ public class ShiftDataResponse {
         private BigDecimal unitPrice;
         private BigDecimal total;
         private BigDecimal amountCollected;
+        private BigDecimal cashCollected;
+        private BigDecimal transferCollected;
         private String customerName;
         private String deliveryTime;
     }

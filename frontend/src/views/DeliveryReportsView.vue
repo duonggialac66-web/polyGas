@@ -317,56 +317,70 @@
             </div>
           </div>
 
-          <!-- Payment Status -->
-          <div>
-            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Trạng thái thanh toán *</label>
-            <div class="grid grid-cols-3 gap-2">
-              <button
-                v-for="ps in paymentOptions"
-                :key="ps.value"
-                @click="selectPaymentStatus(ps.value)"
-                class="px-2 py-2 rounded-lg border text-xs font-semibold transition-colors text-center"
-                :class="createModal.form.paymentStatus === ps.value
-                  ? ps.activeClass
-                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'"
-              >
-                {{ ps.label }}
-              </button>
+          <!-- Thanh toán: tách riêng Tiền mặt + Chuyển khoản thực nhận -->
+          <div class="space-y-3">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                  Tiền mặt thực nhận
+                </label>
+                <input
+                  v-model.number="createModal.form.cashReceived"
+                  @input="paymentTouched = true"
+                  type="number"
+                  min="0"
+                  class="w-full px-3 py-2 border rounded-lg text-sm font-mono focus:outline-none focus:border-slate-800"
+                  :class="createModal.errors.actualReceived ? 'border-rose-400 bg-rose-50' : 'border-slate-300'"
+                  placeholder="Số tiền khách đưa"
+                />
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                  Chuyển khoản thực nhận
+                </label>
+                <input
+                  v-model.number="createModal.form.transferReceived"
+                  @input="paymentTouched = true"
+                  type="number"
+                  min="0"
+                  class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono focus:outline-none focus:border-slate-800"
+                  placeholder="Số tiền trên biên lai"
+                />
+              </div>
             </div>
-          </div>
 
-          <!-- Actual Received (only for PAID) -->
-          <div v-if="createModal.form.paymentStatus === 'PAID'">
-            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Số tiền thực nhận *</label>
-            <input
-              v-model.number="createModal.form.actualReceived"
-              @input="actualReceivedTouched = true"
-              type="number"
-              min="0"
-              class="w-full px-3 py-2 border rounded-lg text-sm font-mono focus:outline-none focus:border-slate-800"
-              :class="createModal.errors.actualReceived ? 'border-rose-400 bg-rose-50' : 'border-slate-300'"
-              placeholder="Nhập số tiền thu được"
-            />
-            <p v-if="createModal.errors.actualReceived" class="text-[11px] text-rose-600 mt-1 font-semibold">
-              {{ createModal.errors.actualReceived }}
-            </p>
-            <p class="text-[10px] text-slate-500 mt-1">
-              Tổng đơn: {{ formatCurrency(computedTotal) }}
-            </p>
-          </div>
+            <!-- Hệ thống tự tính trạng thái thanh toán theo số thực nhận -->
+            <div class="rounded-lg border p-3 text-xs" :class="paymentPreview.borderClass">
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <span class="font-semibold" :class="paymentPreview.textClass">{{ paymentPreview.statusLabel }}</span>
+                <span class="text-slate-500">
+                  Thành tiền: <span class="font-mono font-bold text-slate-900">{{ formatCurrency(computedTotal) }}</span>
+                </span>
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-2 text-[11px] text-slate-600">
+                <div>Tiền mặt: <span class="font-mono font-semibold">{{ formatCurrency(paymentPreview.cashReceived) }}</span></div>
+                <div>Chuyển khoản: <span class="font-mono font-semibold">{{ formatCurrency(paymentPreview.transferReceived) }}</span></div>
+                <div v-if="paymentPreview.foreignExtra > 0">Bù vỏ lạ: <span class="font-mono font-semibold">{{ formatCurrency(paymentPreview.foreignExtra) }}</span></div>
+                <div>Đã thu: <span class="font-mono font-semibold text-emerald-700">{{ formatCurrency(paymentPreview.totalReceived) }}</span></div>
+                <div :class="paymentPreview.remainingDebt > 0 ? 'text-rose-600 font-semibold' : 'text-emerald-600'">
+                  Còn nợ: <span class="font-mono">{{ formatCurrency(paymentPreview.remainingDebt) }}</span>
+                </div>
+              </div>
+            </div>
 
-          <!-- Info for DEBT/TRANSFER -->
-          <div v-if="createModal.form.paymentStatus === 'DEBT'" class="bg-rose-50 border border-rose-200 rounded-lg p-3">
-            <p class="text-xs text-rose-700 font-semibold">Ghi nợ: Khách chưa thanh toán. Thực nhận = 0.</p>
-            <p class="text-[10px] text-rose-600 mt-1">Khoản nợ sẽ được ghi vào sổ công nợ để thu hồi sau.</p>
-          </div>
-          <div v-if="createModal.form.paymentStatus === 'TRANSFER'" class="bg-blue-50 border border-blue-200 rounded-lg p-3">
-            <p class="text-xs text-blue-700 font-semibold">Chuyển khoản: Yêu cầu upload biên lai để admin đối soát.</p>
-            <p class="text-[10px] text-blue-600 mt-1">Thực nhận = 0 cho đến khi admin xác nhận chuyển khoản.</p>
+            <p v-if="paymentPreview.overpay || createModal.errors.actualReceived" class="text-[11px] text-rose-600 font-semibold">
+              {{ createModal.errors.actualReceived || 'Tổng tiền mặt + chuyển khoản không được lớn hơn thành tiền.' }}
+            </p>
+            <p v-else-if="paymentPreview.transferReceived > 0" class="text-[10px] text-blue-600">
+              Chuyển khoản được đối chiếu riêng khi kết ca; phần tiền mặt tính vào quỹ COD shipper giữ.
+            </p>
+            <p v-else class="text-[10px] text-slate-500">
+              Thu đủ → Đã thu tiền, thu thiếu → tự ghi nợ phần còn lại.
+            </p>
           </div>
 
           <!-- Biên lai chuyển khoản: upload ảnh hoặc chụp webcam -->
-          <div v-if="createModal.form.paymentStatus === 'TRANSFER'">
+          <div v-if="paymentPreview.transferReceived > 0">
             <ReceiptUpload v-model="createModal.form.receiptUrl" label="Biên lai chuyển khoản" />
           </div>
 
@@ -375,6 +389,7 @@
             <div class="flex items-center justify-between mb-1.5">
               <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500">Thu vỏ (theo loại)</label>
               <button
+                type="button"
                 @click="addShellReturn"
                 class="text-[10px] font-semibold text-blue-600 hover:text-blue-800"
               >
@@ -392,6 +407,7 @@
               <div class="flex items-center gap-2">
                 <select
                   v-model="shell.inventoryId"
+                  @change="onShellTypeChange(shell)"
                   class="flex-1 px-2 py-1.5 border border-slate-300 rounded-lg text-xs focus:outline-none focus:border-slate-800"
                 >
                   <option value="" disabled>Chọn loại vỏ</option>
@@ -402,8 +418,12 @@
                   >
                     {{ inv.containerType }}
                   </option>
+                  <option value="FOREIGN">
+                    🔄 Vỏ lạ (không có trong hệ thống)
+                  </option>
                 </select>
                 <button
+                  type="button"
                   @click="removeShellReturn(idx)"
                   class="p-1 text-slate-400 hover:text-rose-500 transition-colors"
                   title="Xóa"
@@ -430,7 +450,25 @@
                   placeholder="Hỏng"
                   title="Vỏ hỏng"
                 />
+                <div v-if="shell.isForeign" class="flex items-center gap-1">
+                  <input
+                    v-model.number="shell.extraAmount"
+                    type="number"
+                    min="0"
+                    class="w-24 px-2 py-1.5 border border-amber-300 bg-amber-50 rounded-lg text-xs text-center focus:outline-none focus:border-amber-600"
+                    placeholder="Tiền bù"
+                    title="Tiền bù vỏ lạ (admin báo)"
+                  />
+                  <span class="text-[10px] text-amber-600">₫ bù</span>
+                </div>
               </div>
+              <div v-if="shell.isForeign" class="text-[10px] text-amber-600 mt-1 italic">
+                ⚠️ Vỏ lạ cần gọi admin báo bù tiền trước khi thu
+              </div>
+            </div>
+            <div v-if="createModal.form.shellReturns.length > 0" class="flex gap-4 text-[10px] text-slate-500 mt-1">
+              <span>Cột 1: Vỏ đạt / Cột 2: Vỏ hỏng</span>
+              <span v-if="hasForeignShell" class="text-amber-600">Cột 3: Tiền bù vỏ lạ</span>
             </div>
           </div>
 
@@ -539,7 +577,8 @@
                         <th class="py-2 px-3 text-center">SL</th>
                         <th class="py-2 px-3 text-right">Đơn giá</th>
                         <th class="py-2 px-3 text-right">Thành tiền</th>
-                        <th class="py-2 px-3 text-right">Thực thu</th>
+                        <th class="py-2 px-3 text-right">Tiền mặt</th>
+                        <th class="py-2 px-3 text-right">Chuyển khoản</th>
                       </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
@@ -551,7 +590,8 @@
                         <td class="py-2 px-3 text-center font-mono">{{ d.quantity ?? 0 }}</td>
                         <td class="py-2 px-3 text-right font-mono text-slate-600">{{ formatCurrency(d.unitPrice) }}</td>
                         <td class="py-2 px-3 text-right font-mono font-semibold text-slate-900">{{ formatCurrency(d.total) }}</td>
-                        <td class="py-2 px-3 text-right font-mono text-emerald-700">{{ formatCurrency(d.amountCollected) }}</td>
+                        <td class="py-2 px-3 text-right font-mono text-emerald-700">{{ formatCurrency(d.cashCollected ?? d.amountCollected) }}</td>
+                        <td class="py-2 px-3 text-right font-mono text-blue-700">{{ formatCurrency(d.transferCollected || 0) }}</td>
                       </tr>
                     </tbody>
                   </table>
@@ -575,17 +615,21 @@
             </div>
 
             <!-- Totals -->
-            <div class="grid grid-cols-3 gap-3">
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div class="bg-emerald-50 border border-emerald-200 p-3 rounded-lg">
-                <div class="text-[10px] font-semibold uppercase tracking-wider text-emerald-700 mb-1">Tổng thu</div>
+                <div class="text-[10px] font-semibold uppercase tracking-wider text-emerald-700 mb-1">Tiền mặt thu</div>
                 <div class="text-base font-bold font-mono text-emerald-700">{{ formatCurrency(closeShiftModal.shiftData.totalCollected) }}</div>
+              </div>
+              <div class="bg-blue-50 border border-blue-200 p-3 rounded-lg">
+                <div class="text-[10px] font-semibold uppercase tracking-wider text-blue-700 mb-1">Chuyển khoản (đối chiếu)</div>
+                <div class="text-base font-bold font-mono text-blue-700">{{ formatCurrency(closeShiftModal.shiftData.totalTransfer || 0) }}</div>
               </div>
               <div class="bg-rose-50 border border-rose-200 p-3 rounded-lg">
                 <div class="text-[10px] font-semibold uppercase tracking-wider text-rose-700 mb-1">Tổng chi</div>
                 <div class="text-base font-bold font-mono text-rose-700">{{ formatCurrency(closeShiftModal.shiftData.totalExpenses) }}</div>
               </div>
               <div class="bg-amber-50 border border-amber-200 p-3 rounded-lg">
-                <div class="text-[10px] font-semibold uppercase tracking-wider text-amber-700 mb-1">Phải nộp</div>
+                <div class="text-[10px] font-semibold uppercase tracking-wider text-amber-700 mb-1">Phải nộp (tiền mặt)</div>
                 <div class="text-base font-bold font-mono text-amber-700">{{ formatCurrency(closeShiftModal.shiftData.expectedAmount) }}</div>
               </div>
             </div>
@@ -675,12 +719,6 @@ const filterTabs = [
   { value: 'TRANSFER', label: 'Chuyển khoản' }
 ]
 
-const paymentOptions = [
-  { value: 'PAID', label: 'Đã thu tiền', activeClass: 'bg-emerald-600 border-emerald-600 text-white' },
-  { value: 'DEBT', label: 'Ghi nợ', activeClass: 'bg-rose-600 border-rose-600 text-white' },
-  { value: 'TRANSFER', label: 'Chuyển khoản', activeClass: 'bg-blue-600 border-blue-600 text-white' }
-]
-
 const DELIVERY_RESULT_META = {
   DELIVERED: { label: 'Giao đủ', badge: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   FAILED: { label: 'Giao thất bại', badge: 'bg-rose-50 text-rose-700 border-rose-200' },
@@ -703,8 +741,8 @@ const createModal = reactive({
     inventoryId: '',
     quantity: 1,
     unitPrice: 0,
-    paymentStatus: 'PAID',
-    actualReceived: 0,
+    cashReceived: 0,
+    transferReceived: 0,
     receiptUrl: '',
     shellReturns: [],
     reportDate: '',
@@ -716,14 +754,65 @@ const computedTotal = computed(() => {
   return (createModal.form.quantity || 0) * (createModal.form.unitPrice || 0)
 })
 
-// Đánh dấu người dùng đã tự sửa ô "Thực nhận" để không ghi đè giá trị của họ
-const actualReceivedTouched = ref(false)
+const hasForeignShell = computed(() => {
+  return createModal.form.shellReturns.some(s => s.isForeign)
+})
 
-// Khi thành tiền thay đổi (đổi số lượng / đơn giá), đồng bộ "Thực nhận" = thành tiền
-// để số tiền thu được luôn được ghi nhận đúng theo input của đơn.
+const paymentPreview = computed(() => {
+  const total = computedTotal.value
+  const cashReceived = Math.max(0, Number(createModal.form.cashReceived) || 0)
+  const transferReceived = Math.max(0, Number(createModal.form.transferReceived) || 0)
+  const foreignExtra = (createModal.form.shellReturns || []).reduce(
+    (sum, s) => sum + (s.isForeign ? (Number(s.extraAmount) || 0) : 0), 0
+  )
+  const totalReceived = cashReceived + transferReceived + foreignExtra
+  const remainingDebt = Math.max(0, total - (cashReceived + transferReceived))
+  const overpay = cashReceived + transferReceived > total + 0.01
+
+  let statusLabel = 'Ghi nợ toàn bộ'
+  let borderClass = 'border-rose-200 bg-rose-50'
+  let textClass = 'text-rose-700'
+  if (total > 0 && remainingDebt <= 0) {
+    if (transferReceived > 0) {
+      statusLabel = 'Đã thu đủ · chuyển khoản đối chiếu riêng'
+      borderClass = 'border-blue-200 bg-blue-50'
+      textClass = 'text-blue-700'
+    } else {
+      statusLabel = 'Đã thu đủ tiền mặt'
+      borderClass = 'border-emerald-200 bg-emerald-50'
+      textClass = 'text-emerald-700'
+    }
+  } else if (totalReceived > 0) {
+    if (transferReceived > 0) {
+      statusLabel = 'Chuyển khoản một phần · còn nợ'
+      borderClass = 'border-blue-200 bg-blue-50'
+      textClass = 'text-blue-700'
+    } else {
+      statusLabel = 'Thu một phần tiền mặt · ghi nợ phần còn lại'
+      borderClass = 'border-amber-200 bg-amber-50'
+      textClass = 'text-amber-700'
+    }
+  }
+  return {
+    cashReceived,
+    transferReceived,
+    foreignExtra,
+    totalReceived,
+    remainingDebt,
+    overpay,
+    statusLabel,
+    borderClass,
+    textClass
+  }
+})
+
+// Đánh dấu người dùng đã tự sửa tiền mặt/chuyển khoản để không ghi đè giá trị của họ
+const paymentTouched = ref(false)
+
+// Khi thành tiền thay đổi (đổi số lượng / đơn giá), đồng bộ tiền mặt = thành tiền nếu chưa sửa tay
 watch(computedTotal, (total) => {
-  if (createModal.form.paymentStatus === 'PAID' && !actualReceivedTouched.value) {
-    createModal.form.actualReceived = total
+  if (!paymentTouched.value) {
+    createModal.form.cashReceived = total
   }
 })
 
@@ -840,16 +929,6 @@ function formatDateTime(dateStr) {
   return d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 }
 
-function selectPaymentStatus(status) {
-  createModal.form.paymentStatus = status
-  actualReceivedTouched.value = false
-  if (status === 'DEBT' || status === 'TRANSFER') {
-    createModal.form.actualReceived = 0
-  } else if (status === 'PAID') {
-    createModal.form.actualReceived = computedTotal.value
-  }
-}
-
 function onCustomerSelect() {
   const selected = customers.value.find(c => c.id === createModal.form.customerId)
   if (selected) {
@@ -867,6 +946,8 @@ function onInventorySelect() {
 function addShellReturn() {
   createModal.form.shellReturns.push({
     inventoryId: '',
+    isForeign: false,
+    extraAmount: 0,
     quantity: 0,
     damagedQty: 0
   })
@@ -876,18 +957,28 @@ function removeShellReturn(idx) {
   createModal.form.shellReturns.splice(idx, 1)
 }
 
+function onShellTypeChange(shell) {
+  if (shell.inventoryId === 'FOREIGN') {
+    shell.isForeign = true
+    shell.inventoryId = null
+  } else {
+    shell.isForeign = false
+    shell.extraAmount = 0
+  }
+}
+
 function openCreateModal() {
   const today = new Date().toISOString().split('T')[0]
   createModal.errors = {}
-  actualReceivedTouched.value = false
+  paymentTouched.value = false
   createModal.form = {
     customerId: '',
     customerName: '',
     inventoryId: '',
     quantity: 1,
     unitPrice: 0,
-    paymentStatus: 'PAID',
-    actualReceived: 0,
+    cashReceived: 0,
+    transferReceived: 0,
     receiptUrl: '',
     shellReturns: [],
     reportDate: today,
@@ -898,6 +989,7 @@ function openCreateModal() {
 
 async function submitCreate() {
   const form = createModal.form
+  const preview = paymentPreview.value
   createModal.errors = {}
 
   // Validate
@@ -923,35 +1015,33 @@ async function submitCreate() {
     toast.type = 'error'
     return
   }
-  if (form.paymentStatus === 'PAID') {
-    const received = Number(form.actualReceived)
-    if (form.actualReceived === '' || form.actualReceived == null || Number.isNaN(received) || received <= 0) {
-      createModal.errors.actualReceived = 'Vui lòng nhập số tiền thực nhận'
-      toast.message = 'Vui lòng nhập số tiền thực nhận'
-      toast.type = 'error'
-      return
-    }
-    if (received > computedTotal.value) {
-      createModal.errors.actualReceived = 'Số tiền thực nhận không được lớn hơn thành tiền'
-      toast.message = 'Số tiền thực nhận không được lớn hơn thành tiền'
-      toast.type = 'error'
-      return
-    }
+  if (preview.overpay) {
+    createModal.errors.actualReceived = 'Tổng tiền mặt + chuyển khoản không được lớn hơn thành tiền'
+    toast.message = 'Tổng tiền mặt + chuyển khoản không được lớn hơn thành tiền'
+    toast.type = 'error'
+    return
   }
-  if (form.paymentStatus === 'TRANSFER' && (!form.receiptUrl || !form.receiptUrl.trim())) {
+  if (preview.transferReceived > 0 && (!form.receiptUrl || !form.receiptUrl.trim())) {
     toast.message = 'Chuyển khoản bắt buộc phải có biên lai'
     toast.type = 'error'
     return
   }
 
-  // Build payload
+  // Build payload đồng bộ model với /shipper/orders
   const validShellReturns = form.shellReturns
-    .filter(s => s.inventoryId && (s.quantity > 0 || s.damagedQty > 0))
+    .filter(s => (s.inventoryId || s.isForeign) && (s.quantity > 0 || s.damagedQty > 0))
     .map(s => ({
-      inventoryId: s.inventoryId,
+      inventoryId: s.isForeign ? null : s.inventoryId,
+      isForeign: s.isForeign || false,
+      extraAmount: s.isForeign ? (s.extraAmount || 0) : 0,
       quantity: s.quantity || 0,
       damagedQty: s.damagedQty || 0
     }))
+
+  const cash = preview.cashReceived
+  const transfer = preview.transferReceived
+  const actualReceived = cash + transfer
+  const derivedPaymentStatus = transfer > 0 ? 'TRANSFER' : (actualReceived >= computedTotal.value ? 'PAID' : 'DEBT')
 
   const payload = {
     customerId: form.customerId || null,
@@ -960,10 +1050,13 @@ async function submitCreate() {
     quantity: form.quantity,
     unitPrice: form.unitPrice,
     total: computedTotal.value,
-    paymentStatus: form.paymentStatus,
-    actualReceived: form.paymentStatus === 'PAID' ? form.actualReceived : 0,
-    receiptUrl: form.receiptUrl || null,
+    paymentStatus: derivedPaymentStatus,
+    cashReceived: cash,
+    transferReceived: transfer,
+    actualReceived,
+    receiptUrl: transfer > 0 ? form.receiptUrl.trim() : null,
     emptyReturnedQty: validShellReturns.reduce((sum, s) => sum + s.quantity, 0),
+    shellReturns: validShellReturns,
     reportDate: form.reportDate || null,
     notes: form.notes || null
   }

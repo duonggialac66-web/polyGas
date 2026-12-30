@@ -66,8 +66,11 @@ class InventoryLedgerFlowTest {
     void createDeliveryReport_writesOneLedgerEntry() {
         InventoryService inventoryService = new InventoryServiceImpl(
                 inventoryRepository, transactionRepository, userRepository);
+        PaymentService paymentService = org.mockito.Mockito.mock(PaymentService.class);
+        CylinderService cylinderService = org.mockito.Mockito.mock(CylinderService.class);
         DeliveryReportServiceImpl service = new DeliveryReportServiceImpl(
-                deliveryReportRepository, userRepository, customerRepository, inventoryRepository, inventoryService);
+                deliveryReportRepository, userRepository, customerRepository, inventoryRepository,
+                inventoryService, paymentService, cylinderService);
 
         UUID customerId = UUID.randomUUID();
         UUID inventoryId = UUID.randomUUID();
@@ -85,6 +88,16 @@ class InventoryLedgerFlowTest {
         when(transactionRepository.save(any(InventoryTransaction.class))).thenAnswer(i -> i.getArgument(0));
         when(userRepository.findById(employee.getId())).thenReturn(Optional.of(employee));
         when(deliveryReportRepository.save(any(DeliveryReport.class))).thenAnswer(i -> i.getArgument(0));
+        org.mockito.Mockito.doAnswer(invocation -> {
+            poly.duantn.entity.enums.CylinderCondition condition = invocation.getArgument(4);
+            Integer added = invocation.getArgument(5);
+            if (condition == poly.duantn.entity.enums.CylinderCondition.GOOD && added != null) {
+                inventoryService.increaseEmptyQuantity("12kg", added, "Thu vỏ test");
+            }
+            return null;
+        }).when(cylinderService).recordReturn(
+                any(), org.mockito.ArgumentMatchers.isNull(), any(), any(), any(),
+                org.mockito.ArgumentMatchers.anyInt(), any(), anyString(), anyString());
 
         DeliveryReportRequest request = DeliveryReportRequest.builder()
                 .reportDate(LocalDate.now())

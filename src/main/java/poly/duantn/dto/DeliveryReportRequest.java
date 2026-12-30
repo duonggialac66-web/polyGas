@@ -9,6 +9,8 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 @Data
@@ -57,4 +59,8 @@ public class DeliveryReportRequest {
     private String notes;
 
     private String receiptUrl;
+
+    /** Danh sách chi tiết vỏ thu về theo loại (hỗ trợ cả vỏ lạ + tiền bù giống hoàn thành đơn). */
+    @Builder.Default
+    private List<ShellReturnItem> shellReturns = new ArrayList<>();
 }

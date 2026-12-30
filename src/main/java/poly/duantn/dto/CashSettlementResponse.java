@@ -29,6 +29,7 @@ public class CashSettlementResponse {
     private Double submittedAmount;
     private Integer deliveryCount;
     private Double totalCollected;
+    private Double totalTransfer;
     private Double totalExpenses;
     private Double difference;
     private String differenceLabel;
@@ -66,6 +67,7 @@ public class CashSettlementResponse {
                 .submittedAmount(settlement.getSubmittedAmount())
                 .deliveryCount(settlement.getDeliveryCount())
                 .totalCollected(settlement.getTotalCollected())
+                .totalTransfer(settlement.getTotalTransfer())
                 .totalExpenses(settlement.getTotalExpenses())
                 .difference(settlement.getDifference())
                 .differenceLabel(differenceLabel)

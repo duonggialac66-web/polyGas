@@ -6,7 +6,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import poly.duantn.dto.CompleteOrderRequest;
 import poly.duantn.dto.DeliveryReportResponse;
-import poly.duantn.dto.ShellReturnItem;
 import poly.duantn.entity.CustomerOrderEntity;
 import poly.duantn.entity.CustomerOrderItemEntity;
 import poly.duantn.entity.DeliveryReport;
@@ -14,7 +13,7 @@ import poly.duantn.entity.DeliveryReportShellReturn;
 import poly.duantn.entity.Inventory;
 import poly.duantn.entity.User;
 import poly.duantn.entity.enums.CustomerOrderStatus;
-import poly.duantn.entity.enums.CylinderCondition;
+import poly.duantn.entity.enums.DeliveryResult;
 import poly.duantn.entity.enums.DeliveryResult;
 import poly.duantn.entity.enums.InventoryReferenceType;
 import poly.duantn.entity.enums.InventoryTransactionType;
@@ -33,10 +32,7 @@ import poly.duantn.service.OrderCompletionService;
 import poly.duantn.service.PaymentService;
 
 import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -104,9 +100,11 @@ public class OrderCompletionServiceImpl implements OrderCompletionService {
         }
 
         // Vỏ thu về chỉ xử lý khi giao thành công, gộp một lần ngoài vòng lặp dòng hàng
-        ShellAggregate shells = failure ? new ShellAggregate() : aggregateShellReturns(request.getShellReturns());
+        ShellReturnSupport.ShellAggregate shells = failure
+                ? new ShellReturnSupport.ShellAggregate()
+                : ShellReturnSupport.aggregateShellReturns(request.getShellReturns());
         if (!failure) {
-            buildShellReturnEntities(shells);
+            ShellReturnSupport.buildShellReturnEntities(shells, inventoryRepository);
         }
 
         // Tổng tiền hàng giao (luôn giao đủ số lượng đặt)
@@ -321,149 +319,31 @@ public class OrderCompletionServiceImpl implements OrderCompletionService {
         return DeliveryReportResponse.fromEntity(lastReport);
     }
 
-    /**
-     * Gộp vỏ thu về theo từng loại tồn kho. Vỏ lạ (isForeign) chỉ ghi nhận, không cộng tồn.
-     */
-    private ShellAggregate aggregateShellReturns(List<ShellReturnItem> shellReturns) {
-        ShellAggregate result = new ShellAggregate();
-        if (shellReturns == null) {
-            return result;
-        }
-
-        for (ShellReturnItem shellItem : shellReturns) {
-            if (shellItem == null) {
-                continue;
-            }
-            int goodQty = shellItem.getQuantity() != null ? shellItem.getQuantity() : 0;
-            int damagedQty = shellItem.getDamagedQty() != null ? shellItem.getDamagedQty() : 0;
-            if (goodQty <= 0 && damagedQty <= 0) {
-                continue;
-            }
-
-            if (Boolean.TRUE.equals(shellItem.getIsForeign())) {
-                double extraAmount = shellItem.getExtraAmount() != null ? shellItem.getExtraAmount() : 0.0;
-                result.foreignReturns.add(new ForeignReturn(goodQty, damagedQty, extraAmount));
-                result.foreignExtraAmount += extraAmount;
-                log.info("Thu vỏ lạ: +{} vỏ đạt, +{} vỏ hỏng, tiền bù {}", goodQty, damagedQty, extraAmount);
-            } else {
-                if (shellItem.getInventoryId() == null) {
-                    throw new BadRequestException("Vui lòng chọn loại vỏ thu về");
-                }
-                result.goodByInventory.merge(shellItem.getInventoryId(), goodQty, Integer::sum);
-                result.damagedByInventory.merge(shellItem.getInventoryId(), damagedQty, Integer::sum);
-            }
-
-            result.totalGoodShells += goodQty;
-            result.totalDamagedShells += damagedQty;
-        }
-        return result;
-    }
-
-    /**
-     * Dựng chi tiết vỏ để gắn vào phiếu giao gas (không cập nhật tồn; CylinderService làm việc đó).
-     */
-    private void buildShellReturnEntities(ShellAggregate shells) {
-        for (Map.Entry<UUID, Integer> entry : shells.goodByInventory.entrySet()) {
-            UUID inventoryId = entry.getKey();
-            int goodQty = entry.getValue();
-            int damagedQty = shells.damagedByInventory.getOrDefault(inventoryId, 0);
-
-            Inventory shellInventory = inventoryRepository.findById(inventoryId)
-                    .orElseThrow(() -> new ResourceNotFoundException("Loại bình", "id", inventoryId));
-
-            shells.entities.add(DeliveryReportShellReturn.builder()
-                    .inventory(shellInventory)
-                    .isForeign(false)
-                    .extraAmount(0.0)
-                    .goodQuantity(goodQty)
-                    .damagedQuantity(damagedQty)
-                    .build());
-
-            log.info("Thu vỏ {}: +{} vỏ đạt, +{} vỏ hỏng",
-                    shellInventory.getContainerType(), goodQty, damagedQty);
-        }
-
-        for (ForeignReturn foreign : shells.foreignReturns) {
-            shells.entities.add(DeliveryReportShellReturn.builder()
-                    .inventory(null)
-                    .isForeign(true)
-                    .extraAmount(foreign.extraAmount())
-                    .goodQuantity(foreign.goodQuantity())
-                    .damagedQuantity(foreign.damagedQuantity())
-                    .build());
-        }
-    }
-
-    /**
-     * P4-3: ghi nhận giao bình đầy / thu vỏ về vào sổ vỏ để tính công nợ.
-     */
     private void recordCylinderMovements(CustomerOrderEntity order,
                                          List<CustomerOrderItemEntity> items,
-                                         ShellAggregate shells,
+                                         ShellReturnSupport.ShellAggregate shells,
                                          String username) {
         if (order.getCustomer() == null || order.getCustomer().getId() == null) {
             return;
         }
         UUID customerId = order.getCustomer().getId();
         String reference = order.getId() != null ? order.getId().toString() : "NA";
+        String keyPrefix = "CYLINDER:" + reference;
 
         for (CustomerOrderItemEntity item : items) {
             int quantity = item.getQuantity() != null ? item.getQuantity() : 0;
             if (quantity <= 0 || item.getInventory() == null || item.getInventory().getId() == null) {
                 continue;
             }
-            String key = String.format("CYLINDER:%s:%s:GIVE_OUT",
-                    reference, item.getInventory().getId());
+            String key = String.format("%s:%s:GIVE_OUT", keyPrefix, item.getInventory().getId());
             cylinderService.recordGiveOut(
                     customerId, order.getId(), item.getInventory().getId(),
                     item.getInventory().getContainerType(), quantity, 0.0, username, key);
         }
 
-        for (Map.Entry<UUID, Integer> entry : shells.goodByInventory.entrySet()) {
-            int quantity = entry.getValue();
-            if (quantity <= 0) {
-                continue;
-            }
-            Inventory inventory = inventoryRepository.findById(entry.getKey()).orElse(null);
-            if (inventory == null) {
-                continue;
-            }
-            String key = String.format("CYLINDER:%s:%s:RETURN_IN:GOOD",
-                    reference, entry.getKey());
-            cylinderService.recordReturn(
-                    customerId, order.getId(), entry.getKey(), inventory.getContainerType(),
-                    CylinderCondition.GOOD, quantity, 0.0, username, key);
-        }
-
-        for (Map.Entry<UUID, Integer> entry : shells.damagedByInventory.entrySet()) {
-            int quantity = entry.getValue();
-            if (quantity <= 0) {
-                continue;
-            }
-            Inventory inventory = inventoryRepository.findById(entry.getKey()).orElse(null);
-            if (inventory == null) {
-                continue;
-            }
-            String key = String.format("CYLINDER:%s:%s:RETURN_IN:DAMAGED",
-                    reference, entry.getKey());
-            cylinderService.recordReturn(
-                    customerId, order.getId(), entry.getKey(), inventory.getContainerType(),
-                    CylinderCondition.DAMAGED, quantity, 0.0, username, key);
-        }
-
-        int foreignIndex = 0;
-        for (ForeignReturn foreign : shells.foreignReturns) {
-            int quantity = foreign.goodQuantity() + foreign.damagedQuantity();
-            if (quantity <= 0) {
-                continue;
-            }
-            foreignIndex++;
-            String key = String.format("CYLINDER:%s:FOREIGN:%d",
-                    reference, foreignIndex);
-            cylinderService.recordReturn(
-                    customerId, order.getId(), null, null,
-                    CylinderCondition.FOREIGN, quantity, foreign.extraAmount(), username, key);
-        }
+        ShellReturnSupport.recordCylinderReturns(
+                customerId, order.getId(), keyPrefix, shells,
+                inventoryRepository, cylinderService, username);
     }
 
     /**
@@ -545,18 +425,5 @@ public class OrderCompletionServiceImpl implements OrderCompletionService {
             return extra;
         }
         return current + " | " + extra;
-    }
-
-    private static final class ShellAggregate {
-        private final Map<UUID, Integer> goodByInventory = new LinkedHashMap<>();
-        private final Map<UUID, Integer> damagedByInventory = new LinkedHashMap<>();
-        private final List<DeliveryReportShellReturn> entities = new ArrayList<>();
-        private final List<ForeignReturn> foreignReturns = new ArrayList<>();
-        private double foreignExtraAmount = 0.0;
-        private int totalGoodShells = 0;
-        private int totalDamagedShells = 0;
-    }
-
-    private record ForeignReturn(int goodQuantity, int damagedQuantity, double extraAmount) {
     }
 }

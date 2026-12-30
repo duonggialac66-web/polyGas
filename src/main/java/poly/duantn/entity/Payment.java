@@ -43,17 +43,17 @@ public class Payment {
     private UUID id;
 
     /**
-     * Đơn hàng khách
+     * Đơn hàng khách (nullable nếu là giao lẻ trực tiếp qua DeliveryReport)
      */
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "don_dat_id", nullable = false)
+    @JoinColumn(name = "don_dat_id")
     private CustomerOrderEntity customerOrder;
 
     /**
-     * Khách hàng
+     * Khách hàng (nullable nếu là khách vãng lai giao lẻ)
      */
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "khach_hang_id", nullable = false)
+    @JoinColumn(name = "khach_hang_id")
     private Customer customer;
 
     /**
