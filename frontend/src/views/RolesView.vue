@@ -58,7 +58,7 @@
                 Sửa quyền
               </button>
               <button
-                v-if="!isSystemRoleCard(role)"
+                v-if="isCurrentUserOwner && !isSystemRoleCard(role)"
                 @click="openDeleteRoleModal(role)"
                 class="px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 border border-rose-200 rounded shrink-0"
               >

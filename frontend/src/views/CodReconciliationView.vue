@@ -11,8 +11,8 @@
         <p class="text-xs text-slate-500 mt-0.5">Ghi nhận shipper thu tiền COD, nộp quỹ và mở / xác nhận phiếu đối soát ca giao hàng.</p>
       </div>
       <div class="flex items-center gap-2 self-start sm:self-auto">
-        <button @click="openRecordPayment" class="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg">+ Ghi nhận thu tiền</button>
-        <button @click="openCreateSettlement" class="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-lg">+ Mở phiếu đối soát</button>
+        <button v-if="canRecordPayment && canViewOrders" @click="openRecordPayment" class="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg">+ Ghi nhận thu tiền</button>
+        <button v-if="canReconcile" @click="openCreateSettlement" class="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-lg">+ Mở phiếu đối soát</button>
       </div>
     </div>
 
@@ -117,9 +117,9 @@
                 </td>
                 <td class="py-3 px-4 text-right">
                   <div class="flex flex-wrap items-center justify-end gap-1">
-                    <button v-if="s.status === 'OPEN'" @click="openSettlementAction(s, 'reconcile')" class="px-2 py-1 text-[11px] font-semibold text-sky-700 hover:bg-sky-50 border border-sky-200 rounded">Đối soát</button>
-                    <button v-if="s.status === 'PENDING_CONFIRM'" @click="openSettlementAction(s, 'confirm')" class="px-2 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 border border-emerald-200 rounded">Xác nhận</button>
-                    <button v-if="s.status === 'PENDING_CONFIRM'" @click="openSettlementAction(s, 'reject')" class="px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 border border-rose-200 rounded">Từ chối</button>
+                    <button v-if="canReconcile && s.status === 'OPEN'" @click="openSettlementAction(s, 'reconcile')" class="px-2 py-1 text-[11px] font-semibold text-sky-700 hover:bg-sky-50 border border-sky-200 rounded">Đối soát</button>
+                    <button v-if="canConfirm && s.status === 'PENDING_CONFIRM'" @click="openSettlementAction(s, 'confirm')" class="px-2 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 border border-emerald-200 rounded">Xác nhận</button>
+                    <button v-if="canConfirm && s.status === 'PENDING_CONFIRM'" @click="openSettlementAction(s, 'reject')" class="px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 border border-rose-200 rounded">Từ chối</button>
                     <button @click="openSettlementDetail(s)" class="px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 border border-slate-300 rounded">Chi tiết</button>
                   </div>
                 </td>
@@ -182,7 +182,7 @@
                 <td class="py-3 px-4 font-mono text-[11px] text-slate-600">{{ formatDateTime(p.collectedAt || p.createdAt) }}</td>
                 <td class="py-3 px-4 text-right">
                   <button
-                    v-if="p.collectionStatus === 'COLLECTED_BY_SHIPPER'"
+                    v-if="canRecordPayment && p.collectionStatus === 'COLLECTED_BY_SHIPPER'"
                     @click="submitPayment(p)"
                     class="px-2 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 border border-emerald-200 rounded"
                   >Nộp Quỹ</button>
@@ -450,14 +450,28 @@ import paymentService, { PAYMENT_METHOD_META, paymentCollectionMeta } from '../s
 import cashSettlementService, { SETTLEMENT_STATUS_META, settlementStatusMeta } from '../services/cashSettlementService.js'
 import customerOrderService, { orderStatusMeta } from '../services/customerOrderService.js'
 import userService from '../services/userService.js'
+import { hasPermission, hasAnyPermission } from '../composables/usePermissions.js'
+import { getUserId, getName, getUsername } from '../stores/auth.js'
 import { formatCurrency, formatDateTime } from '../utils/shop.js'
 
+const canRecordPayment = computed(() => hasPermission('PAYMENT_RECORD'))
+const canReconcile = computed(() => hasPermission('COD_RECONCILE'))
+const canConfirm = computed(() => hasPermission('COD_SETTLEMENT_CONFIRM'))
+const canCloseShift = computed(() => hasAnyPermission(['COD_RECONCILE', 'COD_SHIFT_CLOSE']))
+const canViewUsers = computed(() => hasPermission('USER_VIEW'))
+const canViewOrders = computed(() => hasPermission('SALES_ORDER_VIEW'))
+
 const activeTab = ref('settlements')
-const mainTabs = [
-  { value: 'settlements', label: 'Phiếu đối soát' },
-  { value: 'collections', label: 'Khoản thu / Nộp quỹ' },
-  { value: 'shift-closing', label: 'Chốt ca nhân viên' }
-]
+const mainTabs = computed(() => {
+  const tabs = [
+    { value: 'settlements', label: 'Phiếu đối soát' },
+    { value: 'collections', label: 'Khoản thu / Nộp quỹ' }
+  ]
+  if (canCloseShift.value) {
+    tabs.push({ value: 'shift-closing', label: 'Chốt ca nhân viên' })
+  }
+  return tabs
+})
 
 const loadingSettlements = ref(false)
 const loadingPayments = ref(false)
@@ -558,6 +572,11 @@ function resetSettlementFilters() {
 }
 
 async function fetchShippers() {
+  if (!canViewUsers.value) {
+    const selfId = getUserId()
+    shippers.value = selfId ? [{ id: selfId, name: getName(), username: getUsername() }] : []
+    return
+  }
   try {
     const res = await userService.getUsers({ role: 'EMPLOYEE', status: 'ACTIVE' })
     shippers.value = res?.data || []
@@ -567,6 +586,10 @@ async function fetchShippers() {
 }
 
 async function fetchOrders() {
+  if (!canViewOrders.value) {
+    orders.value = []
+    return
+  }
   try {
     orders.value = await customerOrderService.getOrders()
   } catch (err) {

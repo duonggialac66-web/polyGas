@@ -6,9 +6,11 @@
         <div class="flex items-center gap-2">
           <span class="inline-block w-2.5 h-2.5 rounded-full bg-slate-900"></span>
           <h2 class="text-xl font-bold tracking-tight text-slate-900">Quản Lý Nhân Sự Nội Bộ</h2>
-          <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-slate-100 text-slate-700 border border-slate-200">RBAC · 5 Vai Trò</span>
+          <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-slate-100 text-slate-700 border border-slate-200">
+            {{ filterRoleOptions.length ? `RBAC · ${filterRoleOptions.length} Vai Trò` : 'RBAC · Phân Quyền Động' }}
+          </span>
         </div>
-        <p class="text-xs text-slate-500 mt-0.5">Phân quyền nhân sự nội bộ theo vai trò (Chủ cửa hàng, Quản trị viên, CSKH, Giao hàng, Kế toán). Tài khoản Khách hàng được quản lý riêng tại mục Khách Hàng.</p>
+        <p class="text-xs text-slate-500 mt-0.5">Phân quyền nhân sự nội bộ theo vai trò động RBAC (bao gồm các vai trò hệ thống và vai trò tùy chỉnh). Tài khoản Khách hàng được quản lý riêng tại mục Khách Hàng.</p>
       </div>
 
       <div class="flex items-center gap-2">
@@ -81,11 +83,9 @@
           class="px-2.5 py-1.5 text-xs text-slate-800 bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:border-slate-800 transition-colors"
         >
           <option value="">Tất cả vai trò</option>
-          <option value="OWNER">Chủ cửa hàng (OWNER)</option>
-          <option value="ADMIN">Quản trị viên (ADMIN)</option>
-          <option value="CSKH">CSKH (CSKH)</option>
-          <option value="SHIPPER">Giao hàng (SHIPPER)</option>
-          <option value="ACCOUNTANT">Kế toán (ACCOUNTANT)</option>
+          <option v-for="r in filterRoleOptions" :key="r.code" :value="r.code">
+            {{ r.label }} ({{ r.code }})
+          </option>
         </select>
 
         <select 
@@ -472,7 +472,8 @@ import apiClient from '../services/api.js'
 import { getUsername } from '../stores/auth.js'
 
 const users = ref([])
-const roles = ref([]) // All available roles from backend
+const roles = ref([]) // Assignable roles for modal
+const allActiveRoles = ref([]) // All active internal roles (including OWNER & custom roles) for filter/labels
 const loading = ref(false)
 const loadError = ref('')
 const keyword = ref('')
@@ -692,21 +693,54 @@ const RBAC_ROLE_META = {
   }
 }
 
+const roleMetaByCode = computed(() => {
+  const map = { ...RBAC_ROLE_META }
+  for (const r of allActiveRoles.value || []) {
+    const code = normalizeRole(r?.code)
+    if (!code || code === 'CUSTOMER') continue
+    if (!map[code]) {
+      map[code] = {
+        label: (r?.name && String(r.name).trim()) || code,
+        badgeClass: 'bg-teal-50 text-teal-700 border border-teal-200'
+      }
+    }
+  }
+  return map
+})
+
+const filterRoleOptions = computed(() => {
+  if (allActiveRoles.value.length > 0) {
+    return allActiveRoles.value.map(r => {
+      const code = normalizeRole(r.code)
+      const meta = roleMetaByCode.value[code]
+      return {
+        code,
+        label: (r.name && String(r.name).trim()) || meta?.label || code
+      }
+    })
+  }
+  return ['OWNER', 'ADMIN', 'CSKH', 'SHIPPER', 'ACCOUNTANT'].map(code => ({
+    code,
+    label: RBAC_ROLE_META[code]?.label || code
+  }))
+})
+
 function userRoleBadges(user) {
   if (Array.isArray(user.roleNames) && user.roleNames.length > 0) {
-    return user.roleNames.map(code => {
+    return user.roleNames.map((code, idx) => {
       const normalized = normalizeRole(code)
-      const meta = RBAC_ROLE_META[normalized]
+      const meta = roleMetaByCode.value[normalized]
+      const backendDisplay = Array.isArray(user.roleDisplayNames) ? user.roleDisplayNames[idx] : null
       return {
         code: normalized,
-        label: meta ? meta.label : code,
-        badgeClass: meta ? meta.badgeClass : 'bg-slate-100 text-slate-700 border border-slate-200'
+        label: (backendDisplay && String(backendDisplay).trim()) || (meta ? meta.label : code),
+        badgeClass: meta ? meta.badgeClass : 'bg-teal-50 text-teal-700 border border-teal-200'
       }
     })
   }
 
   const r = normalizeRole(user.role)
-  const meta = RBAC_ROLE_META[r]
+  const meta = roleMetaByCode.value[r]
   return [{
     code: r || 'UNKNOWN',
     label: meta ? meta.label : (r || 'KHÔNG RÕ'),
@@ -754,17 +788,23 @@ async function fetchUsers() {
 async function fetchRoles() {
   try {
     const res = await apiClient.get('/roles')
-    // Filter out CUSTOMER roles and system OWNER role
-    roles.value = (res.data || res || []).filter(r => {
-      // Exclude inactive roles (e.g. legacy WAREHOUSE/EMPLOYEE)
+    const rawList = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : [])
+    allActiveRoles.value = rawList
+      .filter(r => r && r.active !== false && normalizeRole(r.code) !== 'CUSTOMER')
+      .sort((a, b) => {
+        const rank = (code) => (code === 'OWNER' ? 0 : code === 'ADMIN' ? 1 : 2)
+        const cA = normalizeRole(a.code)
+        const cB = normalizeRole(b.code)
+        return rank(cA) - rank(cB) || cA.localeCompare(cB)
+      })
+    // Filter out CUSTOMER roles and system OWNER role for create/edit assignment modal
+    roles.value = rawList.filter(r => {
       if (r.active === false) return false
-      // Exclude OWNER (system role)
       if (r.systemRole && r.code === 'OWNER') return false
-      // Exclude CUSTOMER roles (managed separately)
       if (r.code === 'CUSTOMER') return false
       return true
     })
-    console.log('✅ Loaded internal roles (ADMIN + EMPLOYMENT):', roles.value.length)
+    console.log('✅ Loaded internal roles:', allActiveRoles.value.length)
   } catch (err) {
     console.error('Lỗi tải danh sách vai trò:', err)
   }
