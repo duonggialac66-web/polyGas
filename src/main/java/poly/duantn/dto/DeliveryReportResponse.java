@@ -61,19 +61,8 @@ public class DeliveryReportResponse {
         int damagedEmpty = (report.getDamagedEmptyQty() != null) ? report.getDamagedEmptyQty() : 0;
         double total = (report.getTotal() != null) ? report.getTotal() : 0.0;
         double actual = (report.getActualReceived() != null) ? report.getActualReceived() : 0.0;
-        double cashReceived;
-        double transferReceived;
-        if (report.getCashReceived() != null || report.getTransferReceived() != null) {
-            cashReceived = report.getCashReceived() != null ? report.getCashReceived() : 0.0;
-            transferReceived = report.getTransferReceived() != null ? report.getTransferReceived() : 0.0;
-        } else if (report.getPaymentStatus() == PaymentStatus.TRANSFER) {
-            // Dữ liệu cũ: phiếu chuyển khoản chỉ lưu tổng thực nhận.
-            cashReceived = 0.0;
-            transferReceived = actual;
-        } else {
-            cashReceived = actual;
-            transferReceived = 0.0;
-        }
+        double cashReceived = report.resolveCashReceived();
+        double transferReceived = report.resolveTransferReceived();
         double remainingDebt = Math.max(0.0, total - actual);
         int debtShells = Math.max(0, qty - emptyReturned - damagedEmpty);
         String shellStatus = debtShells == 0 ? "RETURNED" : "DEBT";

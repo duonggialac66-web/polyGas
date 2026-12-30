@@ -174,6 +174,29 @@ public class DeliveryReport {
         }
     }
 
+    /**
+     * Số tiền mặt shipper thực thu (dùng cho đối soát kết ca).
+     * Dữ liệu cũ chưa tách cột: nếu trạng thái là TRANSFER thì tiền mặt = 0.
+     */
+    public double resolveCashReceived() {
+        if (this.cashReceived != null || this.transferReceived != null) {
+            return this.cashReceived != null ? this.cashReceived : 0.0;
+        }
+        double actual = this.actualReceived != null ? this.actualReceived : 0.0;
+        return this.paymentStatus == PaymentStatus.TRANSFER ? 0.0 : actual;
+    }
+
+    /**
+     * Số tiền khách chuyển khoản (theo biên lai, để đối chiếu khi kết ca).
+     */
+    public double resolveTransferReceived() {
+        if (this.cashReceived != null || this.transferReceived != null) {
+            return this.transferReceived != null ? this.transferReceived : 0.0;
+        }
+        double actual = this.actualReceived != null ? this.actualReceived : 0.0;
+        return this.paymentStatus == PaymentStatus.TRANSFER ? actual : 0.0;
+    }
+
     @PreUpdate
     protected void onUpdate() {
         this.updatedAt = LocalDateTime.now();

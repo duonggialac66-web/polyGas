@@ -9,13 +9,12 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import poly.duantn.aspect.Audit;
 import poly.duantn.dto.ApiResponse;
+import poly.duantn.dto.CancelExpenseRequest;
 import poly.duantn.dto.ExpenseRequest;
 import poly.duantn.dto.ExpenseResponse;
-import poly.duantn.aspect.Audit;
-import poly.duantn.entity.User;
 import poly.duantn.entity.enums.PermissionCode;
-import poly.duantn.repository.UserRepository;
 import poly.duantn.security.RequirePermission;
 import poly.duantn.service.ExpenseService;
 
@@ -33,10 +32,10 @@ import java.util.UUID;
 public class ExpenseController {
 
     private final ExpenseService expenseService;
-    private final UserRepository userRepository;
 
     /**
-     * Shipper ghi nhận chi phí phát sinh trong ngày (xăng xe, ăn trưa... amount > 0)
+     * Ghi nhận chi phí phát sinh (xăng xe, ăn trưa... amount > 0).
+     * Người tạo luôn được lấy từ tài khoản đăng nhập, bỏ qua employeeId do frontend gửi.
      * POST /api/v1/expenses
      */
     @PostMapping
@@ -46,26 +45,16 @@ public class ExpenseController {
             @Valid @RequestBody ExpenseRequest request,
             Authentication authentication
     ) {
-        User current = resolveCurrentUser(authentication);
-        if (!canManageAllExpenses(authentication)) {
-            if (current == null) {
-                throw new AccessDeniedException("Không xác định được nhân viên đang đăng nhập");
-            }
-            // Shipper / nhân viên thường chỉ được ghi chi phí cho chính user_id của mình
-            request.setEmployeeId(current.getId());
-        } else if (request.getEmployeeId() == null && current != null) {
-            request.setEmployeeId(current.getId());
-        }
-        log.info("API POST /api/v1/expenses - Ghi nhận chi phí cho nhân viên: {}, số tiền: {}",
-                request != null ? request.getEmployeeId() : null,
-                request != null ? request.getAmount() : null);
-        ExpenseResponse created = expenseService.createExpense(request);
+        String username = requireUsername(authentication);
+        log.info("API POST /api/v1/expenses - Tài khoản {} ghi nhận chi phí, số tiền: {}",
+                username, request != null ? request.getAmount() : null);
+        ExpenseResponse created = expenseService.createExpense(request, username);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.ok(created, "Ghi nhận chi phí thành công"));
     }
 
     /**
-     * Xem các khoản chi trong ngày của shipper
+     * Xem danh sách chi phí theo ngày.
      * GET /api/v1/expenses hoặc GET /api/v1/expenses/daily
      */
     @GetMapping({"", "/daily"})
@@ -73,47 +62,59 @@ public class ExpenseController {
     public ResponseEntity<ApiResponse<List<ExpenseResponse>>> getDailyExpenses(
             @RequestParam(required = false) UUID employeeId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam(required = false, defaultValue = "false") boolean includeCancelled,
             Authentication authentication
     ) {
-        log.info("API GET /api/v1/expenses - employeeId: {}, date: {}", employeeId, date);
-        UUID scopedEmployeeId = employeeId;
-        if (!canManageAllExpenses(authentication)) {
-            User current = resolveCurrentUser(authentication);
-            if (current == null) {
-                throw new AccessDeniedException("Không xác định được nhân viên đang đăng nhập");
-            }
-            if (employeeId != null && !current.getId().equals(employeeId)) {
-                throw new AccessDeniedException("Bạn chỉ được xem chi phí của chính mình");
-            }
-            scopedEmployeeId = current.getId();
-        }
-        LocalDate queryDate = date != null ? date : LocalDate.now();
-        List<ExpenseResponse> expenses = (scopedEmployeeId != null)
-                ? expenseService.getDailyExpenses(scopedEmployeeId, queryDate)
-                : expenseService.getExpensesByDate(queryDate);
+        String username = requireUsername(authentication);
+        log.info("API GET /api/v1/expenses - user: {}, employeeId: {}, date: {}, includeCancelled: {}",
+                username, employeeId, date, includeCancelled);
+        List<ExpenseResponse> expenses = expenseService.getExpenses(date, employeeId, includeCancelled, username);
         return ResponseEntity.ok(ApiResponse.ok(expenses, "Lấy danh sách chi phí trong ngày thành công"));
     }
 
-    private User resolveCurrentUser(Authentication authentication) {
-        if (authentication == null || !authentication.isAuthenticated()) {
-            return null;
-        }
-        return userRepository.findByUsername(authentication.getName()).orElse(null);
+    /**
+     * Sửa khoản chi phí đang có hiệu lực.
+     * PUT /api/v1/expenses/{id}
+     */
+    @PutMapping("/{id}")
+    @RequirePermission(PermissionCode.EXPENSE_MANAGE)
+    @Audit(action = "EXPENSE_UPDATE", entity = "Expense")
+    public ResponseEntity<ApiResponse<ExpenseResponse>> updateExpense(
+            @PathVariable UUID id,
+            @Valid @RequestBody ExpenseRequest request,
+            Authentication authentication
+    ) {
+        String username = requireUsername(authentication);
+        log.info("API PUT /api/v1/expenses/{} - user: {}", id, username);
+        ExpenseResponse updated = expenseService.updateExpense(id, request, username);
+        return ResponseEntity.ok(ApiResponse.ok(updated, "Cập nhật chi phí thành công"));
     }
 
-    private boolean canManageAllExpenses(Authentication authentication) {
-        if (authentication == null) {
-            return false;
+    /**
+     * Hủy khoản chi phí (chuyển trạng thái CANCELLED, lưu lý do).
+     * POST /api/v1/expenses/{id}/cancel
+     */
+    @PostMapping("/{id}/cancel")
+    @RequirePermission(PermissionCode.EXPENSE_MANAGE)
+    @Audit(action = "EXPENSE_CANCEL", entity = "Expense")
+    public ResponseEntity<ApiResponse<ExpenseResponse>> cancelExpense(
+            @PathVariable UUID id,
+            @Valid @RequestBody CancelExpenseRequest request,
+            Authentication authentication
+    ) {
+        String username = requireUsername(authentication);
+        log.info("API POST /api/v1/expenses/{}/cancel - user: {}", id, username);
+        ExpenseResponse cancelled = expenseService.cancelExpense(id, request, username);
+        return ResponseEntity.ok(ApiResponse.ok(cancelled, "Hủy khoản chi phí thành công"));
+    }
+
+    private String requireUsername(Authentication authentication) {
+        if (authentication == null
+                || authentication.getName() == null
+                || authentication.getName().isBlank()
+                || "anonymousUser".equals(authentication.getName())) {
+            throw new AccessDeniedException("Chưa xác thực");
         }
-        return authentication.getAuthorities().stream()
-                .anyMatch(a -> {
-                    String auth = a.getAuthority();
-                    return "ROLE_OWNER".equals(auth)
-                            || "ROLE_ADMIN".equals(auth)
-                            || "ROLE_ACCOUNTANT".equals(auth)
-                            || PermissionCode.SALARY_MANAGE.authority().equals(auth)
-                            || PermissionCode.COD_RECONCILE.authority().equals(auth)
-                            || PermissionCode.FINANCIAL_DASHBOARD_VIEW.authority().equals(auth);
-                });
+        return authentication.getName();
     }
 }

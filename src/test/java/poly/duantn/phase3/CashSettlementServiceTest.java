@@ -6,18 +6,28 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import poly.duantn.dto.CloseShiftRequest;
+import poly.duantn.dto.ShiftDataResponse;
 import poly.duantn.entity.CashSettlement;
+import poly.duantn.entity.DeliveryReport;
+import poly.duantn.entity.Expense;
+import poly.duantn.entity.Inventory;
 import poly.duantn.entity.Payment;
 import poly.duantn.entity.User;
 import poly.duantn.entity.enums.PaymentCollectionStatus;
+import poly.duantn.entity.enums.PaymentStatus;
 import poly.duantn.entity.enums.SettlementStatus;
 import poly.duantn.exception.BadRequestException;
 import poly.duantn.repository.CashSettlementRepository;
+import poly.duantn.repository.DeliveryReportRepository;
+import poly.duantn.repository.ExpenseRepository;
 import poly.duantn.repository.MonthlySalaryInputRepository;
 import poly.duantn.repository.PaymentRepository;
 import poly.duantn.repository.UserRepository;
+import poly.duantn.service.RevenueSummaryService;
 import poly.duantn.service.impl.CashSettlementServiceImpl;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -36,7 +46,10 @@ class CashSettlementServiceTest {
     @Mock private CashSettlementRepository cashSettlementRepository;
     @Mock private PaymentRepository paymentRepository;
     @Mock private UserRepository userRepository;
+    @Mock private DeliveryReportRepository deliveryReportRepository;
+    @Mock private ExpenseRepository expenseRepository;
     @Mock private MonthlySalaryInputRepository monthlySalaryInputRepository;
+    @Mock private RevenueSummaryService revenueSummaryService;
 
     @InjectMocks private CashSettlementServiceImpl service;
 
@@ -129,12 +142,157 @@ class CashSettlementServiceTest {
         when(paymentRepository.findBySettlementId(settlement.getId())).thenReturn(List.of(p1));
         when(paymentRepository.save(any(Payment.class))).thenAnswer(i -> i.getArgument(0));
 
+        when(monthlySalaryInputRepository.findByEmployeeIdAndMonth(any(), anyString()))
+                .thenReturn(Optional.empty());
+        when(monthlySalaryInputRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
         CashSettlement confirmed = service.confirm(settlement.getId(), "admin");
 
         assertEquals(SettlementStatus.CONFIRMED, confirmed.getStatus());
         assertNotNull(confirmed.getConfirmedAt());
         assertEquals(PaymentCollectionStatus.RECONCILED, p1.getCollectionStatus());
+        verify(revenueSummaryService, times(1)).recordCashSettlementRevenue(
+                eq(settlement.getSettlementDate()),
+                eq(settlement.getShipper()),
+                any(BigDecimal.class),
+                any(BigDecimal.class),
+                eq(settlement.getId()),
+                eq(1));
         assertThrows(BadRequestException.class, () -> service.confirm(settlement.getId(), "admin"));
+        verifyNoMoreInteractions(revenueSummaryService);
+    }
+
+    @Test
+    @DisplayName("BUG-SHP-01: Kết ca đơn thanh toán hỗn hợp (TM + CK) chỉ tính tiền mặt vào expectedAmount")
+    void getShiftData_mixedCashAndTransfer_countsOnlyCashInExpectedAmount() {
+        UUID shipperId = UUID.randomUUID();
+        LocalDate date = LocalDate.of(2026, 12, 30);
+        User shipper = User.builder().id(shipperId).username("shipper01").name("Shipper 01").build();
+        Inventory inv = Inventory.builder().id(UUID.randomUUID()).containerType("12kg").build();
+
+        DeliveryReport mixedReport = DeliveryReport.builder()
+                .id(UUID.randomUUID())
+                .employee(shipper)
+                .customerName("Khách A")
+                .inventory(inv)
+                .quantity(3)
+                .unitPrice(100_000.0)
+                .total(300_000.0)
+                .actualReceived(250_000.0)
+                .cashReceived(100_000.0)
+                .transferReceived(150_000.0)
+                .paymentStatus(PaymentStatus.TRANSFER)
+                .reportDate(date)
+                .build();
+
+        DeliveryReport legacyTransferReport = DeliveryReport.builder()
+                .id(UUID.randomUUID())
+                .employee(shipper)
+                .customerName("Khách B")
+                .inventory(inv)
+                .quantity(2)
+                .unitPrice(100_000.0)
+                .total(200_000.0)
+                .actualReceived(200_000.0)
+                .cashReceived(null)
+                .transferReceived(null)
+                .paymentStatus(PaymentStatus.TRANSFER)
+                .reportDate(date)
+                .build();
+
+        Expense expense = Expense.builder()
+                .id(UUID.randomUUID())
+                .amount(20_000.0)
+                .description("Xăng xe")
+                .build();
+
+        when(userRepository.findById(shipperId)).thenReturn(Optional.of(shipper));
+        when(deliveryReportRepository.findByEmployeeIdAndReportDate(shipperId, date))
+                .thenReturn(List.of(mixedReport, legacyTransferReport));
+        when(expenseRepository.findActiveByEmployeeIdAndExpenseDate(shipperId, date))
+                .thenReturn(List.of(expense));
+
+        ShiftDataResponse shiftData = service.getShiftData(shipperId, date);
+
+        assertEquals(2, shiftData.getDeliveryCount());
+        assertEquals(0, BigDecimal.valueOf(100_000.0).compareTo(shiftData.getTotalCollected()));
+        assertEquals(0, BigDecimal.valueOf(350_000.0).compareTo(shiftData.getTotalTransfer()));
+        assertEquals(0, BigDecimal.valueOf(20_000.0).compareTo(shiftData.getTotalExpenses()));
+        assertEquals(0, BigDecimal.valueOf(80_000.0).compareTo(shiftData.getExpectedAmount()));
+    }
+
+    @Test
+    @DisplayName("BUG-SHP-02: closeShift không ghi doanh thu sớm; chỉ confirm mới ghi doanh thu 1 lần")
+    void closeShift_doesNotRecordRevenue_andConfirmRecordsRevenueOnce() {
+        UUID shipperId = UUID.randomUUID();
+        LocalDate date = LocalDate.of(2026, 12, 30);
+        User shipper = User.builder().id(shipperId).username("shipper01").name("Shipper 01").build();
+        User admin = User.builder().id(UUID.randomUUID()).username("admin").name("Admin").build();
+        Inventory inv = Inventory.builder().id(UUID.randomUUID()).containerType("12kg").build();
+
+        DeliveryReport cashPlusTransfer = DeliveryReport.builder()
+                .id(UUID.randomUUID())
+                .employee(shipper)
+                .customerName("Khách C")
+                .inventory(inv)
+                .quantity(2)
+                .unitPrice(150_000.0)
+                .total(300_000.0)
+                .actualReceived(300_000.0)
+                .cashReceived(120_000.0)
+                .transferReceived(180_000.0)
+                .paymentStatus(PaymentStatus.TRANSFER)
+                .reportDate(date)
+                .build();
+
+        when(userRepository.findById(shipperId)).thenReturn(Optional.of(shipper));
+        when(userRepository.findByUsername("admin")).thenReturn(Optional.of(admin));
+        when(cashSettlementRepository.findByShipperIdAndDate(shipperId, date)).thenReturn(Optional.empty());
+        when(deliveryReportRepository.findByEmployeeIdAndReportDate(shipperId, date))
+                .thenReturn(List.of(cashPlusTransfer));
+        when(expenseRepository.findActiveByEmployeeIdAndExpenseDate(shipperId, date))
+                .thenReturn(List.of());
+        when(cashSettlementRepository.save(any(CashSettlement.class))).thenAnswer(invocation -> {
+            CashSettlement cs = invocation.getArgument(0);
+            if (cs.getId() == null) {
+                cs.setId(UUID.randomUUID());
+            }
+            return cs;
+        });
+
+        CloseShiftRequest closeRequest = CloseShiftRequest.builder()
+                .employeeId(shipperId)
+                .settlementDate(date)
+                .expectedAmount(BigDecimal.valueOf(120_000.0))
+                .submittedAmount(BigDecimal.valueOf(120_000.0))
+                .notes("Kết ca tối")
+                .build();
+
+        CashSettlement pending = service.closeShift(closeRequest, "shipper01");
+
+        assertEquals(SettlementStatus.PENDING_CONFIRM, pending.getStatus());
+        assertEquals(120_000.0, pending.getTotalCollected(), 0.001);
+        assertEquals(180_000.0, pending.getTotalTransfer(), 0.001);
+        assertEquals(120_000.0, pending.getExpectedAmount(), 0.001);
+        assertEquals(0.0, pending.getDifference(), 0.001);
+        // closeShift chưa được phép ghi doanh thu
+        verify(revenueSummaryService, never()).recordCashSettlementRevenue(
+                any(), any(), any(), any(), any(), any());
+
+        // Khi admin confirm mới ghi doanh thu 1 lần
+        when(cashSettlementRepository.findById(pending.getId())).thenReturn(Optional.of(pending));
+        when(paymentRepository.findBySettlementId(pending.getId())).thenReturn(List.of());
+
+        CashSettlement confirmed = service.confirm(pending.getId(), "admin");
+
+        assertEquals(SettlementStatus.CONFIRMED, confirmed.getStatus());
+        verify(revenueSummaryService, times(1)).recordCashSettlementRevenue(
+                eq(date),
+                eq(shipper),
+                eq(BigDecimal.valueOf(120_000.0)),
+                eq(BigDecimal.valueOf(0.0)),
+                eq(pending.getId()),
+                eq(1));
     }
 
     @Test

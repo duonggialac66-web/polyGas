@@ -12,10 +12,12 @@ import poly.duantn.dto.DeliveryReportRequest;
 import poly.duantn.dto.DeliveryReportResponse;
 import poly.duantn.entity.Customer;
 import poly.duantn.entity.DeliveryReport;
+import poly.duantn.entity.DeliveryReportShellReturn;
 import poly.duantn.entity.Inventory;
 import poly.duantn.entity.User;
 import poly.duantn.entity.enums.InventoryReferenceType;
 import poly.duantn.entity.enums.InventoryTransactionType;
+import poly.duantn.entity.enums.PaymentMethod;
 import poly.duantn.entity.enums.PaymentStatus;
 import poly.duantn.exception.BadRequestException;
 import poly.duantn.exception.ResourceNotFoundException;
@@ -23,11 +25,14 @@ import poly.duantn.repository.CustomerRepository;
 import poly.duantn.repository.DeliveryReportRepository;
 import poly.duantn.repository.InventoryRepository;
 import poly.duantn.repository.UserRepository;
+import poly.duantn.service.CylinderService;
 import poly.duantn.service.DeliveryReportService;
 import poly.duantn.service.InventoryService;
+import poly.duantn.service.PaymentService;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -40,6 +45,8 @@ public class DeliveryReportServiceImpl implements DeliveryReportService {
     private final CustomerRepository customerRepository;
     private final InventoryRepository inventoryRepository;
     private final InventoryService inventoryService; // ✅ P0-2: Inject InventoryService
+    private final PaymentService paymentService;
+    private final CylinderService cylinderService;
 
     @Override
     @Transactional
@@ -68,31 +75,18 @@ public class DeliveryReportServiceImpl implements DeliveryReportService {
         String containerType = inventory.getContainerType();
         Integer quantity = request.getQuantity();
         Integer emptyReturned = request.getEmptyReturnedQty() != null ? request.getEmptyReturnedQty() : 0;
-        
-        // ✅ P0-2/P1-3: Sinh trước ID phiếu để idempotency key gắn đúng từng phiếu.
-        // Trước đây key cố định theo inventoryId khiến phiếu thứ 2 trở đi bị coi là trùng -> không trừ tồn.
-        UUID reportId = UUID.randomUUID();
-        String idempotencyKey = String.format("DELIVERY_REPORT:%s:%s:OUT",
-            reportId, inventory.getId());
-        
-        // Trừ tồn bình đầy với logging. Thiếu tồn -> ném lỗi, không lưu phiếu.
-        inventoryService.decreaseStock(
-            containerType,
-            quantity,
-            InventoryTransactionType.EXPORT,
-            InventoryReferenceType.DELIVERY_REPORT,
-            reportId.toString(),
-            idempotencyKey,
-            "Giao hàng cho khách: " + customerDisplayName,
-            employee.getId()
-        );
-        
-        // Cộng vỏ rỗng thu về (nếu có) - Phase 4: đi qua InventoryService (lock tập trung)
-        if (emptyReturned > 0) {
-            inventoryService.increaseEmptyQuantity(
-                    containerType, emptyReturned, "Thu vỏ từ khách: " + customerDisplayName);
-            log.info("[DeliveryReport] Cộng vỏ rỗng: {} +{}", containerType, emptyReturned);
+
+        ShellReturnSupport.ShellAggregate shells;
+        if (request.getShellReturns() != null && !request.getShellReturns().isEmpty()) {
+            shells = ShellReturnSupport.aggregateShellReturns(request.getShellReturns());
+        } else {
+            shells = new ShellReturnSupport.ShellAggregate();
+            if (emptyReturned > 0) {
+                shells.goodByInventory.put(inventory.getId(), emptyReturned);
+                shells.totalGoodShells = emptyReturned;
+            }
         }
+        ShellReturnSupport.buildShellReturnEntities(shells, inventoryRepository);
 
         double total = request.getTotal() != null ? request.getTotal() : (request.getQuantity() * request.getUnitPrice());
         double legacyActualReceived = request.getActualReceived() != null ? request.getActualReceived() : 0.0;
@@ -101,33 +95,36 @@ public class DeliveryReportServiceImpl implements DeliveryReportService {
                 : null;
         boolean splitInput = request.getCashReceived() != null || request.getTransferReceived() != null;
 
-        double cashReceived;
+        double cashInput;
         double transferReceived;
         boolean legacyTransfer = false;
         if (splitInput) {
-            cashReceived = request.getCashReceived() != null ? request.getCashReceived() : 0.0;
+            cashInput = request.getCashReceived() != null ? request.getCashReceived() : 0.0;
             transferReceived = request.getTransferReceived() != null ? request.getTransferReceived() : 0.0;
-            if (cashReceived < 0 || transferReceived < 0) {
+            if (cashInput < 0 || transferReceived < 0) {
                 throw new BadRequestException("Số tiền thực nhận không được là số âm");
             }
         } else if (requestedStatus == PaymentStatus.TRANSFER) {
             // Dữ liệu cũ: chọn chuyển khoản thì actualReceived là số tiền chuyển khoản.
             legacyTransfer = true;
-            cashReceived = 0.0;
+            cashInput = 0.0;
             transferReceived = legacyActualReceived;
         } else {
-            cashReceived = legacyActualReceived;
+            cashInput = legacyActualReceived;
             transferReceived = 0.0;
         }
 
-        double actualReceived = cashReceived + transferReceived;
-        if (actualReceived > total) {
+        if (cashInput + transferReceived > total + 0.01) {
             throw new BadRequestException("Số tiền thực nhận không được lớn hơn thành tiền");
         }
         boolean requiresReceipt = transferReceived > 0 || legacyTransfer;
         if (requiresReceipt && (request.getReceiptUrl() == null || request.getReceiptUrl().isBlank())) {
             throw new BadRequestException("Chuyển khoản bắt buộc phải upload biên lai chuyển khoản");
         }
+
+        // Tiền bù vỏ lạ là tiền mặt thực thu shipper giữ trong ca
+        double totalCashCollected = cashInput + shells.foreignExtraAmount;
+        double actualReceived = totalCashCollected + transferReceived;
 
         PaymentStatus paymentStatus;
         if (transferReceived > 0 || legacyTransfer) {
@@ -136,6 +133,24 @@ public class DeliveryReportServiceImpl implements DeliveryReportService {
             paymentStatus = actualReceived >= total ? PaymentStatus.PAID : PaymentStatus.DEBT;
         }
 
+        // ✅ P0-2/P1-3: Sinh trước ID phiếu để idempotency key gắn đúng từng phiếu.
+        // Trước đây key cố định theo inventoryId khiến phiếu thứ 2 trở đi bị coi là trùng -> không trừ tồn.
+        UUID reportId = UUID.randomUUID();
+        String idempotencyKey = String.format("DELIVERY_REPORT:%s:%s:OUT",
+                reportId, inventory.getId());
+
+        // Trừ tồn bình đầy với logging. Thiếu tồn -> ném lỗi, không lưu phiếu.
+        inventoryService.decreaseStock(
+                containerType,
+                quantity,
+                InventoryTransactionType.EXPORT,
+                InventoryReferenceType.DELIVERY_REPORT,
+                reportId.toString(),
+                idempotencyKey,
+                "Giao hàng cho khách: " + customerDisplayName,
+                employee.getId()
+        );
+
         DeliveryReport report = DeliveryReport.builder()
                 .id(reportId)
                 .employee(employee)
@@ -143,11 +158,12 @@ public class DeliveryReportServiceImpl implements DeliveryReportService {
                 .customerName(customerDisplayName)
                 .inventory(inventory)
                 .quantity(request.getQuantity())
-                .emptyReturnedQty(emptyReturned)
+                .emptyReturnedQty(shells.totalGoodShells)
+                .damagedEmptyQty(shells.totalDamagedShells)
                 .unitPrice(request.getUnitPrice())
                 .total(total)
                 .actualReceived(actualReceived)
-                .cashReceived(cashReceived)
+                .cashReceived(totalCashCollected)
                 .transferReceived(transferReceived)
                 .paymentStatus(paymentStatus)
                 .reportDate(request.getReportDate() != null ? request.getReportDate() : LocalDate.now())
@@ -155,9 +171,77 @@ public class DeliveryReportServiceImpl implements DeliveryReportService {
                 .receiptUrl(request.getReceiptUrl())
                 .build();
 
+        for (DeliveryReportShellReturn sr : shells.entities) {
+            sr.setDeliveryReport(report);
+        }
+        report.getShellReturns().addAll(shells.entities);
+
         DeliveryReport saved = deliveryReportRepository.save(report);
-        log.info("Shipper {} tạo báo cáo giao gas cho khách {}: {} bình {} (tồn đã trừ)", 
-            employeeUsername, customerDisplayName, request.getQuantity(), containerType);
+
+        // BUG-SHP-03: Đồng bộ ghi sổ Payment (tách CASH / TRANSFER kèm idempotency key)
+        if (totalCashCollected > 0) {
+            String cashNote = "Thu tiền mặt phiếu giao " + saved.getId()
+                    + (transferReceived > 0 ? String.format(" (kèm chuyển khoản %,.0f đ)", transferReceived) : "");
+            paymentService.recordDeliveryReportCollection(
+                    saved,
+                    totalCashCollected,
+                    PaymentMethod.CASH,
+                    null,
+                    cashNote,
+                    employeeUsername,
+                    "PAYMENT:DELIVERY_REPORT:" + saved.getId() + ":CASH"
+            );
+        }
+        if (transferReceived > 0) {
+            paymentService.recordDeliveryReportCollection(
+                    saved,
+                    transferReceived,
+                    PaymentMethod.TRANSFER,
+                    request.getReceiptUrl(),
+                    "Thu chuyển khoản phiếu giao " + saved.getId(),
+                    employeeUsername,
+                    "PAYMENT:DELIVERY_REPORT:" + saved.getId() + ":TRANSFER"
+            );
+        }
+
+        // BUG-SHP-03: Đồng bộ sổ vỏ bình & công nợ vỏ (hoặc cộng thẳng vỏ rỗng nếu khách vãng lai chưa có Customer)
+        if (customer != null && customer.getId() != null) {
+            String cylinderKeyPrefix = "CYLINDER:DR:" + saved.getId();
+            cylinderService.recordGiveOut(
+                    customer.getId(),
+                    null,
+                    inventory.getId(),
+                    containerType,
+                    quantity,
+                    0.0,
+                    employeeUsername,
+                    cylinderKeyPrefix + ":" + inventory.getId() + ":GIVE_OUT"
+            );
+            ShellReturnSupport.recordCylinderReturns(
+                    customer.getId(),
+                    null,
+                    cylinderKeyPrefix,
+                    shells,
+                    inventoryRepository,
+                    cylinderService,
+                    employeeUsername
+            );
+        } else {
+            for (Map.Entry<UUID, Integer> entry : shells.goodByInventory.entrySet()) {
+                int returnedQty = entry.getValue();
+                if (returnedQty <= 0) {
+                    continue;
+                }
+                Inventory shellInv = inventoryRepository.findById(entry.getKey()).orElse(inventory);
+                inventoryService.increaseEmptyQuantity(
+                        shellInv.getContainerType(), returnedQty, "Thu vỏ từ khách: " + customerDisplayName);
+                log.info("[DeliveryReport] Cộng vỏ rỗng khách vãng lai: {} +{}",
+                        shellInv.getContainerType(), returnedQty);
+            }
+        }
+
+        log.info("Shipper {} tạo báo cáo giao gas cho khách {}: {} bình {} (tồn đã trừ)",
+                employeeUsername, customerDisplayName, request.getQuantity(), containerType);
 
         return DeliveryReportResponse.fromEntity(saved);
     }

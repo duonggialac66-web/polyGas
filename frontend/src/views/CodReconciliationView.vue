@@ -221,21 +221,25 @@
         </div>
 
         <div v-if="shiftClosing.shiftData" class="border-t border-slate-200 pt-4">
-          <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+          <div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">
             <div class="bg-slate-50 border border-slate-200 p-3 rounded-lg">
               <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Số đơn giao</div>
               <div class="text-xl font-bold font-mono text-slate-900">{{ shiftClosing.shiftData.deliveryCount }}</div>
             </div>
             <div class="bg-emerald-50 border border-emerald-200 p-3 rounded-lg">
-              <div class="text-[10px] font-semibold uppercase tracking-wider text-emerald-700 mb-1">Tổng thu</div>
+              <div class="text-[10px] font-semibold uppercase tracking-wider text-emerald-700 mb-1">Tiền mặt thu</div>
               <div class="text-lg font-bold font-mono text-emerald-700">{{ formatCurrency(shiftClosing.shiftData.totalCollected) }}</div>
+            </div>
+            <div class="bg-blue-50 border border-blue-200 p-3 rounded-lg">
+              <div class="text-[10px] font-semibold uppercase tracking-wider text-blue-700 mb-1">Chuyển khoản (đối chiếu)</div>
+              <div class="text-lg font-bold font-mono text-blue-700">{{ formatCurrency(shiftClosing.shiftData.totalTransfer || 0) }}</div>
             </div>
             <div class="bg-rose-50 border border-rose-200 p-3 rounded-lg">
               <div class="text-[10px] font-semibold uppercase tracking-wider text-rose-700 mb-1">Tổng chi</div>
               <div class="text-lg font-bold font-mono text-rose-700">{{ formatCurrency(shiftClosing.shiftData.totalExpenses) }}</div>
             </div>
             <div class="bg-amber-50 border border-amber-200 p-3 rounded-lg">
-              <div class="text-[10px] font-semibold uppercase tracking-wider text-amber-700 mb-1">Phải nộp</div>
+              <div class="text-[10px] font-semibold uppercase tracking-wider text-amber-700 mb-1">Phải nộp (tiền mặt)</div>
               <div class="text-lg font-bold font-mono text-amber-700">{{ formatCurrency(shiftClosing.shiftData.expectedAmount) }}</div>
             </div>
           </div>

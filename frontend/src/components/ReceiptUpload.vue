@@ -2,7 +2,7 @@
   <div>
     <div class="flex items-center justify-between mb-1.5">
       <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-        {{ label }} <span class="text-rose-500">*</span>
+        {{ label }} <span v-if="required" class="text-rose-500">*</span>
       </label>
       <span v-if="uploading" class="text-[10px] text-slate-400">Đang tải ảnh...</span>
     </div>
@@ -114,7 +114,8 @@ import { resolveImageUrl } from '../utils/shop.js'
 const props = defineProps({
   modelValue: { type: String, default: '' },
   label: { type: String, default: 'Biên lai chuyển khoản' },
-  folder: { type: String, default: 'receipts' }
+  folder: { type: String, default: 'receipts' },
+  required: { type: Boolean, default: true }
 })
 
 const emit = defineEmits(['update:modelValue'])

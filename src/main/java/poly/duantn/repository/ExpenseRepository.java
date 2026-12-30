@@ -29,11 +29,44 @@ public interface ExpenseRepository extends JpaRepository<Expense, UUID> {
     List<Expense> findByExpenseDateBetween(LocalDate startDate, LocalDate endDate);
 
     /**
-     * Tính tổng chi phí phát sinh của nhân viên trong ngày (phục vụ đối soát tiền nộp cuối ca)
+     * Tính tổng chi phí hợp lệ của nhân viên trong ngày (loại bỏ khoản đã hủy, phục vụ đối soát tiền nộp cuối ca)
      */
     @Query("SELECT COALESCE(SUM(e.amount), 0.0) FROM Expense e " +
-           "WHERE e.employee.id = :employeeId AND e.expenseDate = :expenseDate")
+           "WHERE e.employee.id = :employeeId AND e.expenseDate = :expenseDate " +
+           "AND (e.status IS NULL OR e.status <> poly.duantn.entity.enums.ExpenseStatus.CANCELLED)")
     Double sumAmountByEmployeeAndDate(@Param("employeeId") UUID employeeId,
                                       @Param("expenseDate") LocalDate expenseDate);
+
+    /**
+     * Tất cả chi phí hợp lệ (không gồm đã hủy) theo ngày.
+     */
+    @Query("SELECT e FROM Expense e WHERE e.expenseDate = :expenseDate " +
+           "AND (e.status IS NULL OR e.status <> poly.duantn.entity.enums.ExpenseStatus.CANCELLED) " +
+           "ORDER BY e.createdAt DESC, e.id DESC")
+    List<Expense> findActiveByExpenseDate(@Param("expenseDate") LocalDate expenseDate);
+
+    /**
+     * Tất cả chi phí (gồm cả đã hủy) theo ngày.
+     */
+    @Query("SELECT e FROM Expense e WHERE e.expenseDate = :expenseDate " +
+           "ORDER BY e.createdAt DESC, e.id DESC")
+    List<Expense> findByExpenseDateOrderByCreatedAtDesc(@Param("expenseDate") LocalDate expenseDate);
+
+    /**
+     * Chi phí hợp lệ của một nhân viên trong ngày.
+     */
+    @Query("SELECT e FROM Expense e WHERE e.employee.id = :employeeId AND e.expenseDate = :expenseDate " +
+           "AND (e.status IS NULL OR e.status <> poly.duantn.entity.enums.ExpenseStatus.CANCELLED) " +
+           "ORDER BY e.createdAt DESC, e.id DESC")
+    List<Expense> findActiveByEmployeeIdAndExpenseDate(@Param("employeeId") UUID employeeId,
+                                                       @Param("expenseDate") LocalDate expenseDate);
+
+    /**
+     * Chi phí (gồm cả đã hủy) của một nhân viên trong ngày.
+     */
+    @Query("SELECT e FROM Expense e WHERE e.employee.id = :employeeId AND e.expenseDate = :expenseDate " +
+           "ORDER BY e.createdAt DESC, e.id DESC")
+    List<Expense> findByEmployeeIdAndExpenseDateOrderByCreatedAtDesc(@Param("employeeId") UUID employeeId,
+                                                                     @Param("expenseDate") LocalDate expenseDate);
 }
 

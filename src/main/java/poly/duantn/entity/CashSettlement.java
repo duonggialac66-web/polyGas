@@ -77,10 +77,16 @@ public class CashSettlement {
     private Integer deliveryCount;
 
     /**
-     * Tổng tiền thu được trong ca (mới - cho shift closing)
+     * Tổng tiền thu được trong ca (chỉ tiền mặt thực thu - cho shift closing)
      */
     @Column(name = "tong_tien_thu")
     private Double totalCollected;
+
+    /**
+     * Tổng tiền chuyển khoản trong ca (đối chiếu riêng, không tính vào tiền mặt phải nộp)
+     */
+    @Column(name = "tong_chuyen_khoan")
+    private Double totalTransfer;
 
     /**
      * Tổng chi phí phát sinh trong ca (mới - cho shift closing)

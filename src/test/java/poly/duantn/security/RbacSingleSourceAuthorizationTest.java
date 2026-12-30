@@ -20,6 +20,8 @@ import poly.duantn.dto.CloseShiftRequest;
 import poly.duantn.dto.ExpenseRequest;
 import poly.duantn.dto.ExpenseResponse;
 import poly.duantn.entity.DeliveryReport;
+import poly.duantn.entity.Expense;
+import poly.duantn.entity.ExpenseCategory;
 import poly.duantn.entity.RoleDefinition;
 import poly.duantn.entity.User;
 import poly.duantn.entity.enums.PermissionCode;
@@ -33,6 +35,7 @@ import poly.duantn.service.RevenueSummaryService;
 import poly.duantn.service.UserService;
 import poly.duantn.service.impl.CashSettlementServiceImpl;
 import poly.duantn.service.impl.DeliveryReportServiceImpl;
+import poly.duantn.service.impl.ExpenseServiceImpl;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -56,6 +59,7 @@ class RbacSingleSourceAuthorizationTest {
     @Mock private CashSettlementRepository cashSettlementRepository;
     @Mock private PaymentRepository paymentRepository;
     @Mock private ExpenseRepository expenseRepository;
+    @Mock private ExpenseCategoryRepository expenseCategoryRepository;
     @Mock private MonthlySalaryInputRepository monthlySalaryInputRepository;
     @Mock private RevenueSummaryService revenueSummaryService;
 
@@ -67,6 +71,7 @@ class RbacSingleSourceAuthorizationTest {
     @Mock private UserService userService;
 
     @InjectMocks private ExpenseController expenseController;
+    @InjectMocks private ExpenseServiceImpl expenseServiceImpl;
     @InjectMocks private DeliveryReportServiceImpl deliveryReportService;
     @InjectMocks private CashSettlementServiceImpl cashSettlementService;
     @InjectMocks private UserRoleUpdateController userRoleUpdateController;
@@ -86,31 +91,47 @@ class RbacSingleSourceAuthorizationTest {
     void shipperExpenseIsStrictlyScopedToSelf() {
         UUID shipper1Id = UUID.randomUUID();
         UUID shipper2Id = UUID.randomUUID();
-        User shipper1 = User.builder().id(shipper1Id).username("shipper01").role(Role.EMPLOYEE).build();
+        UUID categoryId = UUID.randomUUID();
+        User shipper1 = User.builder().id(shipper1Id).username("shipper01").name("Shipper 1").role(Role.EMPLOYEE).build();
+        ExpenseCategory category = ExpenseCategory.builder().id(categoryId).name("Xăng xe").normalizedName("xang xe").build();
+
         when(userRepository.findByUsername("shipper01")).thenReturn(Optional.of(shipper1));
-        when(expenseService.createExpense(any())).thenAnswer(inv -> ExpenseResponse.builder()
-                .employeeId(((ExpenseRequest) inv.getArgument(0)).getEmployeeId()).build());
+        when(userRepository.existsById(shipper1Id)).thenReturn(true);
+        when(authorizationService.getRoleCodes(shipper1Id)).thenReturn(Set.of("SHIPPER"));
+        when(expenseCategoryRepository.findById(categoryId)).thenReturn(Optional.of(category));
+        when(expenseRepository.save(any(Expense.class))).thenAnswer(inv -> {
+            Expense e = inv.getArgument(0);
+            e.setId(UUID.randomUUID());
+            return e;
+        });
+
+        when(expenseService.createExpense(any(ExpenseRequest.class), eq("shipper01")))
+                .thenAnswer(inv -> expenseServiceImpl.createExpense(inv.getArgument(0), inv.getArgument(1)));
+        when(expenseService.getExpenses(any(), any(), anyBoolean(), eq("shipper01")))
+                .thenAnswer(inv -> expenseServiceImpl.getExpenses(
+                        inv.getArgument(0), inv.getArgument(1), inv.getArgument(2), inv.getArgument(3)));
 
         Authentication shipperAuth = auth("shipper01", "ROLE_SHIPPER", PermissionCode.EXPENSE_MANAGE.authority());
 
-        // Cố tình gửi employeeId của shipper2 khi tạo chi phí → bị ép về shipper1Id
+        // Cố tình gửi employeeId của shipper2 khi tạo chi phí → backend bỏ qua, luôn gán shipper1Id
         ExpenseRequest req = new ExpenseRequest();
         req.setEmployeeId(shipper2Id);
+        req.setCategoryId(categoryId);
         req.setAmount(50000.0);
         req.setDescription("Đổ xăng");
 
         var created = expenseController.createExpense(req, shipperAuth);
-        assertEquals(shipper1Id, req.getEmployeeId());
         assertEquals(shipper1Id, created.getBody().getData().getEmployeeId());
 
         // Cố tình xem chi phí của shipper2 → 403 AccessDeniedException
         assertThrows(AccessDeniedException.class,
-                () -> expenseController.getDailyExpenses(shipper2Id, LocalDate.now(), shipperAuth));
+                () -> expenseController.getDailyExpenses(shipper2Id, LocalDate.now(), false, shipperAuth));
 
         // Không truyền employeeId → vẫn chỉ lấy của shipper1Id
-        when(expenseService.getDailyExpenses(eq(shipper1Id), any())).thenReturn(List.of());
-        expenseController.getDailyExpenses(null, LocalDate.now(), shipperAuth);
-        verify(expenseService).getDailyExpenses(eq(shipper1Id), any());
+        LocalDate today = LocalDate.now();
+        when(expenseRepository.findActiveByEmployeeIdAndExpenseDate(shipper1Id, today)).thenReturn(List.of());
+        expenseController.getDailyExpenses(null, today, false, shipperAuth);
+        verify(expenseRepository).findActiveByEmployeeIdAndExpenseDate(shipper1Id, today);
     }
 
     @Test

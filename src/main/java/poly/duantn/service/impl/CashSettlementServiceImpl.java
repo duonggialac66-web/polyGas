@@ -17,6 +17,7 @@ import poly.duantn.entity.MonthlySalaryInput;
 import poly.duantn.entity.Payment;
 import poly.duantn.entity.User;
 import poly.duantn.entity.enums.PaymentCollectionStatus;
+import poly.duantn.entity.enums.PaymentMethod;
 import poly.duantn.entity.enums.SettlementStatus;
 import poly.duantn.exception.BadRequestException;
 import poly.duantn.exception.ResourceNotFoundException;
@@ -71,9 +72,11 @@ public class CashSettlementServiceImpl implements CashSettlementService {
             }
         });
 
-        List<Payment> payments = paymentRepository.findUnreconciledByShipperId(shipperId);
+        List<Payment> payments = paymentRepository.findUnreconciledByShipperId(shipperId).stream()
+                .filter(p -> p.getMethod() == null || p.getMethod() == PaymentMethod.CASH)
+                .toList();
         if (payments.isEmpty()) {
-            throw new BadRequestException("Shipper không có khoản thu nào chưa đối soát");
+            throw new BadRequestException("Shipper không có khoản thu tiền mặt nào chưa đối soát");
         }
 
         double expected = payments.stream()
@@ -166,6 +169,31 @@ public class CashSettlementServiceImpl implements CashSettlementService {
             monthlySalaryInputRepository.save(input);
             log.info("[Settlement] Phiếu {} thiếu {} đ → khấu trừ vào lương tháng {} của {} (tổng khấu trừ: {} đ)",
                     settlementId, shortfall, month, employee.getUsername(), input.getDeduction());
+        }
+
+        // BUG-SHP-02: Chỉ ghi nhận doanh thu khi phiếu đã được admin xác nhận (CONFIRMED),
+        // tránh cộng trùng nếu phiếu bị reject rồi shipper chốt lại.
+        if (saved.getShipper() != null && saved.getSettlementDate() != null) {
+            BigDecimal cashRevenue = saved.getTotalCollected() != null
+                    ? BigDecimal.valueOf(saved.getTotalCollected())
+                    : BigDecimal.valueOf(saved.getCollectedAmount() != null ? saved.getCollectedAmount() : 0.0);
+            BigDecimal expenses = saved.getTotalExpenses() != null
+                    ? BigDecimal.valueOf(saved.getTotalExpenses())
+                    : BigDecimal.ZERO;
+            int deliveryCount = saved.getDeliveryCount() != null ? saved.getDeliveryCount() : payments.size();
+            try {
+                revenueSummaryService.recordCashSettlementRevenue(
+                        saved.getSettlementDate(),
+                        saved.getShipper(),
+                        cashRevenue,
+                        expenses,
+                        saved.getId(),
+                        deliveryCount
+                );
+                log.info("[Settlement] Đã ghi nhận doanh thu cho phiếu đã duyệt {}", saved.getId());
+            } catch (Exception e) {
+                log.error("[Settlement] Lỗi khi ghi nhận doanh thu cho phiếu {}: {}", saved.getId(), e.getMessage(), e);
+            }
         }
 
         log.info("[Settlement] Xác nhận phiếu {} bởi {}, {} giao dịch đã đối soát",
@@ -265,12 +293,15 @@ public class CashSettlementServiceImpl implements CashSettlementService {
 
         // Lấy danh sách delivery reports và expenses
         List<DeliveryReport> deliveries = deliveryReportRepository.findByEmployeeIdAndReportDate(employeeId, date);
-        List<Expense> expenses = expenseRepository.findByEmployeeIdAndExpenseDate(employeeId, date);
+        List<Expense> expenses = expenseRepository.findActiveByEmployeeIdAndExpenseDate(employeeId, date);
 
-        // Tính tổng số đơn giao, tổng thu, tổng chi
+        // Tính tổng số đơn giao, tiền mặt thực thu (phải nộp), chuyển khoản (đối chiếu) và tổng chi
         int deliveryCount = deliveries.size();
         BigDecimal totalCollected = BigDecimal.valueOf(deliveries.stream()
-                .mapToDouble(d -> d.getActualReceived() != null ? d.getActualReceived() : 0.0)
+                .mapToDouble(DeliveryReport::resolveCashReceived)
+                .sum());
+        BigDecimal totalTransfer = BigDecimal.valueOf(deliveries.stream()
+                .mapToDouble(DeliveryReport::resolveTransferReceived)
                 .sum());
         BigDecimal totalExpenses = BigDecimal.valueOf(expenses.stream()
                 .mapToDouble(e -> e.getAmount() != null ? e.getAmount() : 0.0)
@@ -285,6 +316,8 @@ public class CashSettlementServiceImpl implements CashSettlementService {
                         .unitPrice(toMoney(d.getUnitPrice()))
                         .total(toMoney(d.getTotal()))
                         .amountCollected(toMoney(d.getActualReceived()))
+                        .cashCollected(toMoney(d.resolveCashReceived()))
+                        .transferCollected(toMoney(d.resolveTransferReceived()))
                         .customerName(d.getCustomerName())
                         .build())
                 .toList();
@@ -304,6 +337,7 @@ public class CashSettlementServiceImpl implements CashSettlementService {
                 .settlementDate(date)
                 .deliveryCount(deliveryCount)
                 .totalCollected(totalCollected)
+                .totalTransfer(totalTransfer)
                 .deliveries(deliveryItems)
                 .totalExpenses(totalExpenses)
                 .expenses(expenseItems)
@@ -353,6 +387,7 @@ public class CashSettlementServiceImpl implements CashSettlementService {
                 .settlementDate(settlementDate)
                 .deliveryCount(shiftData.getDeliveryCount())
                 .totalCollected(shiftData.getTotalCollected() != null ? shiftData.getTotalCollected().doubleValue() : 0.0)
+                .totalTransfer(shiftData.getTotalTransfer() != null ? shiftData.getTotalTransfer().doubleValue() : 0.0)
                 .totalExpenses(shiftData.getTotalExpenses() != null ? shiftData.getTotalExpenses().doubleValue() : 0.0)
                 .expectedAmount(expAmt.doubleValue())
                 .submittedAmount(subAmt.doubleValue())
@@ -363,25 +398,9 @@ public class CashSettlementServiceImpl implements CashSettlementService {
 
         CashSettlement saved = cashSettlementRepository.save(settlement);
 
-        // Ghi nhận vào revenue tracking system
-        try {
-            revenueSummaryService.recordCashSettlementRevenue(
-                    settlementDate,
-                    employee,
-                    shiftData.getTotalCollected() != null ? shiftData.getTotalCollected() : BigDecimal.ZERO,
-                    shiftData.getTotalExpenses() != null ? shiftData.getTotalExpenses() : BigDecimal.ZERO,
-                    saved.getId(),
-                    shiftData.getDeliveryCount()
-            );
-            log.info("[Shift Close] Đã ghi nhận doanh thu cho phiếu chốt ca {}", saved.getId());
-        } catch (Exception e) {
-            log.error("[Shift Close] Lỗi khi ghi nhận doanh thu: {}", e.getMessage(), e);
-            // Continue - không rollback transaction vì phiếu chốt ca vẫn hợp lệ
-        }
-
-        log.info("[Shift Close] Chốt ca {} ngày {} - {} đơn, thu {} đ, chi {} đ, nộp {} đ, chênh {} đ",
+        log.info("[Shift Close] Chốt ca {} ngày {} - {} đơn, tiền mặt {} đ, CK {} đ, chi {} đ, nộp {} đ, chênh {} đ",
                 employee.getUsername(), settlementDate, shiftData.getDeliveryCount(),
-                shiftData.getTotalCollected(), shiftData.getTotalExpenses(),
+                shiftData.getTotalCollected(), shiftData.getTotalTransfer(), shiftData.getTotalExpenses(),
                 actualSubmitted, settlement.getDifference());
 
         return saved;

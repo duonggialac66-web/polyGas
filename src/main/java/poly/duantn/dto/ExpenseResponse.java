@@ -21,10 +21,20 @@ public class ExpenseResponse {
     private UUID id;
     private UUID employeeId;
     private String employeeName;
+    private UUID categoryId;
+    private String categoryName;
     private LocalDate expenseDate;
     private String description;
     private Double amount;
     private String notes;
+    private String receiptImageUrl;
+    private String status;
+    private String cancelReason;
+    private UUID cancelledById;
+    private String cancelledByName;
+    private LocalDateTime cancelledAt;
+    private Boolean canEdit;
+    private Boolean canCancel;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }
