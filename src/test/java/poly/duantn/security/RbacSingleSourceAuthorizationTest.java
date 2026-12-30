@@ -179,26 +179,53 @@ class RbacSingleSourceAuthorizationTest {
     }
 
     @Test
-    @DisplayName("PUT /users/{id}/roles chặn non-OWNER cấp vai trò OWNER và chặn gán CUSTOMER cho nhân sự")
+    @DisplayName("PUT /users/{id}/roles chặn non-OWNER cấp/thu OWNER (403), chặn >1 OWNER (400) và chặn gán CUSTOMER")
     void updateUserRolesEnforcesOwnerAndCustomerGuards() {
+        UUID existingOwnerId = UUID.randomUUID();
         UUID targetId = UUID.randomUUID();
         UUID ownerRoleId = UUID.randomUUID();
         UUID customerRoleId = UUID.randomUUID();
+        UUID cskhRoleId = UUID.randomUUID();
 
         User targetStaff = User.builder().id(targetId).username("cskh01").role(Role.EMPLOYEE).build();
         when(userRepository.findById(targetId)).thenReturn(Optional.of(targetStaff));
         when(userRoleRepository.findActiveByUserId(eq(targetId), any())).thenReturn(List.of());
-        when(roleDefinitionRepository.findById(ownerRoleId)).thenReturn(
-                Optional.of(RoleDefinition.builder().id(ownerRoleId).code("OWNER").build()));
+        RoleDefinition ownerRole = RoleDefinition.builder().id(ownerRoleId).code("OWNER").build();
+        when(roleDefinitionRepository.findById(ownerRoleId)).thenReturn(Optional.of(ownerRole));
         when(roleDefinitionRepository.findById(customerRoleId)).thenReturn(
                 Optional.of(RoleDefinition.builder().id(customerRoleId).code("CUSTOMER").build()));
+        when(roleDefinitionRepository.findById(cskhRoleId)).thenReturn(
+                Optional.of(RoleDefinition.builder().id(cskhRoleId).code("CSKH").build()));
 
         Authentication nonOwnerAdmin = auth("admin2", "ROLE_ADMIN", PermissionCode.ROLE_ASSIGN.authority());
 
-        assertThrows(BadRequestException.class, () -> userRoleUpdateController.updateUserRoles(
+        // 1. ADMIN cố gán OWNER -> 403 AccessDeniedException
+        assertThrows(AccessDeniedException.class, () -> userRoleUpdateController.updateUserRoles(
                 targetId, Map.of("roleIds", List.of(ownerRoleId.toString())), nonOwnerAdmin));
 
+        // 2. OWNER cố gán OWNER thứ 2 khi đã tồn tại 1 OWNER active -> 400 BadRequestException
+        when(userRoleRepository.findActiveUserIdsByRoleCode(eq("OWNER"), any()))
+                .thenReturn(List.of(existingOwnerId));
         Authentication ownerAuth = auth("admin", "ROLE_OWNER", PermissionCode.ROLE_ASSIGN.authority());
+        BadRequestException secondOwnerEx = assertThrows(BadRequestException.class,
+                () -> userRoleUpdateController.updateUserRoles(
+                        targetId, Map.of("roleIds", List.of(ownerRoleId.toString())), ownerAuth));
+        assertTrue(secondOwnerEx.getMessage().contains("duy nhất 1"));
+
+        // 3. OWNER cố thu hồi OWNER cuối cùng của chính tài khoản OWNER -> 400 BadRequestException
+        User soleOwner = User.builder().id(existingOwnerId).username("admin").role(Role.ADMIN).build();
+        poly.duantn.entity.UserRole activeOwnerLink = poly.duantn.entity.UserRole.builder()
+                .user(soleOwner).role(ownerRole).build();
+        when(userRepository.findById(existingOwnerId)).thenReturn(Optional.of(soleOwner));
+        when(userRoleRepository.findActiveByUserId(eq(existingOwnerId), any())).thenReturn(List.of(activeOwnerLink));
+        when(userRoleRepository.countActiveByRoleId(ownerRoleId)).thenReturn(1L);
+
+        assertThrows(AccessDeniedException.class, () -> userRoleUpdateController.updateUserRoles(
+                existingOwnerId, Map.of("roleIds", List.of(cskhRoleId.toString())), nonOwnerAdmin));
+        assertThrows(BadRequestException.class, () -> userRoleUpdateController.updateUserRoles(
+                existingOwnerId, Map.of("roleIds", List.of(cskhRoleId.toString())), ownerAuth));
+
+        // 4. OWNER vẫn bị chặn gán CUSTOMER cho nhân sự
         assertThrows(BadRequestException.class, () -> userRoleUpdateController.updateUserRoles(
                 targetId, Map.of("roleIds", List.of(customerRoleId.toString())), ownerAuth));
     }

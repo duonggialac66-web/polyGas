@@ -94,6 +94,7 @@ export const AUDIT_ACTION_LABELS = {
   APPROVAL_REJECT: 'Từ chối yêu cầu vượt ngưỡng',
   ROLE_CREATE: 'Tạo vai trò mới',
   ROLE_UPDATE: 'Cập nhật quyền của vai trò',
+  ROLE_DELETE: 'Xóa / ngừng hoạt động vai trò',
   USER_ROLE_ASSIGN: 'Gán vai trò cho nhân sự',
   USER_ROLE_REVOKE: 'Thu hồi vai trò nhân sự',
   USER_ROLE_UPDATE: 'Cập nhật danh sách vai trò nhân sự'

@@ -3,6 +3,7 @@ package poly.duantn.controller;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -14,6 +15,7 @@ import poly.duantn.entity.User;
 import poly.duantn.entity.UserRole;
 import poly.duantn.entity.enums.PermissionCode;
 import poly.duantn.entity.enums.Role;
+import poly.duantn.entity.enums.UserStatus;
 import poly.duantn.exception.BadRequestException;
 import poly.duantn.exception.ResourceNotFoundException;
 import poly.duantn.repository.RoleDefinitionRepository;
@@ -125,12 +127,16 @@ public class UserRoleUpdateController {
         toAdd.removeAll(currentRoleIds);
 
         boolean callerIsOwner = isOwner(authentication);
+        boolean targetIsOwner = isOwnerUser(user, currentRoles);
+        if (targetIsOwner && !callerIsOwner) {
+            throw new AccessDeniedException("Chỉ chủ hệ thống (OWNER) mới có quyền thay đổi vai trò của tài khoản OWNER");
+        }
 
         // Kiểm tra guard BR-024 trước khi thay đổi
         for (UserRole ur : currentRoles) {
             if (toRevoke.contains(ur.getRole().getId()) && "OWNER".equals(ur.getRole().getCode())) {
                 if (!callerIsOwner) {
-                    throw new BadRequestException("Chỉ chủ hệ thống (OWNER) mới có quyền thu hồi vai trò OWNER");
+                    throw new AccessDeniedException("Chỉ chủ hệ thống (OWNER) mới có quyền thu hồi vai trò OWNER");
                 }
                 long activeOwners = userRoleRepository.countActiveByRoleId(ur.getRole().getId());
                 if (activeOwners <= 1) {
@@ -144,8 +150,13 @@ public class UserRoleUpdateController {
             if ("CUSTOMER".equals(targetRole.getCode())) {
                 throw new BadRequestException("Không thể gán vai trò CUSTOMER cho nhân sự nội bộ");
             }
-            if ("OWNER".equals(targetRole.getCode()) && !callerIsOwner) {
-                throw new BadRequestException("Chỉ chủ hệ thống (OWNER) mới có quyền cấp vai trò OWNER");
+            if ("OWNER".equals(targetRole.getCode())) {
+                if (!callerIsOwner) {
+                    throw new AccessDeniedException("Chỉ chủ hệ thống (OWNER) mới có quyền cấp vai trò OWNER");
+                }
+                if (hasOtherActiveOwner(userId, targetRole.getId(), currentRoles)) {
+                    throw new BadRequestException("Hệ thống chỉ cho phép duy nhất 1 tài khoản Chủ cửa hàng (OWNER).");
+                }
             }
         }
 
@@ -185,6 +196,42 @@ public class UserRoleUpdateController {
 
         log.info("✅ Đã cập nhật vai trò cho user {} - Broadcasted WebSocket update", userId);
         return ResponseEntity.ok(ApiResponse.ok(null, "Cập nhật vai trò thành công"));
+    }
+
+    private boolean isOwnerUser(User user, List<UserRole> currentRoles) {
+        if (user == null) {
+            return false;
+        }
+        if (user.getRole() == Role.OWNER) {
+            return true;
+        }
+        if (currentRoles != null && currentRoles.stream()
+                .anyMatch(ur -> ur.getRole() != null && "OWNER".equals(ur.getRole().getCode()))) {
+            return true;
+        }
+        if (authorizationService != null && user.getId() != null) {
+            Set<String> codes = authorizationService.getRoleCodes(user.getId());
+            return codes != null && codes.contains("OWNER");
+        }
+        return false;
+    }
+
+    private boolean hasOtherActiveOwner(UUID targetUserId, UUID ownerRoleId, List<UserRole> currentRoles) {
+        LocalDateTime now = LocalDateTime.now();
+        List<UUID> activeRbacOwners = userRoleRepository.findActiveUserIdsByRoleCode("OWNER", now);
+        if (activeRbacOwners != null && activeRbacOwners.stream().anyMatch(id -> !id.equals(targetUserId))) {
+            return true;
+        }
+        boolean targetAlreadyHasRbacOwner = currentRoles != null && currentRoles.stream()
+                .anyMatch(ur -> ur.getRole() != null && "OWNER".equals(ur.getRole().getCode()));
+        if (!targetAlreadyHasRbacOwner && ownerRoleId != null && userRoleRepository.countActiveByRoleId(ownerRoleId) > 0) {
+            return true;
+        }
+        List<User> legacyOwners = userRepository.findByRole(Role.OWNER);
+        return legacyOwners != null && legacyOwners.stream()
+                .anyMatch(u -> u.getStatus() == UserStatus.ACTIVE
+                        && u.getId() != null
+                        && !u.getId().equals(targetUserId));
     }
 
     private boolean isOwner(Authentication authentication) {

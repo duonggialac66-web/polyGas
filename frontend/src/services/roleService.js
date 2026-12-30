@@ -35,6 +35,11 @@ export const roleService = {
     return unwrap(res)
   },
 
+  /** DELETE /api/v1/roles/{id} — Xóa hoặc ngừng hoạt động vai trò tùy chỉnh */
+  async deleteRole(id) {
+    return await apiClient.delete(`/roles/${id}`)
+  },
+
   /** POST /api/v1/users/{userId}/roles { roleId, validFrom, validTo, reason } */
   async assignRole(userId, payload) {
     const res = await apiClient.post(`/users/${userId}/roles`, payload)

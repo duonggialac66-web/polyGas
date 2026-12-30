@@ -462,6 +462,52 @@ class SupplierPoConfirmationFlowTest {
         assertEquals("Bình 12kg", balances.get(0).getContainerType());
     }
 
+    @Test
+    @DisplayName("SupplierCylinderServiceImpl chặn trả quá số nợ từng loại và trừ tồn vỏ rỗng khi trả thủ công")
+    void supplierCylinderService_validatesPerTypeReturnAndDecreasesInventory() {
+        SupplierCylinderServiceImpl svc = new SupplierCylinderServiceImpl(
+                supplierRepository, supplierCylinderTransactionRepository, userRepository,
+                balanceRepository, inventoryRepository, inventoryService);
+
+        UUID supplierId = UUID.randomUUID();
+        Supplier supplier = Supplier.builder().id(supplierId).name("Gas An Bình").owedEmptyQty(10).build();
+        Inventory inv12 = Inventory.builder().id(UUID.randomUUID()).containerType("Bình 12kg Xám").emptyQuantity(20).build();
+        SupplierCylinderBalance bal12 = SupplierCylinderBalance.builder()
+                .id(UUID.randomUUID()).supplier(supplier).inventory(inv12)
+                .containerType("Bình 12kg Xám").owedQty(4).build();
+        SupplierCylinderBalance bal45 = SupplierCylinderBalance.builder()
+                .id(UUID.randomUUID()).supplier(supplier)
+                .containerType("Bình 45kg").owedQty(6).build();
+
+        when(supplierRepository.findById(supplierId)).thenReturn(Optional.of(supplier));
+        when(inventoryRepository.findByContainerType("Bình 12kg Xám")).thenReturn(Optional.of(inv12));
+        when(balanceRepository.findBySupplierIdOrderByContainerTypeAsc(supplierId))
+                .thenReturn(List.of(bal12, bal45));
+        when(balanceRepository.findBySupplierIdAndContainerType(supplierId, "Bình 12kg Xám"))
+                .thenReturn(Optional.of(bal12));
+        when(supplierCylinderTransactionRepository.save(any(SupplierCylinderTransaction.class)))
+                .thenAnswer(i -> i.getArgument(0));
+
+        poly.duantn.dto.SupplierCylinderTransactionRequest overReturn =
+                new poly.duantn.dto.SupplierCylinderTransactionRequest();
+        overReturn.setTransactionType(SupplierCylinderTransactionType.RETURN);
+        overReturn.setContainerType("Bình 12kg Xám");
+        overReturn.setQuantityChange(-5);
+        assertThrows(BadRequestException.class, () -> svc.recordTransaction(supplierId, overReturn));
+
+        poly.duantn.dto.SupplierCylinderTransactionRequest validReturn =
+                new poly.duantn.dto.SupplierCylinderTransactionRequest();
+        validReturn.setTransactionType(SupplierCylinderTransactionType.RETURN);
+        validReturn.setContainerType("Bình 12kg Xám");
+        validReturn.setQuantityChange(-3);
+        validReturn.setNotes("Trả 3 vỏ 12kg");
+        svc.recordTransaction(supplierId, validReturn);
+
+        assertEquals(7, supplier.getOwedEmptyQty());
+        assertEquals(1, bal12.getOwedQty());
+        verify(inventoryService).decreaseEmptyQuantity(eq("Bình 12kg Xám"), eq(3), anyString());
+    }
+
     private PurchaseOrder sampleOrder(UUID poId, PurchaseOrderStatus status) {
         Supplier supplier = Supplier.builder()
                 .id(UUID.randomUUID())

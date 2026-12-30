@@ -156,6 +156,24 @@ class CylinderServiceTest {
     }
 
     @Test
+    @DisplayName("Vỏ lạ dù client truyền nhầm inventoryId vẫn lưu inventory=null và đồng bộ owedEmptyQty")
+    void foreignShell_clearsInventoryAndSyncsCustomerOwedQty() {
+        service.recordGiveOut(customerId, null, inventory.getId(), null, 4, 0.0,
+                "keeper", "CYL:GIVE-SYNC");
+        assertEquals(4, customer.getOwedEmptyQty());
+
+        service.recordReturn(customerId, null, inventory.getId(), inventory.getContainerType(),
+                CylinderCondition.FOREIGN, 1, 30_000.0, "keeper", "CYL:FOREIGN-WITH-INV");
+
+        ArgumentCaptor<CylinderTransaction> captor = ArgumentCaptor.forClass(CylinderTransaction.class);
+        verify(transactionRepository, times(2)).save(captor.capture());
+        CylinderTransaction foreign = captor.getAllValues().get(1);
+        assertNull(foreign.getInventory());
+        assertEquals(CylinderServiceImpl.FOREIGN_CYLINDER_TYPE, foreign.getCylinderType());
+        assertEquals(4, customer.getOwedEmptyQty());
+    }
+
+    @Test
     @DisplayName("TC-P4-5: Đối chiếu thực tế 7 → ghi bút toán ADJUST và số dư về 7")
     void reconcile_adjustsToActualQuantity() {
         service.recordGiveOut(customerId, null, inventory.getId(), null, 10, 0.0,

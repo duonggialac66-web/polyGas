@@ -1,5 +1,6 @@
 package poly.duantn.controller;
 
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
@@ -57,7 +58,7 @@ public class DebtController {
     @Audit(action = "DEBT_PAYMENT_RECORD", entity = "Debt")
     public ResponseEntity<ApiResponse<DebtResponse>> payDebt(
             @PathVariable UUID reportId,
-            @RequestBody PayDebtRequest request
+            @Valid @RequestBody PayDebtRequest request
     ) {
         log.info("API POST /api/v1/debts/{}/pay - amountPaid: {}", reportId, request != null ? request.getAmountPaid() : null);
         DebtResponse updatedDebt = debtService.payDebt(reportId, request);

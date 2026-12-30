@@ -34,24 +34,32 @@ public interface UserRoleRepository extends JpaRepository<UserRole, UUID> {
             select count(ur) from UserRole ur
             where ur.role.id = :roleId
               and ur.revokedAt is null
+              and ur.user.status = poly.duantn.entity.enums.UserStatus.ACTIVE
+              and (ur.validFrom is null or ur.validFrom <= CURRENT_TIMESTAMP)
+              and (ur.validTo is null or ur.validTo >= CURRENT_TIMESTAMP)
             """)
     long countActiveByRoleId(@Param("roleId") UUID roleId);
 
     /**
      * Danh sách ID người dùng đang giữ vai trò còn hiệu lực theo mã vai trò
-     * (dùng để lọc nhân viên giao hàng theo mã vai trò SHIPPER).
+     * (dùng để lọc nhân viên giao hàng theo mã vai trò SHIPPER hoặc kiểm tra OWNER đang hoạt động).
      */
     @Query("""
             select distinct ur.user.id from UserRole ur
             where ur.role.code = :roleCode
               and ur.role.active = true
               and ur.revokedAt is null
-              and ur.validFrom <= :now
+              and ur.user.status = poly.duantn.entity.enums.UserStatus.ACTIVE
+              and (ur.validFrom is null or ur.validFrom <= :now)
               and (ur.validTo is null or ur.validTo >= :now)
             """)
     List<UUID> findActiveUserIdsByRoleCode(@Param("roleCode") String roleCode, @Param("now") LocalDateTime now);
 
     boolean existsByUserIdAndRoleIdAndRevokedAtIsNull(UUID userId, UUID roleId);
+
+    boolean existsByRoleId(UUID roleId);
+
+    boolean existsByRoleIdAndRevokedAtIsNull(UUID roleId);
 
     List<UserRole> findByUserIdAndRevokedAtIsNull(UUID userId);
 }
