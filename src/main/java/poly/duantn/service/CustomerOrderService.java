@@ -1,6 +1,7 @@
 package poly.duantn.service;
 
 import poly.duantn.dto.CompleteOrderRequest;
+import poly.duantn.dto.CustomerOrderHistoryResponse;
 import poly.duantn.dto.CustomerOrderRequest;
 import poly.duantn.dto.CustomerOrderResponse;
 import poly.duantn.dto.CustomerOrderStatusRequest;
@@ -56,4 +57,14 @@ public interface CustomerOrderService {
      * (không phải CUSTOMER) và vai trò có quyền {@code DRIVER_OWN_DELIVERIES_VIEW}.
      */
     List<UserResponse> getAssignableShippers();
+
+    /**
+     * Lấy lịch sử sửa đổi, xác nhận & quy trách nhiệm của đơn đặt hàng.
+     */
+    List<CustomerOrderHistoryResponse> getOrderHistory(UUID orderId, String currentUsername, boolean isStaff);
+
+    /**
+     * Shipper từ chối / hoàn trả đơn được phân công (ASSIGNED -> PENDING) kèm lý do.
+     */
+    CustomerOrderResponse rejectAssignment(UUID orderId, String reason, String currentUsername);
 }

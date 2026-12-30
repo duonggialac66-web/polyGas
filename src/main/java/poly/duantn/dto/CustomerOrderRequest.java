@@ -43,6 +43,12 @@ public class CustomerOrderRequest implements Serializable {
     @Size(max = 1000, message = "Ghi chú đơn hàng tối đa 1000 ký tự")
     private String notes;
 
+    /**
+     * Lý do sửa đổi đơn hàng (ghi vào lịch sử chỉnh sửa)
+     */
+    @Size(max = 500, message = "Lý do sửa đổi tối đa 500 ký tự")
+    private String editReason;
+
     @NotEmpty(message = "Đơn đặt hàng phải có ít nhất 1 sản phẩm")
     @Valid
     @Builder.Default

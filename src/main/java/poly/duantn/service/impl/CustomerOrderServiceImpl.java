@@ -1,8 +1,10 @@
 package poly.duantn.service.impl;
 
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import poly.duantn.dto.*;
@@ -20,6 +22,7 @@ import poly.duantn.service.CustomerOrderService;
 import poly.duantn.service.DataScopeService;
 import poly.duantn.service.NotificationService;
 import poly.duantn.service.OrderCompletionService;
+import poly.duantn.service.StorefrontSettingService;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -28,7 +31,6 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
-@RequiredArgsConstructor
 @Slf4j
 @Transactional(readOnly = true)
 public class CustomerOrderServiceImpl implements CustomerOrderService {
@@ -48,6 +50,51 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
     private final OrderCompletionService orderCompletionService;
     private final DataScopeService dataScopeService;
     private final AuthorizationService authorizationService;
+    private final StorefrontSettingService storefrontSettingService;
+    private final CustomerOrderHistoryRepository customerOrderHistoryRepository;
+
+    public CustomerOrderServiceImpl(
+            CustomerOrderRepository customerOrderRepository,
+            CustomerRepository customerRepository,
+            InventoryRepository inventoryRepository,
+            UserRepository userRepository,
+            UserRoleRepository userRoleRepository,
+            NotificationService notificationService,
+            OrderCompletionService orderCompletionService,
+            DataScopeService dataScopeService,
+            AuthorizationService authorizationService
+    ) {
+        this(customerOrderRepository, customerRepository, inventoryRepository, userRepository,
+                userRoleRepository, notificationService, orderCompletionService,
+                dataScopeService, authorizationService, null, null);
+    }
+
+    @Autowired
+    public CustomerOrderServiceImpl(
+            CustomerOrderRepository customerOrderRepository,
+            CustomerRepository customerRepository,
+            InventoryRepository inventoryRepository,
+            UserRepository userRepository,
+            UserRoleRepository userRoleRepository,
+            NotificationService notificationService,
+            OrderCompletionService orderCompletionService,
+            DataScopeService dataScopeService,
+            AuthorizationService authorizationService,
+            StorefrontSettingService storefrontSettingService,
+            CustomerOrderHistoryRepository customerOrderHistoryRepository
+    ) {
+        this.customerOrderRepository = customerOrderRepository;
+        this.customerRepository = customerRepository;
+        this.inventoryRepository = inventoryRepository;
+        this.userRepository = userRepository;
+        this.userRoleRepository = userRoleRepository;
+        this.notificationService = notificationService;
+        this.orderCompletionService = orderCompletionService;
+        this.dataScopeService = dataScopeService;
+        this.authorizationService = authorizationService;
+        this.storefrontSettingService = storefrontSettingService;
+        this.customerOrderHistoryRepository = customerOrderHistoryRepository;
+    }
 
     @Override
     public List<CustomerOrderResponse> getOrders(
@@ -108,14 +155,23 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
             requireCustomerScope(customer.getId());
         }
 
+        Double effectiveLat = request.getLatitude() != null ? request.getLatitude() : customer.getLatitude();
+        Double effectiveLng = request.getLongitude() != null ? request.getLongitude() : customer.getLongitude();
+        String trimmedAddress = request.getDeliveryAddress().trim();
+        StorefrontSettingService.InnerCityValidationResult zoneCheck =
+                validateInnerCity(trimmedAddress, effectiveLat, effectiveLng);
+
         User assignedEmployee = null;
         if (isStaff && request.getAssignedEmployeeId() != null) {
             assignedEmployee = resolveAssignableStaff(request.getAssignedEmployeeId());
             requireEmployeeScope(assignedEmployee.getId());
         }
 
+        User actor = resolveActorOrNull(currentUsername);
+        LocalDateTime now = LocalDateTime.now();
+
         // Khách hàng đặt online → QUOTE_REQUESTED (chờ admin báo giá)
-        // Nhân viên tạo đơn → PENDING (có sẵn giá)
+        // Nhân viên tạo đơn → PENDING hoặc ASSIGNED (đã duyệt & có sẵn giá)
         CustomerOrderStatus initialStatus;
         if (!isStaff) {
             initialStatus = CustomerOrderStatus.QUOTE_REQUESTED;
@@ -129,11 +185,19 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
                 .orderCode(generateUniqueOrderCode())
                 .customer(customer)
                 .assignedEmployee(assignedEmployee)
-                .deliveryAddress(request.getDeliveryAddress().trim())
-                .latitude(request.getLatitude() != null ? request.getLatitude() : customer.getLatitude())
-                .longitude(request.getLongitude() != null ? request.getLongitude() : customer.getLongitude())
+                .deliveryAddress(trimmedAddress)
+                .latitude(effectiveLat)
+                .longitude(effectiveLng)
+                .deliveryZone(zoneCheck != null ? zoneCheck.deliveryZone() : "Nội ô")
+                .deliveryDistanceKm(zoneCheck != null ? zoneCheck.distanceKm() : null)
                 .status(initialStatus)
                 .notes(request.getNotes())
+                .createdBy(actor)
+                .lastModifiedBy(actor)
+                .approvedBy(isStaff ? actor : null)
+                .approvedAt(isStaff ? now : null)
+                .assignedBy(assignedEmployee != null ? actor : null)
+                .assignedAt(assignedEmployee != null ? now : null)
                 .build();
 
         buildOrderItems(order, request.getItems(), customer, isStaff);
@@ -143,9 +207,17 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
         log.info("Đã tạo đơn đặt gas {} cho khách '{}' (trạng thái: {}, tổng tiền: {})",
                 saved.getOrderCode(), customer.getName(), saved.getStatus(), saved.getTotalAmount());
 
+        recordHistory(saved, "CREATED", null, initialStatus.name(),
+                actor, currentUsername, now, null, null, snapshotOrder(saved),
+                isStaff
+                        ? "Nhân viên lập đơn trực tiếp (" + (zoneCheck != null ? zoneCheck.deliveryZone() : "Nội ô") + ")"
+                        : "Khách đặt đơn trực tuyến (" + (zoneCheck != null ? zoneCheck.deliveryZone() : "Nội ô") + ")");
+
         // Thông báo cho admin khi khách gửi yêu cầu báo giá
         if (!isStaff) {
             notifyAdminNewQuoteRequest(saved);
+        } else if (assignedEmployee != null) {
+            notifyAssignedEmployee(saved, CustomerOrderStatus.ASSIGNED);
         }
 
         return CustomerOrderResponse.fromEntity(saved);
@@ -167,6 +239,11 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
             throw new BadRequestException("Chỉ có thể chỉnh sửa đơn hàng khi ở trạng thái Chờ báo giá hoặc Chờ xác nhận");
         }
 
+        String oldSnapshot = snapshotOrder(order);
+        String oldStatus = order.getStatus() != null ? order.getStatus().name() : null;
+        User actor = resolveActorOrNull(currentUsername);
+        LocalDateTime now = LocalDateTime.now();
+
         if (request.getDeliveryAddress() != null && !request.getDeliveryAddress().isBlank()) {
             order.setDeliveryAddress(request.getDeliveryAddress().trim());
         }
@@ -176,12 +253,22 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
         if (request.getLongitude() != null) {
             order.setLongitude(request.getLongitude());
         }
+
+        StorefrontSettingService.InnerCityValidationResult zoneCheck = validateInnerCity(
+                order.getDeliveryAddress(), order.getLatitude(), order.getLongitude());
+        if (zoneCheck != null) {
+            order.setDeliveryZone(zoneCheck.deliveryZone());
+            order.setDeliveryDistanceKm(zoneCheck.distanceKm());
+        }
+
         if (request.getNotes() != null) {
             order.setNotes(request.getNotes());
         }
         if (isStaff && request.getAssignedEmployeeId() != null) {
             User employee = resolveAssignableStaff(request.getAssignedEmployeeId());
             order.setAssignedEmployee(employee);
+            order.setAssignedBy(actor);
+            order.setAssignedAt(now);
             if (order.getStatus() == CustomerOrderStatus.PENDING) {
                 order.setStatus(CustomerOrderStatus.ASSIGNED);
             }
@@ -192,9 +279,16 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
             buildOrderItems(order, request.getItems(), order.getCustomer(), isStaff);
         }
         order.recalculateTotalAmount();
+        order.setLastModifiedBy(actor);
 
         CustomerOrderEntity saved = customerOrderRepository.save(order);
         log.info("Đã cập nhật đơn đặt gas {}", saved.getOrderCode());
+
+        recordHistory(saved, "UPDATED", oldStatus,
+                saved.getStatus() != null ? saved.getStatus().name() : null,
+                actor, currentUsername, now, request.getEditReason(),
+                oldSnapshot, snapshotOrder(saved),
+                "Sửa đổi thông tin phiếu đặt hàng");
         return CustomerOrderResponse.fromEntity(saved);
     }
 
@@ -239,6 +333,10 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
             );
         }
 
+        String oldSnapshot = snapshotOrder(order);
+        User actor = resolveCurrentActor();
+        LocalDateTime now = LocalDateTime.now();
+
         if (nextStatus == CustomerOrderStatus.CANCELLED) {
             if (request.getCancelReason() == null || request.getCancelReason().isBlank()) {
                 throw new BadRequestException("Vui lòng nhập lý do hủy đơn hàng");
@@ -248,14 +346,41 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
             if (request.getAssignedEmployeeId() != null) {
                 User employee = resolveAssignableStaff(request.getAssignedEmployeeId());
                 order.setAssignedEmployee(employee);
+                order.setAssignedBy(actor);
+                order.setAssignedAt(now);
             } else if (nextStatus == CustomerOrderStatus.ASSIGNED && order.getAssignedEmployee() == null) {
                 throw new BadRequestException("Vui lòng chọn nhân viên giao hàng (assignedEmployeeId) khi chuyển sang trạng thái Đã phân công");
+            }
+            if (nextStatus == CustomerOrderStatus.CONFIRMED || nextStatus == CustomerOrderStatus.PENDING) {
+                order.setApprovedBy(actor);
+                order.setApprovedAt(now);
             }
         }
 
         order.setStatus(nextStatus);
+        order.setLastModifiedBy(actor);
         CustomerOrderEntity saved = customerOrderRepository.save(order);
         log.info("Đã chuyển trạng thái đơn {} từ {} -> {}", saved.getOrderCode(), currentStatus, nextStatus);
+
+        String actionCode = switch (nextStatus) {
+            case ASSIGNED -> "ASSIGNED";
+            case CANCELLED -> "CANCELLED";
+            case REJECTED -> "CUSTOMER_REJECTED";
+            case CONFIRMED -> "QUOTED_APPROVED";
+            default -> "STATUS_CHANGED";
+        };
+        String reason = request.getCancelReason() != null && !request.getCancelReason().isBlank()
+                ? request.getCancelReason().trim()
+                : request.getReason();
+        recordHistory(saved, actionCode,
+                currentStatus != null ? currentStatus.name() : null,
+                nextStatus.name(),
+                actor, actor != null ? actor.getUsername() : null, now, reason,
+                oldSnapshot, snapshotOrder(saved),
+                nextStatus == CustomerOrderStatus.ASSIGNED && saved.getAssignedEmployee() != null
+                        ? "Phân công shipper: " + saved.getAssignedEmployee().getName()
+                        : "Chuyển trạng thái sang " + nextStatus.getLabel());
+
         notifyStatusChange(saved, nextStatus);
         return CustomerOrderResponse.fromEntity(saved);
     }
@@ -273,6 +398,9 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
             throw new BadRequestException(
                     "Chỉ có thể cập nhật giá khi đơn hàng đang chờ cập nhật giá hoặc chờ phân công");
         }
+
+        String oldSnapshot = snapshotOrder(order);
+        String oldStatus = order.getStatus() != null ? order.getStatus().name() : null;
 
         // Map inventoryId → unitPrice từ request (chặn giá âm hoặc dưới 1.000 ₫)
         Map<UUID, Double> priceMap = new HashMap<>();
@@ -304,12 +432,23 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
         validateStockAvailability(order);
 
         order.recalculateTotalAmount();
+        User actor = resolveCurrentActor();
+        LocalDateTime now = LocalDateTime.now();
         // Khách đã xác nhận qua điện thoại → đơn tự động sang "Chờ phân công",
         // giá mới hiển thị ngay trên trang khách hàng, không cần khách xác nhận lại.
         order.setStatus(CustomerOrderStatus.PENDING);
+        order.setApprovedBy(actor);
+        order.setApprovedAt(now);
+        order.setLastModifiedBy(actor);
 
         CustomerOrderEntity saved = customerOrderRepository.save(order);
         log.info("Đã cập nhật giá đơn {} (tổng: {} ₫)", saved.getOrderCode(), saved.getTotalAmount());
+
+        recordHistory(saved, "QUOTED_APPROVED", oldStatus, CustomerOrderStatus.PENDING.name(),
+                actor, actor != null ? actor.getUsername() : null, now, null,
+                oldSnapshot, snapshotOrder(saved),
+                String.format("Cập nhật giá & duyệt đơn: %,.0f đ", saved.getTotalAmount() != null ? saved.getTotalAmount() : 0.0));
+
         notifyStatusChange(saved, CustomerOrderStatus.PENDING);
         return CustomerOrderResponse.fromEntity(saved);
     }
@@ -351,13 +490,75 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
             throw new BadRequestException("Bạn không phải là shipper được phân công cho đơn hàng này");
         }
 
+        LocalDateTime now = LocalDateTime.now();
         order.setStatus(CustomerOrderStatus.DELIVERING);
+        order.setAcceptedAt(now);
+        order.setLastModifiedBy(shipper);
         CustomerOrderEntity saved = customerOrderRepository.save(order);
         log.info("Shipper {} đã nhận đơn {}", shipper.getName(), saved.getOrderCode());
+
+        recordHistory(saved, "ACCEPTED", CustomerOrderStatus.ASSIGNED.name(), CustomerOrderStatus.DELIVERING.name(),
+                shipper, currentUsername, now, null, null, null,
+                "Shipper " + shipper.getName() + " đã nhận đơn bắt đầu giao hàng");
 
         // Thông báo cho admin biết shipper đã nhận đơn
         notifyAdminShipperAccepted(saved);
         return CustomerOrderResponse.fromEntity(saved);
+    }
+
+    @Override
+    @Transactional
+    public CustomerOrderResponse rejectAssignment(UUID orderId, String reason, String currentUsername) {
+        if (reason == null || reason.isBlank()) {
+            throw new BadRequestException("Vui lòng nhập lý do từ chối / hoàn trả đơn hàng");
+        }
+        CustomerOrderEntity order = customerOrderRepository.findById(orderId)
+                .orElseThrow(() -> new ResourceNotFoundException("Đơn đặt hàng", "id", orderId));
+
+        if (order.getStatus() != CustomerOrderStatus.ASSIGNED) {
+            throw new BadRequestException("Chỉ có thể hoàn trả đơn khi đơn đang ở trạng thái Đã phân công");
+        }
+
+        User shipper = resolveEmployeeByUsername(currentUsername);
+        if (order.getAssignedEmployee() == null || !order.getAssignedEmployee().getId().equals(shipper.getId())) {
+            throw new BadRequestException("Bạn không phải là shipper được phân công cho đơn hàng này");
+        }
+
+        String trimmedReason = reason.trim();
+        String oldSnapshot = snapshotOrder(order);
+        LocalDateTime now = LocalDateTime.now();
+
+        order.setAssignedEmployee(null);
+        order.setStatus(CustomerOrderStatus.PENDING);
+        order.setLastModifiedBy(shipper);
+        String prefix = order.getNotes() != null && !order.getNotes().isBlank() ? order.getNotes() + " | " : "";
+        order.setNotes(prefix + "Shipper " + shipper.getName() + " hoàn trả đơn: " + trimmedReason);
+
+        CustomerOrderEntity saved = customerOrderRepository.save(order);
+        log.info("Shipper {} hoàn trả đơn {}: {}", shipper.getName(), saved.getOrderCode(), trimmedReason);
+
+        recordHistory(saved, "REJECTED_BY_SHIPPER", CustomerOrderStatus.ASSIGNED.name(), CustomerOrderStatus.PENDING.name(),
+                shipper, currentUsername, now, trimmedReason, oldSnapshot, snapshotOrder(saved),
+                "Shipper hoàn trả đơn về hàng chờ điều phối");
+
+        notifyAdminShipperRejected(saved, shipper, trimmedReason);
+        return CustomerOrderResponse.fromEntity(saved);
+    }
+
+    @Override
+    public List<CustomerOrderHistoryResponse> getOrderHistory(UUID orderId, String currentUsername, boolean isStaff) {
+        CustomerOrderEntity order = customerOrderRepository.findById(orderId)
+                .orElseThrow(() -> new ResourceNotFoundException("Đơn đặt hàng", "id", orderId));
+        verifyOrderAccess(order, currentUsername, isStaff);
+        if (isStaff) {
+            verifyStaffDataScope(order);
+        }
+        if (customerOrderHistoryRepository == null) {
+            return List.of();
+        }
+        return customerOrderHistoryRepository.findByCustomerOrderIdOrderByOccurredAtDesc(orderId).stream()
+                .map(CustomerOrderHistoryResponse::fromEntity)
+                .collect(Collectors.toList());
     }
 
     @Override
@@ -776,5 +977,104 @@ public class CustomerOrderServiceImpl implements CustomerOrderService {
         }
         return userRepository.findByUsername(username)
                 .orElseThrow(() -> new BadRequestException("Không tìm thấy tài khoản '" + username + "'"));
+    }
+
+    private User resolveActorOrNull(String username) {
+        if (username != null && !username.isBlank()) {
+            return userRepository.findByUsername(username).orElse(null);
+        }
+        return resolveCurrentActor();
+    }
+
+    private User resolveCurrentActor() {
+        try {
+            Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+            if (auth == null || auth.getName() == null || "anonymousUser".equals(auth.getName())) {
+                return null;
+            }
+            return userRepository.findByUsername(auth.getName()).orElse(null);
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private StorefrontSettingService.InnerCityValidationResult validateInnerCity(
+            String deliveryAddress, Double latitude, Double longitude) {
+        if (storefrontSettingService == null) {
+            return null;
+        }
+        return storefrontSettingService.validateInnerCityDelivery(deliveryAddress, latitude, longitude);
+    }
+
+    private void recordHistory(
+            CustomerOrderEntity order,
+            String action,
+            String previousStatus,
+            String newStatus,
+            User actor,
+            String fallbackUsername,
+            LocalDateTime confirmedAt,
+            String reason,
+            String oldDataJson,
+            String newDataJson,
+            String note
+    ) {
+        if (customerOrderHistoryRepository == null || order == null) {
+            return;
+        }
+        try {
+            String actorName = actor != null && actor.getName() != null
+                    ? actor.getName()
+                    : (fallbackUsername != null ? fallbackUsername : "Hệ thống");
+            String actorRole = actor != null && actor.getRole() != null ? actor.getRole().name() : "SYSTEM";
+            customerOrderHistoryRepository.save(CustomerOrderHistory.builder()
+                    .customerOrder(order)
+                    .action(action)
+                    .previousStatus(previousStatus)
+                    .newStatus(newStatus)
+                    .performedById(actor != null ? actor.getId() : null)
+                    .performedByName(actorName)
+                    .performedByRole(actorRole)
+                    .occurredAt(LocalDateTime.now())
+                    .confirmedAt(confirmedAt)
+                    .reason(reason)
+                    .oldDataJson(oldDataJson)
+                    .newDataJson(newDataJson)
+                    .note(note)
+                    .build());
+        } catch (Exception ex) {
+            log.warn("Không ghi được lịch sử đơn {}: {}", order.getOrderCode(), ex.getMessage());
+        }
+    }
+
+    private String snapshotOrder(CustomerOrderEntity order) {
+        if (order == null) return null;
+        String shipperName = order.getAssignedEmployee() != null ? order.getAssignedEmployee().getName() : "";
+        String address = order.getDeliveryAddress() != null ? order.getDeliveryAddress().replace("\"", "'") : "";
+        double total = order.getTotalAmount() != null ? order.getTotalAmount() : 0.0;
+        int itemCount = order.getItems() != null
+                ? order.getItems().stream().mapToInt(i -> i.getQuantity() != null ? i.getQuantity() : 0).sum()
+                : 0;
+        return String.format(java.util.Locale.ROOT,
+                "{\"address\":\"%s\",\"shipper\":\"%s\",\"items\":%d,\"total\":%.0f}",
+                address, shipperName, itemCount, total);
+    }
+
+    private void notifyAdminShipperRejected(CustomerOrderEntity order, User shipper, String reason) {
+        try {
+            String code = order.getOrderCode();
+            List<User> admins = userRepository.findByRole(Role.ADMIN);
+            for (User admin : admins) {
+                notificationService.notifyUser(
+                        admin.getId(),
+                        "Đơn " + code + ": Shipper hoàn trả đơn",
+                        shipper.getName() + " đã hoàn trả đơn " + code + ". Lý do: " + reason,
+                        "ORDER",
+                        order.getId() != null ? order.getId().toString() : null
+                );
+            }
+        } catch (Exception ex) {
+            log.warn("Không gửi được thông báo shipper hoàn trả đơn {}: {}", order.getOrderCode(), ex.getMessage());
+        }
     }
 }

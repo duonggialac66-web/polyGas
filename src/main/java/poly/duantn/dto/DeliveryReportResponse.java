@@ -42,6 +42,14 @@ public class DeliveryReportResponse {
     private DeliveryResult deliveryResult;
     private String deliveryResultLabel;
     private String failureReason;
+    private Integer orderedQuantity;
+    private Integer deliveredQuantity;
+    private Integer damagedDeliveryQty;
+    private Integer shortageQty;
+    private String incidentReason;
+    private UUID responsibleUserId;
+    private String responsibleUserName;
+    private LocalDateTime confirmedAt;
     private String notes;
     private String receiptUrl;
     private LocalDate reportDate;
@@ -140,10 +148,34 @@ public class DeliveryReportResponse {
                 .deliveryResultLabel((report.getDeliveryResult() != null
                         ? report.getDeliveryResult() : DeliveryResult.DELIVERED).getLabel())
                 .failureReason(report.getFailureReason())
+                .orderedQuantity(report.getOrderedQuantity() != null ? report.getOrderedQuantity() : qty)
+                .deliveredQuantity(report.getDeliveredQuantity() != null ? report.getDeliveredQuantity() : qty)
+                .damagedDeliveryQty(report.getDamagedDeliveryQty() != null ? report.getDamagedDeliveryQty() : 0)
+                .shortageQty(report.getShortageQty() != null ? report.getShortageQty() : 0)
+                .incidentReason(report.getIncidentReason())
+                .responsibleUserId(resolveUserId(report.getResponsibleUser(), employeeId))
+                .responsibleUserName(resolveUserName(report.getResponsibleUser(), employeeName))
+                .confirmedAt(report.getConfirmedAt() != null ? report.getConfirmedAt() : report.getCreatedAt())
                 .notes(report.getNotes())
                 .receiptUrl(report.getReceiptUrl())
                 .reportDate(report.getReportDate())
                 .createdAt(report.getCreatedAt())
                 .build();
+    }
+
+    private static UUID resolveUserId(poly.duantn.entity.User user, UUID fallback) {
+        try {
+            return user != null ? user.getId() : fallback;
+        } catch (Exception ignored) {
+            return fallback;
+        }
+    }
+
+    private static String resolveUserName(poly.duantn.entity.User user, String fallback) {
+        try {
+            return (user != null && user.getName() != null) ? user.getName() : fallback;
+        } catch (Exception ignored) {
+            return fallback;
+        }
     }
 }

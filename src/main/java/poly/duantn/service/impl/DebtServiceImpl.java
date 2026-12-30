@@ -1,21 +1,31 @@
 package poly.duantn.service.impl;
 
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import poly.duantn.dto.DebtResponse;
 import poly.duantn.dto.PayDebtRequest;
-import poly.duantn.entity.DeliveryReport;
 import poly.duantn.entity.CustomerOrderEntity;
+import poly.duantn.entity.CustomerOrderHistory;
+import poly.duantn.entity.DeliveryReport;
+import poly.duantn.entity.User;
+import poly.duantn.entity.enums.DataScope;
 import poly.duantn.entity.enums.PaymentMethod;
+import poly.duantn.entity.enums.PermissionCode;
 import poly.duantn.entity.enums.PaymentStatus;
 import poly.duantn.exception.BadRequestException;
 import poly.duantn.exception.ResourceNotFoundException;
+import poly.duantn.repository.CustomerOrderHistoryRepository;
 import poly.duantn.repository.CustomerOrderRepository;
 import poly.duantn.repository.DeliveryReportRepository;
+import poly.duantn.repository.UserRepository;
 import poly.duantn.service.DebtService;
+import poly.duantn.service.DataScopeService;
+import poly.duantn.service.PaymentService;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -25,12 +35,35 @@ import java.util.stream.Collectors;
  * Cài đặt nghiệp vụ Sổ nợ
  */
 @Service
-@RequiredArgsConstructor
 @Slf4j
 public class DebtServiceImpl implements DebtService {
 
     private final DeliveryReportRepository deliveryReportRepository;
     private final CustomerOrderRepository customerOrderRepository;
+    private final PaymentService paymentService;
+    private final UserRepository userRepository;
+    private final CustomerOrderHistoryRepository customerOrderHistoryRepository;
+    private final DataScopeService dataScopeService;
+
+    public DebtServiceImpl(DeliveryReportRepository deliveryReportRepository,
+                           CustomerOrderRepository customerOrderRepository) {
+        this(deliveryReportRepository, customerOrderRepository, null, null, null, null);
+    }
+
+    @Autowired
+    public DebtServiceImpl(DeliveryReportRepository deliveryReportRepository,
+                           CustomerOrderRepository customerOrderRepository,
+                           PaymentService paymentService,
+                           UserRepository userRepository,
+                           CustomerOrderHistoryRepository customerOrderHistoryRepository,
+                           DataScopeService dataScopeService) {
+        this.deliveryReportRepository = deliveryReportRepository;
+        this.customerOrderRepository = customerOrderRepository;
+        this.paymentService = paymentService;
+        this.userRepository = userRepository;
+        this.customerOrderHistoryRepository = customerOrderHistoryRepository;
+        this.dataScopeService = dataScopeService;
+    }
 
     @Override
     @Transactional(readOnly = true)
@@ -40,6 +73,15 @@ public class DebtServiceImpl implements DebtService {
         // Chuyển khoản chưa được xác nhận cũng là khoản phải thu cho đến khi đủ tiền.
         List<DeliveryReport> debtReports = deliveryReportRepository.findByPaymentStatusIn(
                 List.of(PaymentStatus.DEBT, PaymentStatus.TRANSFER));
+        DataScope scope = currentDebtScope();
+        UUID scopedEmployeeId = employeeId;
+        if (isAssignedDebtScope(scope)) {
+            scopedEmployeeId = dataScopeService.currentUserId();
+            if (scopedEmployeeId == null) {
+                return List.of();
+            }
+        }
+        UUID effectiveEmployeeId = scopedEmployeeId;
 
         List<DeliveryReport> filteredReports = debtReports.stream()
                 .filter(report -> {
@@ -47,10 +89,11 @@ public class DebtServiceImpl implements DebtService {
                     double actualReceived = report.getActualReceived() != null ? report.getActualReceived() : 0.0;
                     return total > actualReceived;
                 })
-                // Lọc theo shipper nếu có truyền employeeId
+                // Shipper chỉ xem công nợ phát sinh từ phiếu giao của chính mình.
                 .filter(report -> {
-                    if (employeeId == null) return true;
-                    return report.getEmployee() != null && employeeId.equals(report.getEmployee().getId());
+                    if (effectiveEmployeeId == null) return true;
+                    return report.getEmployee() != null
+                            && effectiveEmployeeId.equals(report.getEmployee().getId());
                 })
                 // Lọc theo từ khóa khách hàng (tên hoặc số điện thoại)
                 .filter(report -> {
@@ -108,6 +151,14 @@ public class DebtServiceImpl implements DebtService {
         DeliveryReport report = deliveryReportRepository.findById(reportId)
                 .orElseThrow(() -> new ResourceNotFoundException("Phiếu giao gas", "reportId", reportId));
 
+        if (isAssignedDebtScope(currentDebtScope())) {
+            UUID currentUserId = dataScopeService.currentUserId();
+            UUID reportEmployeeId = report.getEmployee() != null ? report.getEmployee().getId() : null;
+            if (currentUserId == null || !currentUserId.equals(reportEmployeeId)) {
+                throw new BadRequestException("Bạn chỉ được thu nợ từ phiếu giao của chính mình");
+            }
+        }
+
         double total = (report.getTotal() != null) ? report.getTotal() : 0.0;
         double currentActual = (report.getActualReceived() != null) ? report.getActualReceived() : 0.0;
         double remainingBefore = Math.max(0.0, total - currentActual);
@@ -161,21 +212,102 @@ public class DebtServiceImpl implements DebtService {
                     reportId, effectivePaid, newActual, total, (total - newActual));
         }
 
-        // Bổ sung ghi chú nếu có
+        User collector = resolveCurrentCollector();
+        String collectorName = collector != null && collector.getName() != null
+                ? collector.getName()
+                : (collector != null ? collector.getUsername() : null);
+
+        // Bổ sung ghi chú thu nợ kèm người thu để quy trách nhiệm
+        String methodLabel = isTransfer ? "CK" : "TM";
         if (request.getNotes() != null && !request.getNotes().trim().isEmpty()) {
-            String existingNotes = (report.getNotes() != null && !report.getNotes().trim().isEmpty()) 
-                    ? report.getNotes() + " | " 
+            String existingNotes = (report.getNotes() != null && !report.getNotes().trim().isEmpty())
+                    ? report.getNotes() + " | "
                     : "";
-            String methodLabel = isTransfer ? "CK" : "TM";
-            report.setNotes(existingNotes + "Thu nợ (" + methodLabel + "): " + String.format("%,.0f đ", effectivePaid) + " (" + request.getNotes().trim() + ")");
+            String byPart = collectorName != null ? " - Thu bởi " + collectorName : "";
+            report.setNotes(existingNotes + "Thu nợ (" + methodLabel + "): "
+                    + String.format("%,.0f đ", effectivePaid) + " (" + request.getNotes().trim() + ")" + byPart);
+        } else if (collectorName != null) {
+            String existingNotes = (report.getNotes() != null && !report.getNotes().trim().isEmpty())
+                    ? report.getNotes() + " | "
+                    : "";
+            report.setNotes(existingNotes + "Thu nợ (" + methodLabel + "): "
+                    + String.format("%,.0f đ", effectivePaid) + " - Thu bởi " + collectorName);
         }
 
         DeliveryReport saved = deliveryReportRepository.save(report);
-        String orderCode = saved.getCustomerOrderId() == null
+        CustomerOrderEntity linkedOrder = saved.getCustomerOrderId() == null
                 ? null
-                : customerOrderRepository.findById(saved.getCustomerOrderId())
-                        .map(CustomerOrderEntity::getOrderCode)
-                        .orElse(null);
+                : customerOrderRepository.findById(saved.getCustomerOrderId()).orElse(null);
+        String orderCode = linkedOrder != null ? linkedOrder.getOrderCode() : null;
+
+        // Nếu thu nợ bằng tiền mặt cho đơn đặt hàng và có đăng nhập -> ghi sổ thu COD cho người thu (shipper)
+        if (!isTransfer && paymentService != null && saved.getCustomerOrderId() != null && collector != null) {
+            try {
+                paymentService.recordCollection(
+                        saved.getCustomerOrderId(),
+                        effectivePaid,
+                        PaymentMethod.CASH,
+                        null,
+                        "Thu nợ đơn " + (orderCode != null ? orderCode : saved.getCustomerOrderId())
+                                + (request.getNotes() != null && !request.getNotes().isBlank()
+                                    ? " - " + request.getNotes().trim() : ""),
+                        collector.getUsername(),
+                        "PAYMENT:DEBT:" + reportId + ":" + UUID.randomUUID()
+                );
+            } catch (Exception ex) {
+                log.warn("Không ghi được giao dịch COD khi thu nợ {}: {}", reportId, ex.getMessage());
+            }
+        }
+
+        // Ghi vết vào lịch sử đơn đặt hàng nếu phiếu nợ gắn với đơn đặt
+        if (customerOrderHistoryRepository != null && linkedOrder != null) {
+            LocalDateTime now = LocalDateTime.now();
+            double remainingAfter = Math.max(0.0, total - newActual);
+            customerOrderHistoryRepository.save(CustomerOrderHistory.builder()
+                    .customerOrder(linkedOrder)
+                    .action("DEBT_COLLECTED")
+                    .previousStatus(linkedOrder.getStatus() != null ? linkedOrder.getStatus().name() : null)
+                    .newStatus(linkedOrder.getStatus() != null ? linkedOrder.getStatus().name() : null)
+                    .performedById(collector != null ? collector.getId() : null)
+                    .performedByName(collectorName != null ? collectorName : "Nhân viên")
+                    .performedByRole(collector != null && collector.getRole() != null ? collector.getRole().name() : "STAFF")
+                    .occurredAt(now)
+                    .confirmedAt(now)
+                    .reason(request.getNotes())
+                    .newDataJson(String.format(
+                            "{\"collected\":%.0f,\"method\":\"%s\",\"remainingDebt\":%.0f}",
+                            effectivePaid, methodLabel, remainingAfter))
+                    .note(String.format("Thu nợ %,.0f đ (%s), còn nợ %,.0f đ", effectivePaid, methodLabel, remainingAfter))
+                    .build());
+        }
+
         return DebtResponse.fromEntity(saved, orderCode);
+    }
+
+    private DataScope currentDebtScope() {
+        if (dataScopeService == null) {
+            return DataScope.STORE_ALL;
+        }
+        DataScope scope = dataScopeService.currentScope(PermissionCode.CUSTOMER_CREDIT_VIEW);
+        return scope != null ? scope : DataScope.STORE_ALL;
+    }
+
+    private boolean isAssignedDebtScope(DataScope scope) {
+        return scope == DataScope.ASSIGNED_RECORDS || scope == DataScope.OWN_CREATED;
+    }
+
+    private User resolveCurrentCollector() {
+        if (userRepository == null) {
+            return null;
+        }
+        try {
+            Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+            if (auth == null || auth.getName() == null || "anonymousUser".equals(auth.getName())) {
+                return null;
+            }
+            return userRepository.findByUsername(auth.getName()).orElse(null);
+        } catch (Exception ignored) {
+            return null;
+        }
     }
 }

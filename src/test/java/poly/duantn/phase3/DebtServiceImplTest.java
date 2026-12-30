@@ -8,11 +8,15 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import poly.duantn.dto.PayDebtRequest;
 import poly.duantn.entity.CustomerOrderEntity;
 import poly.duantn.entity.DeliveryReport;
+import poly.duantn.entity.User;
+import poly.duantn.entity.enums.DataScope;
+import poly.duantn.entity.enums.PermissionCode;
 import poly.duantn.entity.enums.PaymentMethod;
 import poly.duantn.entity.enums.PaymentStatus;
 import poly.duantn.exception.BadRequestException;
 import poly.duantn.repository.CustomerOrderRepository;
 import poly.duantn.repository.DeliveryReportRepository;
+import poly.duantn.service.DataScopeService;
 import poly.duantn.service.impl.DebtServiceImpl;
 
 import java.util.List;
@@ -33,6 +37,9 @@ class DebtServiceImplTest {
 
     @Mock
     private CustomerOrderRepository customerOrderRepository;
+
+    @Mock
+    private DataScopeService dataScopeService;
 
     @InjectMocks
     private DebtServiceImpl debtService;
@@ -185,5 +192,48 @@ class DebtServiceImplTest {
         assertEquals(0.0, result.getRemainingDebt());
         assertEquals(50_000.0, result.getCashReceived());
         assertEquals(150_000.0, result.getTransferReceived());
+    }
+
+    @Test
+    void getDebts_shipperOnlySeesOwnReportsRegardlessOfRequestedEmployee() {
+        UUID shipperId = UUID.randomUUID();
+        UUID otherShipperId = UUID.randomUUID();
+        DeliveryReport ownReport = debtReport(shipperId);
+        DeliveryReport otherReport = debtReport(otherShipperId);
+        when(dataScopeService.currentScope(PermissionCode.CUSTOMER_CREDIT_VIEW))
+                .thenReturn(DataScope.ASSIGNED_RECORDS);
+        when(dataScopeService.currentUserId()).thenReturn(shipperId);
+        when(deliveryReportRepository.findByPaymentStatusIn(
+                List.of(PaymentStatus.DEBT, PaymentStatus.TRANSFER)))
+                .thenReturn(List.of(ownReport, otherReport));
+
+        var debts = debtService.getDebts(null, otherShipperId);
+
+        assertEquals(1, debts.size());
+    }
+
+    @Test
+    void payDebt_shipperCannotCollectAnotherShippersReport() {
+        UUID shipperId = UUID.randomUUID();
+        UUID otherShipperId = UUID.randomUUID();
+        UUID reportId = UUID.randomUUID();
+        DeliveryReport otherReport = debtReport(otherShipperId);
+        otherReport.setId(reportId);
+        when(dataScopeService.currentScope(PermissionCode.CUSTOMER_CREDIT_VIEW))
+                .thenReturn(DataScope.ASSIGNED_RECORDS);
+        when(dataScopeService.currentUserId()).thenReturn(shipperId);
+        when(deliveryReportRepository.findById(reportId)).thenReturn(Optional.of(otherReport));
+
+        assertThrows(BadRequestException.class, () -> debtService.payDebt(reportId,
+                PayDebtRequest.builder().amountPaid(100_000.0).build()));
+    }
+
+    private DeliveryReport debtReport(UUID employeeId) {
+        return DeliveryReport.builder()
+                .employee(User.builder().id(employeeId).build())
+                .paymentStatus(PaymentStatus.DEBT)
+                .total(200_000.0)
+                .actualReceived(0.0)
+                .build();
     }
 }

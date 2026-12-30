@@ -71,8 +71,106 @@ public class StorefrontSettingService {
         map.put("contact.mapsUrl", "https://maps.google.com/?q=12+Tran+Phu+Nha+Trang");
         map.put("contact.image", "/storefront/contact.png");
 
+        // Khu vực giao hàng nội ô
+        map.put("delivery.innerCityOnly", "true");
+        map.put("delivery.cityName", "TP. Nha Trang");
+        map.put("delivery.depotLat", "12.2388");
+        map.put("delivery.depotLng", "109.1967");
+        map.put("delivery.maxRadiusKm", "15");
+        map.put("delivery.allowedAreas", "Nha Trang, Lộc Thọ, Vĩnh Hải, Vĩnh Phước, Phước Tân, Phước Tiến, Tân Lập, Vạn Thạnh, Vạn Thắng, Xương Huân, Phương Sơn, Phương Sài, Vĩnh Nguyên, Vĩnh Thọ, Vĩnh Hòa, Vĩnh Ngọc, Vĩnh Hiệp, Vĩnh Thạnh, Phước Hải, Phước Long, Vĩnh Trung, Vĩnh Thái");
+        map.put("delivery.outerKeywords", "ngoại thành,ngoại ô,ngoại tỉnh,huyện,thị xã,cam ranh,ninh hòa,diên khánh,vạn ninh,khánh vĩnh,khánh sơn,củ chi,hóc môn,bình chánh,cần giờ,nhà bè");
+
         map.put("footer.note", "PolyGas · Cửa hàng gas khu phố");
         return Collections.unmodifiableMap(map);
+    }
+
+    public record InnerCityValidationResult(String deliveryZone, Double distanceKm) {
+    }
+
+    /**
+     * Kiểm tra địa chỉ & tọa độ có nằm trong phạm vi giao hàng nội ô đang cấu hình hay không.
+     */
+    public InnerCityValidationResult validateInnerCityDelivery(String deliveryAddress, Double latitude, Double longitude) {
+        Map<String, String> content = getContent();
+        boolean innerCityOnly = !"false".equalsIgnoreCase(
+                content.getOrDefault("delivery.innerCityOnly", "true").trim());
+        String cityName = content.getOrDefault("delivery.cityName", "Nội ô").trim();
+        double maxRadiusKm = parseDoubleOrDefault(content.get("delivery.maxRadiusKm"), 15.0);
+        Double distanceKm = null;
+
+        if (latitude != null && longitude != null) {
+            Double depotLat = parseDoubleNullable(content.get("delivery.depotLat"));
+            Double depotLng = parseDoubleNullable(content.get("delivery.depotLng"));
+            if (depotLat != null && depotLng != null) {
+                double rawKm = haversineKm(depotLat, depotLng, latitude, longitude);
+                distanceKm = Math.round(rawKm * 100.0) / 100.0;
+                if (innerCityOnly && maxRadiusKm > 0 && distanceKm > maxRadiusKm) {
+                    throw new BadRequestException(String.format(
+                            "Vị trí giao hàng cách kho %.1f km, vượt phạm vi giao hàng nội ô tối đa %.1f km (%s).",
+                            distanceKm, maxRadiusKm, cityName));
+                }
+            }
+        }
+
+        if (innerCityOnly && deliveryAddress != null) {
+            String normalizedAddr = deliveryAddress.toLowerCase(java.util.Locale.ROOT);
+            String outerRaw = content.getOrDefault("delivery.outerKeywords", "");
+            if (!outerRaw.isBlank()) {
+                for (String token : outerRaw.split(",")) {
+                    String kw = token.trim().toLowerCase(java.util.Locale.ROOT);
+                    if (!kw.isEmpty() && containsKeyword(normalizedAddr, kw)) {
+                        throw new BadRequestException(String.format(
+                                "Hệ thống chỉ giao hàng trong khu vực nội ô (%s). Địa chỉ '%s' nằm ngoài phạm vi nội ô (%s).",
+                                cityName, deliveryAddress, token.trim()));
+                    }
+                }
+            }
+        }
+
+        String zoneLabel = innerCityOnly
+                ? (distanceKm != null
+                    ? String.format("Nội ô %s (%.1f km)", cityName, distanceKm)
+                    : "Nội ô " + cityName)
+                : "Toàn khu vực";
+        return new InnerCityValidationResult(zoneLabel, distanceKm);
+    }
+
+    private static boolean containsKeyword(String normalizedText, String keyword) {
+        int idx = normalizedText.indexOf(keyword);
+        while (idx >= 0) {
+            boolean leftOk = idx == 0 || !Character.isLetterOrDigit(normalizedText.charAt(idx - 1));
+            int end = idx + keyword.length();
+            boolean rightOk = end >= normalizedText.length() || !Character.isLetterOrDigit(normalizedText.charAt(end));
+            if (leftOk && rightOk) {
+                return true;
+            }
+            idx = normalizedText.indexOf(keyword, idx + 1);
+        }
+        return false;
+    }
+
+    private static Double parseDoubleNullable(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        try {
+            return Double.parseDouble(raw.trim());
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    private static double parseDoubleOrDefault(String raw, double fallback) {
+        Double parsed = parseDoubleNullable(raw);
+        return parsed != null ? parsed : fallback;
+    }
+
+    private static double haversineKm(double lat1, double lng1, double lat2, double lng2) {
+        final double r = 6371.0;
+        double dLat = Math.toRadians(lat2 - lat1);
+        double dLng = Math.toRadians(lng2 - lng1);
+        double a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
+                + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2))
+                * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+        return r * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 
     /** Nội dung hiện tại = mặc định + các khóa đã được ADMIN sửa */

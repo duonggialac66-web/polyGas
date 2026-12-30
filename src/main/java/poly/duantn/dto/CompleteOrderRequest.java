@@ -10,6 +10,7 @@ import poly.duantn.entity.enums.PaymentStatus;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * DTO nhận dữ liệu khi shipper hoàn thành đơn hàng online.
@@ -76,7 +77,32 @@ public class CompleteOrderRequest {
     private String failureReason;
 
     /**
+     * Chi tiết số lượng giao thực tế & hư hỏng theo từng dòng mặt hàng (tùy chọn).
+     * Khi trống, hệ thống mặc định giao đủ 100% số lượng đặt.
+     */
+    @Builder.Default
+    private List<DeliveryItemAdjustment> deliveryItems = new ArrayList<>();
+
+    /**
+     * Lý do giải trình khi giao thiếu hoặc hư hỏng trong quá trình giao.
+     */
+    private String incidentReason;
+
+    /**
      * Ghi chú giao hàng của shipper
      */
     private String notes;
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Builder
+    public static class DeliveryItemAdjustment {
+        private UUID inventoryId;
+        @Min(value = 0, message = "Số lượng giao thực tế không được âm")
+        private Integer deliveredQty;
+        @Min(value = 0, message = "Số lượng hư hỏng khi giao không được âm")
+        @Builder.Default
+        private Integer damagedQty = 0;
+    }
 }

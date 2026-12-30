@@ -41,6 +41,20 @@ public class CustomerOrderResponse {
     private List<CustomerOrderItemResponse> items;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    private UUID createdById;
+    private String createdByName;
+    private UUID approvedById;
+    private String approvedByName;
+    private LocalDateTime approvedAt;
+    private UUID assignedById;
+    private String assignedByName;
+    private LocalDateTime assignedAt;
+    private LocalDateTime acceptedAt;
+    private LocalDateTime completedAt;
+    private UUID lastModifiedById;
+    private String lastModifiedByName;
+    private String deliveryZone;
+    private Double deliveryDistanceKm;
 
     public static CustomerOrderResponse fromEntity(CustomerOrderEntity order) {
         if (order == null) {
@@ -123,6 +137,36 @@ public class CustomerOrderResponse {
                 .items(itemResponses)
                 .createdAt(order.getCreatedAt())
                 .updatedAt(order.getUpdatedAt())
+                .createdById(safeUserId(order.getCreatedBy()))
+                .createdByName(safeUserName(order.getCreatedBy()))
+                .approvedById(safeUserId(order.getApprovedBy()))
+                .approvedByName(safeUserName(order.getApprovedBy()))
+                .approvedAt(order.getApprovedAt())
+                .assignedById(safeUserId(order.getAssignedBy()))
+                .assignedByName(safeUserName(order.getAssignedBy()))
+                .assignedAt(order.getAssignedAt())
+                .acceptedAt(order.getAcceptedAt())
+                .completedAt(order.getCompletedAt())
+                .lastModifiedById(safeUserId(order.getLastModifiedBy()))
+                .lastModifiedByName(safeUserName(order.getLastModifiedBy()))
+                .deliveryZone(order.getDeliveryZone())
+                .deliveryDistanceKm(order.getDeliveryDistanceKm())
                 .build();
+    }
+
+    private static UUID safeUserId(poly.duantn.entity.User user) {
+        try {
+            return user != null ? user.getId() : null;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private static String safeUserName(poly.duantn.entity.User user) {
+        try {
+            return user != null ? user.getName() : null;
+        } catch (Exception ignored) {
+            return null;
+        }
     }
 }

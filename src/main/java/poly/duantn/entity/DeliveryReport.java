@@ -134,6 +134,51 @@ public class DeliveryReport {
     private String failureReason;
 
     /**
+     * Số lượng đặt ban đầu trên đơn (để đối chiếu giao đủ / giao thiếu / hư hỏng).
+     */
+    @Column(name = "so_luong_dat")
+    private Integer orderedQuantity;
+
+    /**
+     * Số lượng bình giao thành công thực tế cho khách.
+     */
+    @Column(name = "so_luong_giao_thuc_te")
+    private Integer deliveredQuantity;
+
+    /**
+     * Số lượng bình bị hư hỏng trong quá trình giao hàng.
+     */
+    @Column(name = "so_luong_hu_hong_giao", nullable = false)
+    @Builder.Default
+    private Integer damagedDeliveryQty = 0;
+
+    /**
+     * Số lượng bình giao thiếu so với đơn đặt.
+     */
+    @Column(name = "so_luong_thieu", nullable = false)
+    @Builder.Default
+    private Integer shortageQty = 0;
+
+    /**
+     * Lý do giải trình khi giao thiếu hoặc hư hỏng bình.
+     */
+    @Column(name = "ly_do_su_co", length = 500, columnDefinition = "NVARCHAR(500)")
+    private String incidentReason;
+
+    /**
+     * Nhân sự xác nhận/chịu trách nhiệm báo cáo kết quả giao & sự cố.
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "nguoi_chiu_trach_nhiem_id")
+    private User responsibleUser;
+
+    /**
+     * Thời điểm xác nhận hoàn tất / sự cố trên hệ thống.
+     */
+    @Column(name = "thoi_gian_xac_nhan_giao")
+    private LocalDateTime confirmedAt;
+
+    /**
      * Danh sách chi tiết vỏ thu về theo từng loại tồn kho.
      * Một phiếu giao gas có thể thu nhiều loại vỏ khác nhau.
      */
@@ -168,6 +213,15 @@ public class DeliveryReport {
         }
         if (this.damagedEmptyQty == null) {
             this.damagedEmptyQty = 0;
+        }
+        if (this.damagedDeliveryQty == null) {
+            this.damagedDeliveryQty = 0;
+        }
+        if (this.shortageQty == null) {
+            this.shortageQty = 0;
+        }
+        if (this.confirmedAt == null) {
+            this.confirmedAt = LocalDateTime.now();
         }
         if (this.paymentStatus == null) {
             this.paymentStatus = (this.actualReceived >= this.total) ? PaymentStatus.PAID : PaymentStatus.DEBT;

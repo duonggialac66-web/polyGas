@@ -215,6 +215,7 @@ stateDiagram-v2
 - Giao thất bại → hoàn hàng về kho, ghi lý do; đơn `FAILED` → điều phối lại.
 - Khách không trả vỏ → ghi nợ vỏ khách (nếu đặt cọc/mượn) hoặc bán đứt vỏ.
 - Thu tiền thiếu → phần thiếu vào công nợ khách.
+- Shipper có thể thu các khoản nợ phát sinh từ phiếu giao do chính mình lập; quyền xem và thu nợ phải giới hạn theo shipper đó.
 - Giao ngoài đơn online (bán trực tiếp tại cửa hàng): dùng **cùng** phiếu giao hàng, không có nhánh riêng.
 
 ---

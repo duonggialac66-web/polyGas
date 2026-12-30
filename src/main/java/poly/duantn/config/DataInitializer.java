@@ -825,6 +825,7 @@ public class DataInitializer implements CommandLineRunner {
         shipper.put(PermissionCode.DRIVER_OWN_DELIVERIES_VIEW, poly.duantn.entity.enums.DataScope.ASSIGNED_RECORDS);
         shipper.put(PermissionCode.DELIVERY_RESULT_UPDATE, poly.duantn.entity.enums.DataScope.ASSIGNED_RECORDS);
         shipper.put(PermissionCode.DELIVERY_REPORT_VIEW, poly.duantn.entity.enums.DataScope.ASSIGNED_RECORDS);
+        shipper.put(PermissionCode.CUSTOMER_CREDIT_VIEW, poly.duantn.entity.enums.DataScope.ASSIGNED_RECORDS);
         matrix.put("SHIPPER", shipper);
 
         Map<PermissionCode, poly.duantn.entity.enums.DataScope> cskh = new EnumMap<>(PermissionCode.class);
@@ -900,6 +901,8 @@ public class DataInitializer implements CommandLineRunner {
                     PermissionCode.EMPLOYEE_LOCATION_UPDATE,
                     PermissionCode.INVENTORY_VIEW,
                     PermissionCode.CUSTOMER_VIEW,
+                    PermissionCode.CUSTOMER_CREDIT_VIEW,
+                    PermissionCode.CYLINDER_MOVEMENT_VIEW,
                     PermissionCode.CYLINDER_MOVEMENT_RECORD,
                     PermissionCode.PAYMENT_RECORD, PermissionCode.COD_VIEW,
                     PermissionCode.COD_SHIFT_CLOSE,

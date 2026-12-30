@@ -220,6 +220,26 @@ public class CustomerOrderController {
     }
 
     /**
+     * Xem lịch sử sửa đổi & xác nhận của đơn đặt gas (ai lập, ai duyệt, ai sửa, thời gian xác nhận)
+     * GET /api/v1/customer-orders/{id}/history
+     */
+    @GetMapping("/{id}/history")
+    public ResponseEntity<ApiResponse<List<CustomerOrderHistoryResponse>>> getOrderHistory(
+            @PathVariable UUID id,
+            Authentication authentication
+    ) {
+        String username = authentication != null ? authentication.getName() : null;
+        boolean isStaff = isStaff(authentication);
+        if (isStaff && !hasAnyOrderViewPermission(authentication)) {
+            throw new AccessDeniedException("Bạn không có quyền xem lịch sử đơn đặt gas");
+        }
+        return ResponseEntity.ok(ApiResponse.ok(
+                customerOrderService.getOrderHistory(id, username, isStaff),
+                "Lấy lịch sử sửa đổi đơn đặt gas thành công"
+        ));
+    }
+
+    /**
      * Shipper nhận đơn hàng được phân công (ASSIGNED → DELIVERING)
      * PUT /api/v1/customer-orders/{id}/accept
      */
@@ -233,6 +253,24 @@ public class CustomerOrderController {
         String username = authentication != null ? authentication.getName() : null;
         CustomerOrderResponse updated = customerOrderService.acceptOrder(id, username);
         return ResponseEntity.ok(ApiResponse.ok(updated, "Đã nhận đơn hàng thành công"));
+    }
+
+    /**
+     * Shipper từ chối / hoàn trả đơn được phân công (ASSIGNED → PENDING) kèm lý do
+     * PUT /api/v1/customer-orders/{id}/reject-assignment
+     */
+    @PutMapping("/{id}/reject-assignment")
+    @RequirePermission(PermissionCode.DRIVER_OWN_DELIVERIES_VIEW)
+    @Audit(action = "ORDER_SHIPPER_REJECT", entity = "CustomerOrder")
+    public ResponseEntity<ApiResponse<CustomerOrderResponse>> rejectAssignment(
+            @PathVariable UUID id,
+            @RequestBody(required = false) java.util.Map<String, String> payload,
+            Authentication authentication
+    ) {
+        String username = authentication != null ? authentication.getName() : null;
+        String reason = payload != null ? payload.get("reason") : null;
+        CustomerOrderResponse updated = customerOrderService.rejectAssignment(id, reason, username);
+        return ResponseEntity.ok(ApiResponse.ok(updated, "Đã hoàn trả đơn phân công về hàng chờ"));
     }
 
     /**

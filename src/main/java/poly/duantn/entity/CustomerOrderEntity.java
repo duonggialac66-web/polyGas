@@ -68,6 +68,40 @@ public class CustomerOrderEntity {
     @Column(name = "ghi_chu", length = 1000, columnDefinition = "NVARCHAR(1000)")
     private String notes;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "nguoi_tao_id")
+    private User createdBy;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "nguoi_duyet_id")
+    private User approvedBy;
+
+    @Column(name = "ngay_duyet")
+    private LocalDateTime approvedAt;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "nguoi_phan_cong_id")
+    private User assignedBy;
+
+    @Column(name = "ngay_phan_cong")
+    private LocalDateTime assignedAt;
+
+    @Column(name = "ngay_nhan_giao")
+    private LocalDateTime acceptedAt;
+
+    @Column(name = "ngay_hoan_thanh")
+    private LocalDateTime completedAt;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "nguoi_sua_cuoi_id")
+    private User lastModifiedBy;
+
+    @Column(name = "khu_vuc_noi_o", length = 120, columnDefinition = "NVARCHAR(120)")
+    private String deliveryZone;
+
+    @Column(name = "khoang_cach_km")
+    private Double deliveryDistanceKm;
+
     @OneToMany(mappedBy = "customerOrder", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<CustomerOrderItemEntity> items = new ArrayList<>();

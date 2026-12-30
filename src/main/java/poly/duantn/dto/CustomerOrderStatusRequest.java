@@ -32,4 +32,10 @@ public class CustomerOrderStatusRequest implements Serializable {
      */
     @Size(max = 500, message = "Lý do hủy đơn tối đa 500 ký tự")
     private String cancelReason;
+
+    /**
+     * Ghi chú / lý do điều phối (dùng khi phân công hoặc hoàn trả đơn)
+     */
+    @Size(max = 500, message = "Ghi chú tối đa 500 ký tự")
+    private String reason;
 }
