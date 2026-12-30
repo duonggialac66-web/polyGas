@@ -10,10 +10,17 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
+import poly.duantn.dto.AuditLogResponse;
+import poly.duantn.dto.PageResponse;
 import poly.duantn.entity.AuditLog;
+import poly.duantn.entity.User;
 import poly.duantn.repository.AuditLogRepository;
+import poly.duantn.repository.UserRepository;
 import poly.duantn.service.impl.AuditLogServiceImpl;
 
 import java.time.LocalDateTime;
@@ -34,6 +41,7 @@ class AuditLogServiceImplTest {
 
     @Mock private AuditLogRepository auditLogRepository;
     @Mock private ObjectMapper objectMapper;
+    @Mock private UserRepository userRepository;
 
     @InjectMocks private AuditLogServiceImpl service;
 
@@ -93,5 +101,31 @@ class AuditLogServiceImplTest {
 
         assertEquals(1, result.size());
         verify(auditLogRepository).findAll(any(Specification.class), any(Sort.class));
+    }
+
+    @Test
+    @DisplayName("TC-P6B-11B: Tra cứu phân trang giải mã tên người thực hiện và lọc theo từ khóa")
+    void searchPagedResolvesActorAndPaginates() {
+        UUID actorId = UUID.randomUUID();
+        User actor = User.builder().id(actorId).username("accountant01").name("Trần Thị Hạnh").build();
+        AuditLog entry = AuditLog.builder()
+                .id(UUID.randomUUID())
+                .actorUserId(actorId)
+                .actionCode("ORDER_CREATE")
+                .entityType("CustomerOrder")
+                .occurredAt(LocalDateTime.now())
+                .build();
+
+        when(userRepository.findAll()).thenReturn(List.of(actor));
+        when(userRepository.findAllById(anyCollection())).thenReturn(List.of(actor));
+        Page<AuditLog> page = new PageImpl<>(List.of(entry));
+        when(auditLogRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(page);
+
+        PageResponse<AuditLogResponse> result = service.searchPaged(
+                null, "Hạnh", "ORDER_CREATE", "CustomerOrder", null, null, null, 0, 20);
+
+        assertEquals(1, result.getTotalElements());
+        assertEquals("accountant01", result.getContent().get(0).getActorUsername());
+        assertEquals("Trần Thị Hạnh", result.getContent().get(0).getActorName());
     }
 }

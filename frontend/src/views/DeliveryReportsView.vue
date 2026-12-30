@@ -172,6 +172,15 @@
                 <span class="ml-1 font-mono font-bold" :class="report.actualReceived > 0 ? 'text-emerald-700' : 'text-slate-500'">
                   {{ formatCurrency(report.actualReceived) }}
                 </span>
+                <span
+                  v-if="(report.cashReceived || 0) > 0 || (report.transferReceived || 0) > 0"
+                  class="block text-[10px] text-slate-500 mt-0.5"
+                >
+                  TM {{ formatCurrency(report.cashReceived || 0) }} · CK {{ formatCurrency(report.transferReceived || 0) }}
+                  <span v-if="(report.remainingDebt || 0) > 0" class="text-rose-600 font-semibold">
+                    · còn nợ {{ formatCurrency(report.remainingDebt) }}
+                  </span>
+                </span>
               </div>
             </div>
 

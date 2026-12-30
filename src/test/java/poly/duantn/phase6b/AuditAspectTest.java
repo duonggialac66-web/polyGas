@@ -11,6 +11,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -68,6 +69,11 @@ class AuditAspectTest {
         public String fail(UUID id) {
             throw new IllegalStateException("không hợp lệ");
         }
+
+        @Audit(action = "CYLINDER_TRANSACTION_RECORD", entity = "CylinderTransaction")
+        public String deny(UUID id) {
+            throw new AccessDeniedException("Thiếu quyền CYLINDER_MOVEMENT_RECORD");
+        }
     }
 
     private FakeService proxy() {
@@ -98,5 +104,16 @@ class AuditAspectTest {
 
         verify(auditLogService).recordForActor(eq(actorId), eq("PO_APPROVE"), eq("PurchaseOrder"),
                 eq(entityId), any(), isNull(), contains("IllegalStateException"), eq("API"));
+    }
+
+    @Test
+    @DisplayName("Thao tác bị từ chối quyền (AccessDeniedException) không ghi bản ghi audit")
+    void accessDeniedActionIsNotAudited() {
+        UUID entityId = UUID.randomUUID();
+
+        assertThrows(AccessDeniedException.class, () -> proxy().deny(entityId));
+
+        verify(auditLogService, never()).recordForActor(any(), anyString(), anyString(),
+                any(), any(), any(), any(), any());
     }
 }

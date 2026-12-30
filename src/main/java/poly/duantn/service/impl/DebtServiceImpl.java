@@ -7,14 +7,16 @@ import org.springframework.transaction.annotation.Transactional;
 import poly.duantn.dto.DebtResponse;
 import poly.duantn.dto.PayDebtRequest;
 import poly.duantn.entity.DeliveryReport;
+import poly.duantn.entity.CustomerOrderEntity;
 import poly.duantn.entity.enums.PaymentStatus;
 import poly.duantn.exception.BadRequestException;
 import poly.duantn.exception.ResourceNotFoundException;
+import poly.duantn.repository.CustomerOrderRepository;
 import poly.duantn.repository.DeliveryReportRepository;
 import poly.duantn.service.DebtService;
 
-import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -27,16 +29,23 @@ import java.util.stream.Collectors;
 public class DebtServiceImpl implements DebtService {
 
     private final DeliveryReportRepository deliveryReportRepository;
+    private final CustomerOrderRepository customerOrderRepository;
 
     @Override
     @Transactional(readOnly = true)
     public List<DebtResponse> getDebts(String customer, UUID employeeId) {
         log.info("Lấy danh sách sổ nợ với filter: customer='{}', employeeId={}", customer, employeeId);
 
-        // Lấy toàn bộ đơn đang có trạng thái ghi nợ
-        List<DeliveryReport> debtReports = deliveryReportRepository.findByPaymentStatus(PaymentStatus.DEBT);
+        // Chuyển khoản chưa được xác nhận cũng là khoản phải thu cho đến khi đủ tiền.
+        List<DeliveryReport> debtReports = deliveryReportRepository.findByPaymentStatusIn(
+                List.of(PaymentStatus.DEBT, PaymentStatus.TRANSFER));
 
-        return debtReports.stream()
+        List<DeliveryReport> filteredReports = debtReports.stream()
+                .filter(report -> {
+                    double total = report.getTotal() != null ? report.getTotal() : 0.0;
+                    double actualReceived = report.getActualReceived() != null ? report.getActualReceived() : 0.0;
+                    return total > actualReceived;
+                })
                 // Lọc theo shipper nếu có truyền employeeId
                 .filter(report -> {
                     if (employeeId == null) return true;
@@ -67,7 +76,24 @@ public class DebtServiceImpl implements DebtService {
                     }
                     return 0;
                 })
-                .map(DebtResponse::fromEntity)
+                .collect(Collectors.toList());
+
+        List<UUID> orderIds = filteredReports.stream()
+                .map(DeliveryReport::getCustomerOrderId)
+                .filter(id -> id != null)
+                .distinct()
+                .collect(Collectors.toList());
+        Map<UUID, String> orderCodes = orderIds.isEmpty()
+                ? Map.of()
+                : customerOrderRepository.findAllById(orderIds).stream()
+                        .collect(Collectors.toMap(CustomerOrderEntity::getId, CustomerOrderEntity::getOrderCode));
+
+        return filteredReports.stream()
+                .map(report -> DebtResponse.fromEntity(
+                        report,
+                        report.getCustomerOrderId() == null
+                                ? null
+                                : orderCodes.get(report.getCustomerOrderId())))
                 .collect(Collectors.toList());
     }
 
@@ -93,6 +119,23 @@ public class DebtServiceImpl implements DebtService {
         double newActual = currentActual + amountPaid;
         report.setActualReceived(newActual);
 
+        // Chưa có tách tiền mặt/chuyển khoản (dữ liệu cũ) thì suy ra từ trạng thái trước khi cộng thêm.
+        // Khoản thu nợ không ghi rõ phương thức nên mặc định cộng vào phần tiền mặt.
+        double oldCash;
+        double oldTransfer;
+        if (report.getCashReceived() != null || report.getTransferReceived() != null) {
+            oldCash = report.getCashReceived() != null ? report.getCashReceived() : 0.0;
+            oldTransfer = report.getTransferReceived() != null ? report.getTransferReceived() : 0.0;
+        } else if (report.getPaymentStatus() == PaymentStatus.TRANSFER) {
+            oldCash = 0.0;
+            oldTransfer = currentActual;
+        } else {
+            oldCash = currentActual;
+            oldTransfer = 0.0;
+        }
+        report.setCashReceived(oldCash + amountPaid);
+        report.setTransferReceived(oldTransfer);
+
         // Logic cốt lõi: Nếu actualReceived >= total thì tự động đổi payment_status sang PaymentStatus.PAID
         if (newActual >= total) {
             report.setPaymentStatus(PaymentStatus.PAID);
@@ -112,6 +155,11 @@ public class DebtServiceImpl implements DebtService {
         }
 
         DeliveryReport saved = deliveryReportRepository.save(report);
-        return DebtResponse.fromEntity(saved);
+        String orderCode = saved.getCustomerOrderId() == null
+                ? null
+                : customerOrderRepository.findById(saved.getCustomerOrderId())
+                        .map(CustomerOrderEntity::getOrderCode)
+                        .orElse(null);
+        return DebtResponse.fromEntity(saved, orderCode);
     }
 }

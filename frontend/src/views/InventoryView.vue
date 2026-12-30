@@ -13,6 +13,7 @@
 
       <div class="flex items-center gap-2 flex-wrap">
         <router-link
+          v-if="canViewInventoryHistory"
           to="/inventory-history"
           class="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-xs font-semibold rounded-lg shadow-2xs transition-colors"
         >
@@ -22,6 +23,7 @@
           <span>Lịch sử biến động kho</span>
         </router-link>
         <button 
+          v-if="canCreateProduct"
           @click="openCreateModal"
           class="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold rounded-lg shadow-2xs transition-colors"
         >
@@ -110,7 +112,7 @@
               <th class="py-2.5 px-4 text-center">Tổng Vỏ & Bình</th>
               <th class="py-2.5 px-4 text-center">Ngưỡng Báo Động</th>
               <th class="py-2.5 px-4 text-center">Trạng Thái Kho</th>
-              <th class="py-2.5 px-4 text-right">Thao Tác Kho</th>
+              <th v-if="canAnyProductAction" class="py-2.5 px-4 text-right">Thao Tác Kho</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100">
@@ -160,8 +162,9 @@
                 </span>
               </td>
 
-              <td class="py-3.5 px-4 text-right whitespace-nowrap">
+              <td v-if="canAnyProductAction" class="py-3.5 px-4 text-right whitespace-nowrap">
                 <button 
+                  v-if="canUpdateProduct"
                   @click="triggerImagePick(item)"
                   :disabled="imageUpload.uploadingId === item.id"
                   class="px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 border border-slate-200 rounded transition-colors mr-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
@@ -169,12 +172,14 @@
                   {{ imageUpload.uploadingId === item.id ? 'Đang tải...' : 'Đổi ảnh' }}
                 </button>
                 <button 
+                  v-if="canUpdateProduct"
                   @click="openEditModal(item)"
                   class="px-2 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-50 border border-blue-200 rounded transition-colors mr-1.5"
                 >
                   Sửa
                 </button>
                 <button 
+                  v-if="canDeleteProduct"
                   @click="openDeleteConfirm(item)"
                   class="px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 border border-rose-200 rounded transition-colors"
                 >
@@ -184,7 +189,7 @@
             </tr>
 
             <tr v-if="inventories.length === 0">
-              <td colspan="8" class="py-8 text-center text-slate-400 text-xs">
+              <td :colspan="canAnyProductAction ? 7 : 6" class="py-8 text-center text-slate-400 text-xs">
                 Đang tải danh sách kho...
               </td>
             </tr>
@@ -341,6 +346,14 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import EmployeeLayout from '../components/layout/EmployeeLayout.vue'
 import { inventoryService } from '../services/inventoryService.js'
 import { FALLBACK_IMAGE, formatCurrency, resolveImageUrl } from '../utils/shop.js'
+import { usePermissions } from '../composables/usePermissions.js'
+
+const { hasPermission } = usePermissions()
+const canViewInventoryHistory = computed(() => hasPermission('INVENTORY_HISTORY_VIEW'))
+const canCreateProduct = computed(() => hasPermission('PRODUCT_CREATE'))
+const canUpdateProduct = computed(() => hasPermission('PRODUCT_UPDATE'))
+const canDeleteProduct = computed(() => hasPermission('PRODUCT_DEACTIVATE'))
+const canAnyProductAction = computed(() => canUpdateProduct.value || canDeleteProduct.value)
 
 const inventories = ref([])
 const imageInputRef = ref(null)

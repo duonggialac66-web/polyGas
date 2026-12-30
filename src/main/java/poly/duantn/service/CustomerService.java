@@ -48,4 +48,9 @@ public interface CustomerService {
      * Admin khóa / mở khóa tài khoản đăng nhập Online (CUSTOMER) gắn với khách hàng
      */
     CustomerResponse toggleCustomerAccountStatus(UUID id);
+
+    /**
+     * Admin khóa / mở khóa tài khoản đăng nhập Online (CUSTOMER) gắn với khách hàng kèm lý do khóa
+     */
+    CustomerResponse toggleCustomerAccountStatus(UUID id, String lockReason);
 }

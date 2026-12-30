@@ -2,8 +2,12 @@ package poly.duantn.service.impl;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import poly.duantn.entity.enums.PermissionCode;
 import poly.duantn.dto.DeliveryReportRequest;
 import poly.duantn.dto.DeliveryReportResponse;
 import poly.duantn.entity.Customer;
@@ -91,10 +95,45 @@ public class DeliveryReportServiceImpl implements DeliveryReportService {
         }
 
         double total = request.getTotal() != null ? request.getTotal() : (request.getQuantity() * request.getUnitPrice());
-        double actualReceived = request.getActualReceived() != null ? request.getActualReceived() : 0.0;
+        double legacyActualReceived = request.getActualReceived() != null ? request.getActualReceived() : 0.0;
+        PaymentStatus requestedStatus = request.getPaymentStatus() != null
+                ? PaymentStatus.valueOf(request.getPaymentStatus())
+                : null;
+        boolean splitInput = request.getCashReceived() != null || request.getTransferReceived() != null;
 
+        double cashReceived;
+        double transferReceived;
+        boolean legacyTransfer = false;
+        if (splitInput) {
+            cashReceived = request.getCashReceived() != null ? request.getCashReceived() : 0.0;
+            transferReceived = request.getTransferReceived() != null ? request.getTransferReceived() : 0.0;
+            if (cashReceived < 0 || transferReceived < 0) {
+                throw new BadRequestException("Số tiền thực nhận không được là số âm");
+            }
+        } else if (requestedStatus == PaymentStatus.TRANSFER) {
+            // Dữ liệu cũ: chọn chuyển khoản thì actualReceived là số tiền chuyển khoản.
+            legacyTransfer = true;
+            cashReceived = 0.0;
+            transferReceived = legacyActualReceived;
+        } else {
+            cashReceived = legacyActualReceived;
+            transferReceived = 0.0;
+        }
+
+        double actualReceived = cashReceived + transferReceived;
         if (actualReceived > total) {
             throw new BadRequestException("Số tiền thực nhận không được lớn hơn thành tiền");
+        }
+        boolean requiresReceipt = transferReceived > 0 || legacyTransfer;
+        if (requiresReceipt && (request.getReceiptUrl() == null || request.getReceiptUrl().isBlank())) {
+            throw new BadRequestException("Chuyển khoản bắt buộc phải upload biên lai chuyển khoản");
+        }
+
+        PaymentStatus paymentStatus;
+        if (transferReceived > 0 || legacyTransfer) {
+            paymentStatus = PaymentStatus.TRANSFER;
+        } else {
+            paymentStatus = actualReceived >= total ? PaymentStatus.PAID : PaymentStatus.DEBT;
         }
 
         DeliveryReport report = DeliveryReport.builder()
@@ -108,7 +147,9 @@ public class DeliveryReportServiceImpl implements DeliveryReportService {
                 .unitPrice(request.getUnitPrice())
                 .total(total)
                 .actualReceived(actualReceived)
-                .paymentStatus(request.getPaymentStatus() != null ? PaymentStatus.valueOf(request.getPaymentStatus()) : PaymentStatus.PAID)
+                .cashReceived(cashReceived)
+                .transferReceived(transferReceived)
+                .paymentStatus(paymentStatus)
                 .reportDate(request.getReportDate() != null ? request.getReportDate() : LocalDate.now())
                 .notes(request.getNotes())
                 .receiptUrl(request.getReceiptUrl())
@@ -134,11 +175,23 @@ public class DeliveryReportServiceImpl implements DeliveryReportService {
     public DeliveryReportResponse getReportById(UUID reportId) {
         DeliveryReport report = deliveryReportRepository.findById(reportId)
                 .orElseThrow(() -> new ResourceNotFoundException("Báo cáo giao gas không tồn tại"));
+        User scopedShipper = resolveScopedShipperOrNull();
+        if (scopedShipper != null && (report.getEmployee() == null
+                || !scopedShipper.getId().equals(report.getEmployee().getId()))) {
+            throw new AccessDeniedException("Bạn chỉ được xem phiếu giao gas của chính mình");
+        }
         return DeliveryReportResponse.fromEntity(report);
     }
 
     @Override
     public List<DeliveryReportResponse> getAllReportsFiltered(UUID employeeId, LocalDate reportDate, LocalDate fromDate, LocalDate toDate) {
+        User scopedShipper = resolveScopedShipperOrNull();
+        if (scopedShipper != null) {
+            if (employeeId != null && !scopedShipper.getId().equals(employeeId)) {
+                throw new AccessDeniedException("Bạn chỉ được xem danh sách phiếu giao gas của chính mình");
+            }
+            employeeId = scopedShipper.getId();
+        }
         List<DeliveryReport> reports;
 
         // Nếu có reportDate cụ thể, ưu tiên lọc theo ngày đó
@@ -171,6 +224,48 @@ public class DeliveryReportServiceImpl implements DeliveryReportService {
         return reports.stream()
                 .map(DeliveryReportResponse::fromEntity)
                 .toList();
+    }
+
+    @Override
+    public List<DeliveryReportResponse> getReportsByOrder(UUID orderId) {
+        if (orderId == null) {
+            throw new BadRequestException("Mã đơn đặt hàng không được để trống");
+        }
+        User scopedShipper = resolveScopedShipperOrNull();
+        return deliveryReportRepository.findByCustomerOrderId(orderId).stream()
+                .filter(r -> scopedShipper == null || (r.getEmployee() != null
+                        && scopedShipper.getId().equals(r.getEmployee().getId())))
+                .sorted((a, b) -> {
+                    if (a.getCreatedAt() == null) return 1;
+                    if (b.getCreatedAt() == null) return -1;
+                    return b.getCreatedAt().compareTo(a.getCreatedAt());
+                })
+                .map(DeliveryReportResponse::fromEntity)
+                .toList();
+    }
+
+    /**
+     * Trả về User hiện tại nếu người gọi chỉ có phạm vi SHIPPER (không có quyền xem toàn cửa hàng).
+     */
+    private User resolveScopedShipperOrNull() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated()) {
+            return null;
+        }
+        boolean canViewAll = auth.getAuthorities().stream().anyMatch(a -> {
+            String code = a.getAuthority();
+            return "ROLE_OWNER".equals(code)
+                    || "ROLE_ADMIN".equals(code)
+                    || "ROLE_CSKH".equals(code)
+                    || "ROLE_ACCOUNTANT".equals(code)
+                    || PermissionCode.SALES_ORDER_VIEW.authority().equals(code)
+                    || PermissionCode.COD_RECONCILE.authority().equals(code)
+                    || PermissionCode.FINANCIAL_DASHBOARD_VIEW.authority().equals(code);
+        });
+        if (canViewAll) {
+            return null;
+        }
+        return userRepository.findByUsername(auth.getName()).orElse(null);
     }
 
 }

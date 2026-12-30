@@ -93,6 +93,20 @@ public class DeliveryReport {
     @Builder.Default
     private Double actualReceived = 0.0;
 
+    /**
+     * Số tiền khách trả bằng tiền mặt trong lần giao này (shipper đang giữ).
+     * Null trên dữ liệu cũ; khi đọc sẽ suy ra từ actualReceived/paymentStatus.
+     */
+    @Column(name = "tien_mat_thuc_nhan")
+    private Double cashReceived;
+
+    /**
+     * Số tiền khách báo đã chuyển khoản trong lần giao này (theo biên lai, chờ admin đối soát).
+     * Null trên dữ liệu cũ; khi đọc sẽ suy ra từ actualReceived/paymentStatus.
+     */
+    @Column(name = "chuyen_khoan_thuc_nhan")
+    private Double transferReceived;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "trang_thai_thanh_toan", nullable = false, length = 20, columnDefinition = "NVARCHAR(20)")
     @Builder.Default

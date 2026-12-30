@@ -5,10 +5,12 @@
       <slot />
     </main>
     <ShopFooter />
+    <CustomerChatWidget />
   </div>
 </template>
 
 <script setup>
+import CustomerChatWidget from './CustomerChatWidget.vue'
 import ShopFooter from './ShopFooter.vue'
 import ShopHeader from './ShopHeader.vue'
 </script>

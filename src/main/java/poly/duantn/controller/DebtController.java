@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import poly.duantn.aspect.Audit;
 import poly.duantn.dto.ApiResponse;
 import poly.duantn.dto.DebtResponse;
 import poly.duantn.dto.PayDebtRequest;
@@ -27,7 +28,7 @@ public class DebtController {
     private final DebtService debtService;
 
     /**
-     * Lấy danh sách toàn bộ các đơn hàng đang bị nợ (payment_status = 'DEBT')
+     * Lấy danh sách công nợ còn dư, bao gồm cả chuyển khoản chưa xác nhận đủ tiền.
      * GET /api/v1/debts?customer=...&employeeId=...
      *
      * @param customer Từ khóa tìm kiếm theo tên hoặc SĐT khách hàng
@@ -53,6 +54,7 @@ public class DebtController {
      */
     @PostMapping("/{reportId}/pay")
     @RequirePermission(PermissionCode.PAYMENT_RECORD)
+    @Audit(action = "DEBT_PAYMENT_RECORD", entity = "Debt")
     public ResponseEntity<ApiResponse<DebtResponse>> payDebt(
             @PathVariable UUID reportId,
             @RequestBody PayDebtRequest request

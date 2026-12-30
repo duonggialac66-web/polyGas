@@ -2,6 +2,8 @@ package poly.duantn.service;
 
 import poly.duantn.entity.enums.PermissionCode;
 
+import java.util.Collections;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -28,6 +30,11 @@ public interface AuthorizationService {
 
     /** Mã các vai trò còn hiệu lực (OWNER, ADMIN, ...). */
     Set<String> getRoleCodes(UUID userId);
+
+    /** Bản đồ mã vai trò -> tên hiển thị từ DB (vd: WAREHOUSE_MANAGER -> "Quản lý kho"). */
+    default Map<String, String> getRoleDisplayMap(UUID userId) {
+        return Collections.emptyMap();
+    }
 
     /** Xóa cache của người dùng (gọi sau khi đổi vai trò/quyền). */
     void invalidate(UUID userId);

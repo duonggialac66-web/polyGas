@@ -51,8 +51,9 @@ import java.util.UUID;
  * </ul>
  *
  * <p>Đơn khách giao theo nguyên tắc "giao đủ số lượng đặt" — không có giao một phần.
- * Trạng thái thanh toán (PAID/DEBT) được hệ thống tự suy từ số tiền thực nhận;
- * chỉ chuyển khoản (TRANSFER) mới giữ nguyên theo lựa chọn của shipper.</p>
+ * Trạng thái thanh toán (PAID/DEBT/TRANSFER) được hệ thống tự suy từ tiền mặt +
+ * chuyển khoản thực nhận: có chuyển khoản → TRANSFER (chờ đối soát), thu đủ → PAID,
+ * còn thiếu → DEBT (phần thiếu tự vào sổ nợ).</p>
  */
 @Service
 @RequiredArgsConstructor
@@ -90,15 +91,6 @@ public class OrderCompletionServiceImpl implements OrderCompletionService {
             throw new BadRequestException("Bạn không phải là shipper được phân công cho đơn hàng này");
         }
 
-        PaymentStatus requestedPaymentStatus = request.getPaymentStatus();
-        if (requestedPaymentStatus == null) {
-            throw new BadRequestException("Vui lòng chọn hình thức thanh toán");
-        }
-        if (requestedPaymentStatus == PaymentStatus.TRANSFER
-                && (request.getReceiptUrl() == null || request.getReceiptUrl().isBlank())) {
-            throw new BadRequestException("Chuyển khoản bắt buộc phải upload biên lai chuyển khoản");
-        }
-
         List<CustomerOrderItemEntity> items = order.getItems();
         if (items == null || items.isEmpty()) {
             throw new BadRequestException("Đơn hàng không có sản phẩm, không thể tạo báo cáo giao gas");
@@ -125,14 +117,56 @@ public class OrderCompletionServiceImpl implements OrderCompletionService {
             deliveredGoodsTotal += quantity * unitPrice;
         }
 
-        double foreignExtraAmount = shells.foreignExtraAmount;
-        double received = request.getActualReceived() != null ? request.getActualReceived() : 0.0;
-        // Tiền bù vỏ lạ là tiền mặt thực thu, cộng một lần và phân bổ cùng doanh thu
-        double totalActualReceived = received + foreignExtraAmount;
+        // Tiền khách trả: tách riêng tiền mặt shipper giữ và chuyển khoản theo biên lai.
+        // Client mới gửi cashReceived/transferReceived; client cũ chỉ gửi actualReceived + paymentStatus
+        // được quy đổi tương thích ngược.
+        PaymentStatus requestedPaymentStatus = request.getPaymentStatus();
+        boolean splitInput = request.getCashReceived() != null || request.getTransferReceived() != null;
+        double cashInput = 0.0;
+        double transferInput = 0.0;
+        boolean legacyTransfer = false;
+        if (!failure) {
+            if (splitInput) {
+                cashInput = request.getCashReceived() != null ? request.getCashReceived() : 0.0;
+                transferInput = request.getTransferReceived() != null ? request.getTransferReceived() : 0.0;
+                if (cashInput < 0 || transferInput < 0) {
+                    throw new BadRequestException("Số tiền thực nhận không được là số âm");
+                }
+            } else {
+                if (requestedPaymentStatus == null) {
+                    throw new BadRequestException("Vui lòng chọn hình thức thanh toán");
+                }
+                double legacyReceived = request.getActualReceived() != null ? request.getActualReceived() : 0.0;
+                if (legacyReceived < 0) {
+                    throw new BadRequestException("Số tiền thực nhận không được là số âm");
+                }
+                if (requestedPaymentStatus == PaymentStatus.TRANSFER) {
+                    legacyTransfer = true;
+                    transferInput = legacyReceived;
+                } else {
+                    cashInput = legacyReceived;
+                }
+            }
+            if (cashInput + transferInput > deliveredGoodsTotal + 0.01) {
+                throw new BadRequestException("Tổng tiền mặt và chuyển khoản thực nhận không được lớn hơn thành tiền đơn hàng");
+            }
+            boolean requiresReceipt = transferInput > 0 || legacyTransfer;
+            if (requiresReceipt && (request.getReceiptUrl() == null || request.getReceiptUrl().isBlank())) {
+                throw new BadRequestException("Chuyển khoản bắt buộc phải upload biên lai chuyển khoản");
+            }
+        }
 
-        // Tự suy trạng thái thanh toán từ số thực nhận; chuyển khoản giữ nguyên.
+        double foreignExtraAmount = shells.foreignExtraAmount;
+        // Tiền bù vỏ lạ là tiền mặt thực thu, cộng một lần và phân bổ cùng doanh thu
+        double totalCashCollected = cashInput + foreignExtraAmount;
+        double totalActualReceived = totalCashCollected + transferInput;
+
+        // Tự suy trạng thái thanh toán: có chuyển khoản -> TRANSFER (chờ đối soát);
+        // còn lại đủ tiền -> PAID, thiếu tiền -> DEBT (phần thiếu tự vào sổ nợ).
         PaymentStatus paymentStatus;
-        if (requestedPaymentStatus == PaymentStatus.TRANSFER) {
+        if (failure) {
+            paymentStatus = PaymentStatus.PAID; // không tạo phiếu khi giao thất bại
+        } else if (transferInput > 0 || legacyTransfer) {
             paymentStatus = PaymentStatus.TRANSFER;
         } else {
             paymentStatus = totalActualReceived >= deliveredGoodsTotal ? PaymentStatus.PAID : PaymentStatus.DEBT;
@@ -168,7 +202,12 @@ public class OrderCompletionServiceImpl implements OrderCompletionService {
                         shipper.getId());
             }
         } else {
-            double[] allocations = allocateActualReceived(totalActualReceived, items);
+            double[] cashAllocations = allocateAmount(totalCashCollected, items);
+            double[] transferAllocations = allocateAmount(transferInput, items);
+            double[] allocations = new double[items.size()];
+            for (int i = 0; i < items.size(); i++) {
+                allocations[i] = cashAllocations[i] + transferAllocations[i];
+            }
             for (int i = 0; i < items.size(); i++) {
                 CustomerOrderItemEntity orderItem = items.get(i);
                 int quantity = orderItem.getQuantity() != null ? orderItem.getQuantity() : 0;
@@ -212,6 +251,8 @@ public class OrderCompletionServiceImpl implements OrderCompletionService {
                         .unitPrice(unitPrice)
                         .total(lineTotal)
                         .actualReceived(allocations[i])
+                        .cashReceived(cashAllocations[i])
+                        .transferReceived(transferAllocations[i])
                         .paymentStatus(paymentStatus)
                         .receiptUrl(request.getReceiptUrl())
                         .notes(request.getNotes())
@@ -249,16 +290,19 @@ public class OrderCompletionServiceImpl implements OrderCompletionService {
         }
         customerOrderRepository.save(order);
 
-        // P3-3: ghi nhận COD shipper đã thu (nếu có)
-        if (lastReport != null && totalActualReceived > 0) {
-            PaymentMethod method = paymentStatus == PaymentStatus.TRANSFER
-                    ? PaymentMethod.TRANSFER : PaymentMethod.CASH;
+        // Ghi sổ COD phần tiền mặt shipper thực giữ (kể cả khi đơn có chuyển khoản một phần).
+        // Phần chuyển khoản không vào sổ tiền mặt, theo dõi trên phiếu giao để admin đối soát.
+        if (!failure && lastReport != null && totalCashCollected > 0) {
+            String note = "Thu tiền khi giao đơn " + order.getOrderCode();
+            if (transferInput > 0) {
+                note += String.format(" (đã ghi nhận chuyển khoản %,.0f đ chờ đối soát)", transferInput);
+            }
             paymentService.recordCollection(
                     orderId,
-                    totalActualReceived,
-                    method,
-                    request.getReceiptUrl(),
-                    "Thu tiền khi giao đơn " + order.getOrderCode(),
+                    totalCashCollected,
+                    PaymentMethod.CASH,
+                    null,
+                    note,
                     currentUsername,
                     "PAYMENT:ORDER:" + orderId + ":" + lastReport.getId()
             );
@@ -426,7 +470,7 @@ public class OrderCompletionServiceImpl implements OrderCompletionService {
      * Phân bổ tiền thực thu theo giá trị hàng của từng dòng.
      * Dòng hợp lệ cuối cùng nhận phần dư để tổng luôn khớp tuyệt đối.
      */
-    private double[] allocateActualReceived(double totalAmount, List<CustomerOrderItemEntity> items) {
+    private double[] allocateAmount(double totalAmount, List<CustomerOrderItemEntity> items) {
         double[] result = new double[items.size()];
         if (totalAmount == 0.0) {
             return result;

@@ -10,9 +10,9 @@
         </div>
         <p class="text-xs text-slate-500 mt-0.5">Theo dõi số vỏ khách đang nợ theo từng loại bình, ghi nhận giao / thu vỏ và đối chiếu thực tế.</p>
       </div>
-      <div class="flex items-center gap-2 self-start sm:self-auto">
-        <button @click="openRecordModal" class="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg">+ Ghi nhận giao dịch vỏ</button>
-        <button @click="openReconcileModal" class="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-lg">Đối chiếu thực tế</button>
+      <div v-if="canRecord || canReconcile" class="flex items-center gap-2 self-start sm:self-auto">
+        <button v-if="canRecord" @click="openRecordModal" class="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg">+ Ghi nhận giao dịch vỏ</button>
+        <button v-if="canReconcile" @click="openReconcileModal" class="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-lg">Đối chiếu thực tế</button>
       </div>
     </div>
 
@@ -98,6 +98,7 @@
                 <td class="py-3 px-4">
                   <div class="flex items-center justify-end gap-1.5">
                     <button
+                      v-if="canRecord"
                       @click.stop="openCollectModal(d)"
                       class="px-2 py-1 text-[11px] font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded"
                     >Thu vỏ</button>
@@ -299,6 +300,13 @@ import cylinderService, {
 import customerService from '../services/customerService.js'
 import { inventoryService } from '../services/inventoryService.js'
 import { formatCurrency, formatDateTime } from '../utils/shop.js'
+import { usePermissions } from '../composables/usePermissions.js'
+
+const { hasPermission } = usePermissions()
+const canRecord = computed(() => hasPermission('CYLINDER_MOVEMENT_RECORD'))
+const canReconcile = computed(() => hasPermission('CYLINDER_RECONCILE'))
+const canViewInventory = computed(() => hasPermission('INVENTORY_VIEW'))
+const canViewCustomers = computed(() => hasPermission('CUSTOMER_VIEW'))
 
 const loading = ref(false)
 const loadingTransactions = ref(false)
@@ -378,6 +386,10 @@ async function loadTransactions(customerId) {
 }
 
 async function fetchCustomers() {
+  if (!canViewCustomers.value) {
+    customers.value = []
+    return
+  }
   try {
     const res = await customerService.getAll()
     customers.value = Array.isArray(res?.data) ? res.data : []
@@ -387,6 +399,10 @@ async function fetchCustomers() {
 }
 
 async function fetchInventories() {
+  if (!canViewInventory.value) {
+    inventories.value = []
+    return
+  }
   try {
     const res = await inventoryService.getInventories()
     inventories.value = res?.data || []

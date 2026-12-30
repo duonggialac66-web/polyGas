@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import poly.duantn.aspect.Audit;
 import poly.duantn.dto.ApiResponse;
 import poly.duantn.dto.SupplierCylinderBalanceResponse;
 import poly.duantn.dto.SupplierCylinderSummaryResponse;
@@ -80,6 +81,7 @@ public class SupplierCylinderController {
      */
     @PostMapping("/{supplierId}/cylinders")
     @RequirePermission(PermissionCode.CYLINDER_MOVEMENT_RECORD)
+    @Audit(action = "SUPPLIER_CYLINDER_TRANSACTION", entity = "SupplierCylinderTransaction")
     public ResponseEntity<ApiResponse<SupplierCylinderTransactionResponse>> recordTransaction(
             @PathVariable UUID supplierId,
             @RequestBody SupplierCylinderTransactionRequest request

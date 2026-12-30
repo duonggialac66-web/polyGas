@@ -72,12 +72,15 @@ apiClient.interceptors.response.use(
 
 // ===== HELPER =====
 export function saveAuthData(loginResponse) {
-  // loginResponse = { username, name, role, ... } (JWT nằm trong Cookie HttpOnly)
+  // loginResponse = { username, name, role, roleNames, roleDisplayNames, ... } (JWT nằm trong Cookie HttpOnly)
   if (!loginResponse) return
   setUser({
+    id: loginResponse.id || loginResponse.userId,
     username: loginResponse.username,
     name: loginResponse.name,
-    role: loginResponse.role
+    role: loginResponse.role,
+    roleNames: loginResponse.roleNames,
+    roleDisplayNames: loginResponse.roleDisplayNames
   })
 }
 

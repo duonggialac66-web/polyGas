@@ -5,8 +5,10 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import poly.duantn.aspect.Audit;
 import poly.duantn.dto.*;
 import poly.duantn.entity.enums.CustomerOrderStatus;
 import poly.duantn.entity.enums.PermissionCode;
@@ -41,6 +43,9 @@ public class CustomerOrderController {
     ) {
         String username = authentication != null ? authentication.getName() : null;
         boolean isStaff = isStaff(authentication);
+        if (isStaff && !hasAnyOrderViewPermission(authentication)) {
+            throw new AccessDeniedException("Bạn không có quyền xem danh sách đơn đặt gas");
+        }
         List<CustomerOrderResponse> orders = customerOrderService.getOrders(status, customerId, employeeId, username, isStaff);
         return ResponseEntity.ok(ApiResponse.ok(orders, "Lấy danh sách đơn đặt gas thành công"));
     }
@@ -83,6 +88,9 @@ public class CustomerOrderController {
     ) {
         String username = authentication != null ? authentication.getName() : null;
         boolean isStaff = isStaff(authentication);
+        if (isStaff && !hasAnyOrderViewPermission(authentication)) {
+            throw new AccessDeniedException("Bạn không có quyền xem chi tiết đơn đặt gas");
+        }
         return ResponseEntity.ok(ApiResponse.ok(
                 customerOrderService.getOrderById(id, username, isStaff),
                 "Lấy chi tiết đơn đặt gas thành công"
@@ -96,12 +104,17 @@ public class CustomerOrderController {
      * POST /api/v1/customer-orders
      */
     @PostMapping
+    @Audit(action = "ORDER_CREATE", entity = "CustomerOrder")
     public ResponseEntity<ApiResponse<CustomerOrderResponse>> createOrder(
             @Valid @RequestBody CustomerOrderRequest request,
             Authentication authentication
     ) {
         String username = authentication != null ? authentication.getName() : null;
         boolean isStaff = isStaff(authentication);
+        if (isStaff && !hasAnyPermission(authentication,
+                PermissionCode.SALES_ORDER_CREATE, PermissionCode.SALES_ORDER_UPDATE)) {
+            throw new AccessDeniedException("Bạn không có quyền tạo đơn đặt gas");
+        }
         log.info("API POST /api/v1/customer-orders - user={}, isStaff={}", username, isStaff);
         CustomerOrderResponse created = customerOrderService.createOrder(request, username, isStaff);
         return ResponseEntity.status(HttpStatus.CREATED)
@@ -113,6 +126,7 @@ public class CustomerOrderController {
      * PUT /api/v1/customer-orders/{id}
      */
     @PutMapping("/{id}")
+    @Audit(action = "ORDER_UPDATE", entity = "CustomerOrder")
     public ResponseEntity<ApiResponse<CustomerOrderResponse>> updateOrder(
             @PathVariable UUID id,
             @Valid @RequestBody CustomerOrderRequest request,
@@ -120,6 +134,10 @@ public class CustomerOrderController {
     ) {
         String username = authentication != null ? authentication.getName() : null;
         boolean isStaff = isStaff(authentication);
+        if (isStaff && !hasAnyPermission(authentication,
+                PermissionCode.SALES_ORDER_UPDATE, PermissionCode.SALES_ORDER_CONFIRM)) {
+            throw new AccessDeniedException("Bạn không có quyền cập nhật đơn đặt gas");
+        }
         CustomerOrderResponse updated = customerOrderService.updateOrder(id, request, username, isStaff);
         return ResponseEntity.ok(ApiResponse.ok(updated, "Cập nhật đơn đặt gas thành công"));
     }
@@ -129,6 +147,7 @@ public class CustomerOrderController {
      * PATCH /api/v1/customer-orders/{id}/status
      */
     @PatchMapping("/{id}/status")
+    @Audit(action = "ORDER_STATUS_UPDATE", entity = "CustomerOrder")
     public ResponseEntity<ApiResponse<CustomerOrderResponse>> updateStatus(
             @PathVariable UUID id,
             @Valid @RequestBody CustomerOrderStatusRequest request,
@@ -137,7 +156,14 @@ public class CustomerOrderController {
         boolean isStaff = isStaff(authentication);
         String username = authentication != null ? authentication.getName() : null;
 
-        if (!isStaff) {
+        if (isStaff) {
+            if (request.getStatus() == CustomerOrderStatus.DELIVERING) {
+                throw new AccessDeniedException("Chỉ nhân viên giao hàng được phân công mới có quyền bắt đầu giao đơn");
+            }
+            if (!hasAnyOrderManagePermission(authentication)) {
+                throw new AccessDeniedException("Bạn không có quyền điều phối trạng thái đơn hàng");
+            }
+        } else {
             // Khách hàng chỉ được phép tự hủy đơn đang ở trạng thái QUOTE_REQUESTED hoặc PENDING
             if (request.getStatus() != CustomerOrderStatus.CANCELLED) {
                 throw new BadRequestException("Khách hàng chỉ có quyền hủy đơn hàng đang chờ xác nhận");
@@ -164,6 +190,7 @@ public class CustomerOrderController {
      */
     @PostMapping("/{id}/quote")
     @RequirePermission(PermissionCode.SALES_ORDER_CONFIRM)
+    @Audit(action = "ORDER_PRICE_QUOTE", entity = "CustomerOrder")
     public ResponseEntity<ApiResponse<CustomerOrderResponse>> submitQuote(
             @PathVariable UUID id,
             @Valid @RequestBody QuoteRequest request,
@@ -174,17 +201,21 @@ public class CustomerOrderController {
     }
 
     /**
-     * Xóa đơn đặt gas (chỉ khi đơn đang QUOTE_REQUESTED, PENDING, CANCELLED hoặc REJECTED)
+     * Xóa đơn đặt gas (Admin/nhân viên bị chặn ở mọi trạng thái; chỉ khách hàng mới xóa được đơn chưa xử lý của chính mình)
      * DELETE /api/v1/customer-orders/{id}
      */
     @DeleteMapping("/{id}")
+    @Audit(action = "ORDER_DELETE", entity = "CustomerOrder")
     public ResponseEntity<ApiResponse<Void>> deleteOrder(
             @PathVariable UUID id,
             Authentication authentication
     ) {
         String username = authentication != null ? authentication.getName() : null;
         boolean isStaff = isStaff(authentication);
-        customerOrderService.deleteOrder(id, username, isStaff);
+        if (isStaff) {
+            throw new AccessDeniedException("Quản trị viên và nhân viên không được phép xóa đơn đặt gas của khách hàng");
+        }
+        customerOrderService.deleteOrder(id, username, false);
         return ResponseEntity.ok(ApiResponse.<Void>ok(null, "Xóa đơn đặt gas thành công"));
     }
 
@@ -194,6 +225,7 @@ public class CustomerOrderController {
      */
     @PutMapping("/{id}/accept")
     @RequirePermission(PermissionCode.DRIVER_OWN_DELIVERIES_VIEW)
+    @Audit(action = "ORDER_ACCEPT", entity = "CustomerOrder")
     public ResponseEntity<ApiResponse<CustomerOrderResponse>> acceptOrder(
             @PathVariable UUID id,
             Authentication authentication
@@ -210,6 +242,7 @@ public class CustomerOrderController {
      */
     @PutMapping("/{id}/complete")
     @RequirePermission(PermissionCode.DRIVER_OWN_DELIVERIES_VIEW)
+    @Audit(action = "ORDER_COMPLETE", entity = "CustomerOrder")
     public ResponseEntity<ApiResponse<DeliveryReportResponse>> completeOrder(
             @PathVariable UUID id,
             @Valid @RequestBody CompleteOrderRequest request,
@@ -241,5 +274,32 @@ public class CustomerOrderController {
         // Nhân viên = mọi vai trò trừ CUSTOMER (bao gồm OWNER, ACCOUNTANT, SHIPPER...)
         return authentication.getAuthorities().stream()
                 .noneMatch(a -> "ROLE_CUSTOMER".equals(a.getAuthority()));
+    }
+
+    private boolean hasAnyOrderViewPermission(Authentication authentication) {
+        return hasAnyPermission(authentication,
+                PermissionCode.SALES_ORDER_VIEW,
+                PermissionCode.DRIVER_OWN_DELIVERIES_VIEW);
+    }
+
+    private boolean hasAnyOrderManagePermission(Authentication authentication) {
+        return hasAnyPermission(authentication,
+                PermissionCode.SALES_ORDER_UPDATE,
+                PermissionCode.SALES_ORDER_CONFIRM,
+                PermissionCode.SALES_ORDER_CANCEL,
+                PermissionCode.DELIVERY_ASSIGN);
+    }
+
+    private boolean hasAnyPermission(Authentication authentication, PermissionCode... codes) {
+        if (authentication == null) return false;
+        return authentication.getAuthorities().stream()
+                .anyMatch(a -> {
+                    String auth = a.getAuthority();
+                    if ("ROLE_OWNER".equals(auth)) return true;
+                    for (PermissionCode code : codes) {
+                        if (code.authority().equals(auth)) return true;
+                    }
+                    return false;
+                });
     }
 }

@@ -47,69 +47,73 @@ class RolePermissionMatrixTest {
     }
 
     @Test
-    @DisplayName("TC-P6A-7-15: ACCOUNTANT giữ quyền tài chính, không quản lý kho/sản phẩm")
+    @DisplayName("TC-P6A-7-15: ACCOUNTANT giữ quyền tài chính/lương/COD, không tạo đơn bán hay giao hàng")
     void accountantMatrix() {
         Set<PermissionCode> permissions = defaults("ACCOUNTANT");
+        assertTrue(permissions.contains(PermissionCode.DASHBOARD_VIEW));
+        assertTrue(permissions.contains(PermissionCode.FINANCIAL_DASHBOARD_VIEW));
+        assertTrue(permissions.contains(PermissionCode.INVENTORY_HISTORY_VIEW));
+        assertTrue(permissions.contains(PermissionCode.AUDIT_LOG_VIEW));
         assertTrue(permissions.contains(PermissionCode.PAYMENT_RECORD));
         assertTrue(permissions.contains(PermissionCode.COD_SETTLEMENT_CONFIRM));
         assertTrue(permissions.contains(PermissionCode.EXPENSE_MANAGE));
+        assertTrue(permissions.contains(PermissionCode.COST_VIEW));
+        assertTrue(permissions.contains(PermissionCode.PROFIT_VIEW));
         assertTrue(permissions.contains(PermissionCode.SALARY_VIEW));
+        assertTrue(permissions.contains(PermissionCode.SALARY_MANAGE));
+        assertFalse(permissions.contains(PermissionCode.SALES_ORDER_CREATE));
+        assertFalse(permissions.contains(PermissionCode.DELIVERY_ASSIGN));
         assertFalse(permissions.contains(PermissionCode.GOODS_RECEIPT_CONFIRM));
-        assertFalse(permissions.contains(PermissionCode.PRODUCT_UPDATE));
+        assertFalse(permissions.contains(PermissionCode.CHAT_SUPPORT));
+        assertFalse(permissions.contains(PermissionCode.USER_DISABLE));
     }
 
     @Test
-    @DisplayName("TC-P6A-7-16: WAREHOUSE quản lý kho, không thu tiền hay đối soát COD")
-    void warehouseMatrix() {
-        Set<PermissionCode> permissions = defaults("WAREHOUSE");
-        assertTrue(permissions.contains(PermissionCode.GOODS_RECEIPT_CREATE));
-        assertTrue(permissions.contains(PermissionCode.GOODS_RECEIPT_CONFIRM));
-        assertTrue(permissions.contains(PermissionCode.INVENTORY_HISTORY_VIEW));
-        assertTrue(permissions.contains(PermissionCode.STOCKTAKE_CREATE));
-        assertFalse(permissions.contains(PermissionCode.PAYMENT_RECORD));
-        assertFalse(permissions.contains(PermissionCode.COD_SETTLEMENT_CONFIRM));
-    }
-
-    @Test
-    @DisplayName("TC-P6A-7-17: SALES quản lý khách/đơn bán, không nhận hàng")
-    void salesMatrix() {
-        Set<PermissionCode> permissions = defaults("SALES");
+    @DisplayName("TC-P6A-7-16: CSKH gộp bán hàng & điều phối, không xem lương/chi phí/đối soát COD")
+    void cskhMatrix() {
+        Set<PermissionCode> permissions = defaults("CSKH");
         assertTrue(permissions.contains(PermissionCode.CUSTOMER_CREATE));
+        assertTrue(permissions.contains(PermissionCode.SALES_ORDER_VIEW));
+        assertTrue(permissions.contains(PermissionCode.SALES_ORDER_CREATE));
         assertTrue(permissions.contains(PermissionCode.SALES_ORDER_CONFIRM));
-        assertFalse(permissions.contains(PermissionCode.GOODS_RECEIPT_CREATE));
-    }
-
-    @Test
-    @DisplayName("TC-P6A-7-18: DISPATCHER điều phối giao hàng, không tạo khách")
-    void dispatcherMatrix() {
-        Set<PermissionCode> permissions = defaults("DISPATCHER");
         assertTrue(permissions.contains(PermissionCode.DELIVERY_ASSIGN));
-        assertTrue(permissions.contains(PermissionCode.DRIVER_HANDOVER_CONFIRM));
-        assertFalse(permissions.contains(PermissionCode.CUSTOMER_CREATE));
-        assertFalse(permissions.contains(PermissionCode.PAYMENT_RECORD));
+        assertTrue(permissions.contains(PermissionCode.EMPLOYEE_LOCATION_VIEW));
+        assertTrue(permissions.contains(PermissionCode.CHAT_SUPPORT));
+        assertFalse(permissions.contains(PermissionCode.SALARY_VIEW));
+        assertFalse(permissions.contains(PermissionCode.EXPENSE_MANAGE));
+        assertFalse(permissions.contains(PermissionCode.COD_RECONCILE));
+        assertFalse(permissions.contains(PermissionCode.GOODS_RECEIPT_CREATE));
+        assertFalse(permissions.contains(PermissionCode.AUDIT_LOG_VIEW));
+        assertFalse(permissions.contains(PermissionCode.USER_DISABLE));
     }
 
     @Test
-    @DisplayName("TC-P6A-7-19: SHIPPER đủ quyền giao hàng, GPS, chi phí, tải tệp")
+    @DisplayName("TC-P6A-7-19: SHIPPER chỉ thao tác đơn được giao, không có SALES_ORDER_* hay DELIVERY_ASSIGN")
     void shipperMatrix() {
         Set<PermissionCode> permissions = defaults("SHIPPER");
         assertTrue(permissions.contains(PermissionCode.DRIVER_OWN_DELIVERIES_VIEW));
         assertTrue(permissions.contains(PermissionCode.DELIVERY_RESULT_UPDATE));
         assertTrue(permissions.contains(PermissionCode.PAYMENT_RECORD));
+        assertTrue(permissions.contains(PermissionCode.COD_SHIFT_CLOSE));
         assertTrue(permissions.contains(PermissionCode.EMPLOYEE_LOCATION_UPDATE));
         assertTrue(permissions.contains(PermissionCode.EXPENSE_MANAGE));
         assertTrue(permissions.contains(PermissionCode.FILE_UPLOAD));
+        assertFalse(permissions.contains(PermissionCode.SALES_ORDER_VIEW));
+        assertFalse(permissions.contains(PermissionCode.SALES_ORDER_CREATE));
+        assertFalse(permissions.contains(PermissionCode.SALES_ORDER_UPDATE));
+        assertFalse(permissions.contains(PermissionCode.SALES_ORDER_CONFIRM));
+        assertFalse(permissions.contains(PermissionCode.DELIVERY_ASSIGN));
         assertFalse(permissions.contains(PermissionCode.GOODS_RECEIPT_CONFIRM));
+        assertFalse(permissions.contains(PermissionCode.AUDIT_LOG_VIEW));
+        assertFalse(permissions.contains(PermissionCode.CHAT_SUPPORT));
+        assertFalse(permissions.contains(PermissionCode.USER_DISABLE));
     }
 
     @Test
-    @DisplayName("TC-P6A-7-20: EMPLOYEE chỉ có quyền hạn chế, CUSTOMER không thuộc catalog")
-    void employeeAndCustomerMatrix() {
-        Set<PermissionCode> employee = defaults("EMPLOYEE");
-        assertTrue(employee.contains(PermissionCode.DASHBOARD_VIEW));
-        assertTrue(employee.contains(PermissionCode.FILE_UPLOAD));
-        assertFalse(employee.contains(PermissionCode.PAYMENT_RECORD));
-
+    @DisplayName("TC-P6A-7-20: Các vai trò dư thừa (WAREHOUSE, EMPLOYEE) và CUSTOMER không thuộc catalog nhân viên")
+    void obsoleteRolesAndCustomerHaveNoCatalogPermissions() {
+        assertTrue(defaults("WAREHOUSE").isEmpty());
+        assertTrue(defaults("EMPLOYEE").isEmpty());
         assertTrue(defaults("CUSTOMER").isEmpty());
     }
 

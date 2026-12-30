@@ -24,7 +24,8 @@ public enum PaymentStatus {
      * Chuyển khoản (Transfer):
      * - Khách hàng thanh toán bằng hình thức chuyển khoản ngân hàng.
      * - Shipper cần upload biên lai chuyển khoản để admin đối soát.
-     * - Số tiền thực thu tự động = 0 cho đến khi admin xác nhận.
+     * - Số tiền shipper nhập được tính vào công nợ đã thu, nhưng trạng thái vẫn TRANSFER
+     *   cho đến khi admin đối soát.
      */
     TRANSFER
 }

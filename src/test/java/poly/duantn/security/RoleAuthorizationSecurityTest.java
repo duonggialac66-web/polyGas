@@ -12,8 +12,10 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import poly.duantn.aspect.Audit;
 import poly.duantn.controller.*;
 import poly.duantn.dto.ApiResponse;
+import poly.duantn.dto.CustomerAccountStatusRequest;
 import poly.duantn.dto.CustomerRequest;
 import poly.duantn.dto.CustomerResponse;
 import poly.duantn.dto.UserRequest;
@@ -27,9 +29,13 @@ import poly.duantn.exception.BadRequestException;
 import poly.duantn.repository.CustomerRepository;
 import poly.duantn.repository.UserRepository;
 import poly.duantn.security.RequirePermission;
+import poly.duantn.service.AuthorizationService;
+import poly.duantn.service.UserService;
 import poly.duantn.service.impl.CustomerServiceImpl;
 
 import java.lang.reflect.Method;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
@@ -44,6 +50,8 @@ public class RoleAuthorizationSecurityTest {
     @Mock private UserRepository userRepository;
     @Mock private CustomerRepository customerRepository;
     @Mock private PasswordEncoder passwordEncoder;
+    @Mock private AuthorizationService authorizationService;
+    @Mock private UserService userService;
 
     @InjectMocks private UserController userController;
     @InjectMocks private CustomerServiceImpl customerService;
@@ -132,28 +140,245 @@ public class RoleAuthorizationSecurityTest {
         assertEquals(PermissionCode.CUSTOMER_VIEW, getCustomerById.getAnnotation(RequirePermission.class).value()[0]);
         assertEquals(PermissionCode.CUSTOMER_UPDATE, updateCustomer.getAnnotation(RequirePermission.class).value()[0]);
 
-        Method toggleCustAcc = CustomerController.class.getMethod("toggleAccountStatus", UUID.class);
+        Method toggleCustAcc = CustomerController.class.getMethod(
+                "toggleAccountStatus", UUID.class, CustomerAccountStatusRequest.class);
         RequirePermission toggleAnno = toggleCustAcc.getAnnotation(RequirePermission.class);
         assertNotNull(toggleAnno);
         assertEquals(PermissionCode.USER_DISABLE, toggleAnno.value()[0]);
+        Audit auditAnno = toggleCustAcc.getAnnotation(Audit.class);
+        assertNotNull(auditAnno);
+        assertEquals("CUSTOMER_ACCOUNT_STATUS_UPDATE", auditAnno.action());
+        assertEquals("Customer", auditAnno.entity());
     }
 
     @Test
-    @DisplayName("TC-AUTH-04: Quản lý khóa/mở tài khoản CUSTOMER riêng ngay ở CustomerServiceImpl")
+    @DisplayName("TC-AUTH-04: Khóa/mở tài khoản CUSTOMER bắt buộc lý do, revokeSessions và giữ nguyên hồ sơ khách")
     void testToggleCustomerAccountStatusInCustomersDomain() {
         UUID onlineId = UUID.randomUUID();
-        User custUser = User.builder().id(UUID.randomUUID()).username("customer01").role(Role.CUSTOMER).status(UserStatus.ACTIVE).build();
+        UUID custUserId = UUID.randomUUID();
+        User custUser = User.builder()
+                .id(custUserId)
+                .username("customer01")
+                .role(Role.CUSTOMER)
+                .status(UserStatus.ACTIVE)
+                .failedLoginAttempts(3)
+                .lockedUntil(java.time.LocalDateTime.now().plusMinutes(10))
+                .build();
         Customer onlineCust = Customer.builder().id(onlineId).name("Quán Cô Ba").user(custUser).build();
         when(customerRepository.findById(onlineId)).thenReturn(Optional.of(onlineCust));
 
-        CustomerResponse toggled = customerService.toggleCustomerAccountStatus(onlineId);
-        assertEquals("customer01", toggled.getUsername());
-        assertEquals("INACTIVE", toggled.getAccountStatus());
-        verify(userRepository, times(1)).save(custUser);
+        // 1. Khóa thiếu lý do hoặc vượt 500 ký tự -> BadRequestException
+        assertThrows(BadRequestException.class, () -> customerService.toggleCustomerAccountStatus(onlineId, null));
+        assertThrows(BadRequestException.class, () -> customerService.toggleCustomerAccountStatus(onlineId, "   "));
+        assertThrows(BadRequestException.class, () -> customerService.toggleCustomerAccountStatus(onlineId, "a".repeat(501)));
+        verify(userRepository, never()).save(any());
+        verify(userService, never()).revokeSessions(any());
 
+        // 2. Khóa hợp lệ -> INACTIVE, lưu lockReason đã trim, gọi revokeSessions, không xóa customer
+        CustomerResponse locked = customerService.toggleCustomerAccountStatus(onlineId, "  Bom hàng nhiều lần  ");
+        assertEquals("customer01", locked.getUsername());
+        assertEquals("INACTIVE", locked.getAccountStatus());
+        assertEquals("Bom hàng nhiều lần", locked.getLockReason());
+        assertEquals("Bom hàng nhiều lần", custUser.getLockReason());
+        verify(userRepository, times(1)).save(custUser);
+        verify(userService, times(1)).revokeSessions(custUserId);
+        verify(customerRepository, never()).delete(any());
+
+        // 3. Mở khóa -> ACTIVE, reset lockReason = null, failedLoginAttempts = 0, lockedUntil = null
+        CustomerResponse unlocked = customerService.toggleCustomerAccountStatus(onlineId, null);
+        assertEquals("ACTIVE", unlocked.getAccountStatus());
+        assertNull(unlocked.getLockReason());
+        assertEquals(UserStatus.ACTIVE, custUser.getStatus());
+        assertNull(custUser.getLockReason());
+        assertEquals(0, custUser.getFailedLoginAttempts());
+        assertNull(custUser.getLockedUntil());
+        verify(userRepository, times(2)).save(custUser);
+
+        // 4. Khách offline không có tài khoản -> BadRequestException
         UUID offlineId = UUID.randomUUID();
         Customer offlineCust = Customer.builder().id(offlineId).name("Khách lẻ").user(null).build();
         when(customerRepository.findById(offlineId)).thenReturn(Optional.of(offlineCust));
-        assertThrows(BadRequestException.class, () -> customerService.toggleCustomerAccountStatus(offlineId));
+        assertThrows(BadRequestException.class, () -> customerService.toggleCustomerAccountStatus(offlineId, "Lý do"));
+    }
+
+    @Test
+    @DisplayName("TC-AUTH-05: GET /api/v1/users trả về roleNames RBAC và lọc theo mã vai trò động")
+    void testGetAllUsersPopulatesRbacRoleNamesAndFiltersByDynamicRole() {
+        UUID adminId = UUID.randomUUID();
+        UUID accId = UUID.randomUUID();
+        UUID shipperId = UUID.randomUUID();
+        User admin = User.builder().id(adminId).username("admin").name("Admin").role(Role.ADMIN).status(UserStatus.ACTIVE).build();
+        User accountant = User.builder().id(accId).username("accountant01").name("Trần Thị Hạnh").role(Role.EMPLOYEE).status(UserStatus.ACTIVE).build();
+        User shipper = User.builder().id(shipperId).username("shipper01").name("Nguyễn Văn Giao").role(Role.EMPLOYEE).status(UserStatus.ACTIVE).build();
+
+        when(userRepository.findAll()).thenReturn(List.of(admin, accountant, shipper));
+        when(authorizationService.getRoleCodes(adminId)).thenReturn(java.util.Set.of("ADMIN", "OWNER"));
+        when(authorizationService.getRoleCodes(accId)).thenReturn(java.util.Set.of("ACCOUNTANT"));
+        when(authorizationService.getRoleCodes(shipperId)).thenReturn(java.util.Set.of("SHIPPER"));
+
+        Authentication adminAuth = new UsernamePasswordAuthenticationToken(
+                "admin", "N/A", List.of(new SimpleGrantedAuthority("ROLE_OWNER")));
+
+        ResponseEntity<ApiResponse<List<UserResponse>>> allRes = userController.getAllUsers(null, null, null, false, adminAuth);
+        assertEquals(3, allRes.getBody().getData().size());
+        assertEquals(List.of("OWNER", "ADMIN"), allRes.getBody().getData().get(0).getRoleNames());
+        assertEquals(List.of("ACCOUNTANT"), allRes.getBody().getData().get(1).getRoleNames());
+
+        ResponseEntity<ApiResponse<List<UserResponse>>> accRes = userController.getAllUsers("ACCOUNTANT", null, null, false, adminAuth);
+        assertEquals(1, accRes.getBody().getData().size());
+        assertEquals("accountant01", accRes.getBody().getData().get(0).getUsername());
+        assertEquals(List.of("ACCOUNTANT"), accRes.getBody().getData().get(0).getRoleNames());
+    }
+
+    @Test
+    @DisplayName("TC-AUTH-06: createUser tự gán startDate hôm nay (VN) nếu bỏ trống, lưu startDate & kiểm tra dữ liệu đầu vào")
+    void testCreateAndUpdateUserStartDateAndValidation() {
+        Authentication adminAuth = new UsernamePasswordAuthenticationToken(
+                "admin", "N/A", List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+
+        when(userRepository.existsByUsername("nhanvien01")).thenReturn(false);
+        when(passwordEncoder.encode(anyString())).thenReturn("encoded-pw");
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> {
+            User u = inv.getArgument(0);
+            if (u.getId() == null) {
+                u.setId(UUID.randomUUID());
+            }
+            return u;
+        });
+
+        // 1. Tạo mới bỏ trống startDate -> tự gán ngày hiện tại Asia/Ho_Chi_Minh
+        UserRequest createReq = UserRequest.builder()
+                .name("Nguyễn Thị An")
+                .username("nhanvien01")
+                .password("123456")
+                .phone("0901234567")
+                .baseSalary(8000000.0)
+                .role(Role.EMPLOYEE)
+                .build();
+
+        ResponseEntity<ApiResponse<UserResponse>> createdRes = userController.createUser(createReq, adminAuth);
+        assertEquals(HttpStatus.CREATED, createdRes.getStatusCode());
+        assertNotNull(createdRes.getBody());
+        assertEquals(LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")), createdRes.getBody().getData().getStartDate());
+
+        // 2. Tạo mới với startDate chỉ định -> lưu đúng giá trị đó
+        LocalDate customDate = LocalDate.of(2026, 2, 15);
+        UserRequest explicitDateReq = UserRequest.builder()
+                .name("Trần Văn B")
+                .username("nhanvien02")
+                .password("123456")
+                .baseSalary(9000000.0)
+                .startDate(customDate)
+                .role(Role.EMPLOYEE)
+                .build();
+        when(userRepository.existsByUsername("nhanvien02")).thenReturn(false);
+        ResponseEntity<ApiResponse<UserResponse>> createdExplicit = userController.createUser(explicitDateReq, adminAuth);
+        assertEquals(HttpStatus.CREATED, createdExplicit.getStatusCode());
+        assertEquals(customDate, createdExplicit.getBody().getData().getStartDate());
+
+        // 3. Từ chối lương âm & SĐT sai định dạng & trùng username
+        UserRequest badSalaryReq = UserRequest.builder()
+                .name("Test")
+                .username("nhanvien03")
+                .password("123456")
+                .baseSalary(-1000.0)
+                .build();
+        when(userRepository.existsByUsername("nhanvien03")).thenReturn(false);
+        assertEquals(HttpStatus.BAD_REQUEST, userController.createUser(badSalaryReq, adminAuth).getStatusCode());
+
+        UserRequest badPhoneReq = UserRequest.builder()
+                .name("Test")
+                .username("nhanvien04")
+                .password("123456")
+                .phone("12345")
+                .build();
+        when(userRepository.existsByUsername("nhanvien04")).thenReturn(false);
+        assertEquals(HttpStatus.BAD_REQUEST, userController.createUser(badPhoneReq, adminAuth).getStatusCode());
+
+        UserRequest invalidPrefixPhoneReq = UserRequest.builder()
+                .name("Test")
+                .username("nhanvien05")
+                .password("123456")
+                .phone("0123456789")
+                .build();
+        when(userRepository.existsByUsername("nhanvien05")).thenReturn(false);
+        assertEquals(HttpStatus.BAD_REQUEST, userController.createUser(invalidPrefixPhoneReq, adminAuth).getStatusCode());
+
+        when(userRepository.existsByUsername("nhanvien01")).thenReturn(true);
+        assertEquals(HttpStatus.BAD_REQUEST, userController.createUser(createReq, adminAuth).getStatusCode());
+
+        // 4. Cập nhật startDate ở PUT /users/{id}
+        UUID existingId = UUID.randomUUID();
+        User existingUser = User.builder()
+                .id(existingId)
+                .username("nhanvien01")
+                .name("Nguyễn Thị An")
+                .role(Role.EMPLOYEE)
+                .status(UserStatus.ACTIVE)
+                .baseSalary(8000000.0)
+                .build();
+        when(userRepository.findById(existingId)).thenReturn(Optional.of(existingUser));
+        UserRequest updateReq = UserRequest.builder()
+                .name("Nguyễn Thị An Cập Nhật")
+                .startDate(LocalDate.of(2026, 3, 1))
+                .baseSalary(8500000.0)
+                .build();
+        ResponseEntity<ApiResponse<UserResponse>> updatedRes = userController.updateUser(existingId, updateReq, adminAuth);
+        assertEquals(HttpStatus.OK, updatedRes.getStatusCode());
+        assertEquals(LocalDate.of(2026, 3, 1), updatedRes.getBody().getData().getStartDate());
+    }
+
+    @Test
+    @DisplayName("TC-AUTH-07: Đổi trạng thái sang INACTIVE qua PUT /users/{id} thu hồi phiên (revokeSessions) và chặn khóa OWNER")
+    void testDeactivateUserRevokesSessionAndProtectsOwner() {
+        Authentication adminAuth = new UsernamePasswordAuthenticationToken(
+                "admin", "N/A", List.of(new SimpleGrantedAuthority("ROLE_OWNER")));
+
+        // 1. Khóa nhân viên thường -> lưu INACTIVE & gọi revokeSessions
+        UUID empId = UUID.randomUUID();
+        User emp = User.builder()
+                .id(empId)
+                .username("shipper02")
+                .name("Trần Văn Tốc")
+                .role(Role.EMPLOYEE)
+                .status(UserStatus.ACTIVE)
+                .baseSalary(7000000.0)
+                .build();
+        when(userRepository.findById(empId)).thenReturn(Optional.of(emp));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(authorizationService.getRoleCodes(empId)).thenReturn(java.util.Set.of("SHIPPER"));
+
+        UserRequest lockReq = UserRequest.builder()
+                .status(UserStatus.INACTIVE)
+                .lockReason("  Nghỉ việc từ 23/12/2026  ")
+                .build();
+        ResponseEntity<ApiResponse<UserResponse>> lockRes = userController.updateUser(empId, lockReq, adminAuth);
+        assertEquals(HttpStatus.OK, lockRes.getStatusCode());
+        assertEquals(UserStatus.INACTIVE, lockRes.getBody().getData().getStatus());
+        assertEquals("Nghỉ việc từ 23/12/2026", lockRes.getBody().getData().getLockReason());
+        verify(userService, times(1)).revokeSessions(empId);
+
+        // 1b. Mở khóa lại -> xóa lockReason về null
+        UserRequest unlockReq = UserRequest.builder().status(UserStatus.ACTIVE).build();
+        ResponseEntity<ApiResponse<UserResponse>> unlockRes = userController.updateUser(empId, unlockReq, adminAuth);
+        assertEquals(HttpStatus.OK, unlockRes.getStatusCode());
+        assertEquals(UserStatus.ACTIVE, unlockRes.getBody().getData().getStatus());
+        assertNull(unlockRes.getBody().getData().getLockReason());
+
+        // 2. Chặn khóa tài khoản mang vai trò OWNER (dù legacy role = ADMIN)
+        UUID ownerId = UUID.randomUUID();
+        User ownerAcc = User.builder()
+                .id(ownerId)
+                .username("owner02")
+                .name("Chủ cửa hàng 2")
+                .role(Role.ADMIN)
+                .status(UserStatus.ACTIVE)
+                .build();
+        when(userRepository.findById(ownerId)).thenReturn(Optional.of(ownerAcc));
+        when(authorizationService.getRoleCodes(ownerId)).thenReturn(java.util.Set.of("OWNER", "ADMIN"));
+
+        ResponseEntity<ApiResponse<UserResponse>> ownerLockRes = userController.updateUser(ownerId, lockReq, adminAuth);
+        assertEquals(HttpStatus.BAD_REQUEST, ownerLockRes.getStatusCode());
+        verify(userService, never()).revokeSessions(ownerId);
     }
 }

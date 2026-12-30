@@ -6,6 +6,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import poly.duantn.aspect.Audit;
 import poly.duantn.dto.*;
 import poly.duantn.entity.enums.PermissionCode;
 import poly.duantn.security.RequirePermission;
@@ -15,7 +16,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * REST Controller quáº£n lĂ½ LÆ°Æ¡ng, Cáº¥u hĂ¬nh Hoa Há»“ng & CĂ´ng Thá»©c SpEL (/api/v1/salary)
+ * REST Controller quản lý Lương, Cấu hình Hoa Hồng & Công Thức SpEL (/api/v1/salary)
  */
 @RestController
 @RequestMapping("/api/v1/salary")
@@ -26,7 +27,7 @@ public class SalaryController {
     private final SalaryService salaryService;
 
     // =========================================================================
-    // 1. Cáº¤U HĂŒNH HOA Há»’NG THEO LOáº I BĂŒNH (ADMIN)
+    // 1. CẤU HÌNH HOA HỒNG THEO LOẠI BÌNH (ADMIN)
     // =========================================================================
 
     @GetMapping("/configs")
@@ -34,24 +35,25 @@ public class SalaryController {
     public ResponseEntity<ApiResponse<List<SalaryConfigResponse>>> getConfigs() {
         return ResponseEntity.ok(ApiResponse.ok(
                 salaryService.getAllConfigs(),
-                "Láº¥y danh sĂ¡ch cáº¥u hĂ¬nh hoa há»“ng thĂ nh cĂ´ng"
+                "Lấy danh sách cấu hình hoa hồng thành công"
         ));
     }
 
     @PutMapping("/configs")
     @RequirePermission(PermissionCode.SALARY_MANAGE)
+    @Audit(action = "SALARY_CONFIG_UPDATE", entity = "SalaryConfig")
     public ResponseEntity<ApiResponse<SalaryConfigResponse>> upsertConfig(
             @Valid @RequestBody SalaryConfigRequest request
     ) {
         log.info("API PUT /api/v1/salary/configs - inventoryId={}", request.getInventoryId());
         return ResponseEntity.ok(ApiResponse.ok(
                 salaryService.saveConfig(request),
-                "Cáº­p nháº­t cáº¥u hĂ¬nh hoa há»“ng thĂ nh cĂ´ng"
+                "Cập nhật cấu hình hoa hồng thành công"
         ));
     }
 
     // =========================================================================
-    // 2. CĂ”NG THá»¨C LÆ¯Æ NG SPEL (CHá»ˆ ADMIN)
+    // 2. CÔNG THỨC LƯƠNG SPEL (CHỈ ADMIN)
     // =========================================================================
 
     @GetMapping("/formulas")
@@ -59,24 +61,25 @@ public class SalaryController {
     public ResponseEntity<ApiResponse<List<SalaryFormulaResponse>>> getFormulas() {
         return ResponseEntity.ok(ApiResponse.ok(
                 salaryService.getAllFormulas(),
-                "Láº¥y danh sĂ¡ch cĂ´ng thá»©c lÆ°Æ¡ng thĂ nh cĂ´ng"
+                "Lấy danh sách công thức lương thành công"
         ));
     }
 
     @PutMapping("/formulas")
     @RequirePermission(PermissionCode.SALARY_MANAGE)
+    @Audit(action = "SALARY_FORMULA_UPDATE", entity = "SalaryFormula")
     public ResponseEntity<ApiResponse<SalaryFormulaResponse>> saveFormula(
             @Valid @RequestBody SalaryFormulaRequest request
     ) {
         log.info("API PUT /api/v1/salary/formulas - name={}, active={}", request.getName(), request.getIsActive());
         return ResponseEntity.ok(ApiResponse.ok(
                 salaryService.saveFormula(request),
-                "LÆ°u cĂ´ng thá»©c tĂ­nh lÆ°Æ¡ng thĂ nh cĂ´ng"
+                "Lưu công thức tính lương thành công"
         ));
     }
 
     // =========================================================================
-    // 3. NHáº¬P BIáº¾N Sá» THĂNG & TĂNH / CHá»T Báº¢NG LÆ¯Æ NG (ADMIN)
+    // 3. NHẬP BIẾN SỐ THÁNG & TÍNH / CHỐT BẢNG LƯƠNG (ADMIN)
     // =========================================================================
 
     @GetMapping("/payroll")
@@ -86,24 +89,26 @@ public class SalaryController {
     ) {
         return ResponseEntity.ok(ApiResponse.ok(
                 salaryService.getMonthlyPayroll(month),
-                "Láº¥y báº£ng lÆ°Æ¡ng thĂ¡ng thĂ nh cĂ´ng"
+                "Lấy bảng lương tháng thành công"
         ));
     }
 
     @PostMapping("/inputs")
     @RequirePermission(PermissionCode.SALARY_MANAGE)
+    @Audit(action = "SALARY_INPUT_UPDATE", entity = "SalaryMonthlyInput")
     public ResponseEntity<ApiResponse<SalaryBreakdownResponse>> saveMonthlyInput(
             @Valid @RequestBody SalaryInputRequest request
     ) {
         log.info("API POST /api/v1/salary/inputs - employeeId={}, month={}", request.getEmployeeId(), request.getMonth());
         return ResponseEntity.ok(ApiResponse.ok(
                 salaryService.saveMonthlyInput(request),
-                "Cáº­p nháº­t ngĂ y cĂ´ng & thÆ°á»Ÿng thĂ nh cĂ´ng"
+                "Cập nhật ngày công & thưởng thành công"
         ));
     }
 
     @PostMapping("/calculate")
     @RequirePermission(PermissionCode.SALARY_MANAGE)
+    @Audit(action = "SALARY_CALCULATE", entity = "Salary")
     public ResponseEntity<ApiResponse<SalaryMonthlyPayrollResponse>> calculatePayroll(
             @RequestParam(required = false) String month,
             @Valid @RequestBody(required = false) SalaryCalculateRequest request
@@ -115,12 +120,13 @@ public class SalaryController {
         log.info("API POST /api/v1/salary/calculate - month={}, formulaId={}", targetMonth, formulaId);
         return ResponseEntity.ok(ApiResponse.ok(
                 salaryService.calculateMonthlyPayroll(targetMonth, formulaId),
-                "TĂ­nh báº£ng lÆ°Æ¡ng thĂ¡ng thĂ nh cĂ´ng"
+                "Tính bảng lương tháng thành công"
         ));
     }
 
     @PostMapping("/finalize")
     @RequirePermission(PermissionCode.SALARY_MANAGE)
+    @Audit(action = "SALARY_FINALIZE", entity = "Salary")
     public ResponseEntity<ApiResponse<SalaryMonthlyPayrollResponse>> finalizePayroll(
             @RequestParam(required = false) String month,
             @Valid @RequestBody(required = false) SalaryCalculateRequest request,
@@ -134,12 +140,12 @@ public class SalaryController {
         log.info("API POST /api/v1/salary/finalize - month={}, by={}", targetMonth, username);
         return ResponseEntity.ok(ApiResponse.ok(
                 salaryService.finalizeMonthlyPayroll(targetMonth, formulaId, username),
-                "Chá»‘t khĂ³a ká»³ lÆ°Æ¡ng thĂ nh cĂ´ng"
+                "Chốt khóa kỳ lương thành công"
         ));
     }
 
     // =========================================================================
-    // 4. HOA Há»’NG CĂ NHĂ‚N CHO NHĂ‚N VIĂN / SHIPPER (T4.4)
+    // 4. HOA HỒNG CÁ NHÂN CHO NHÂN VIÊN / SHIPPER (T4.4)
     // =========================================================================
 
     @GetMapping("/my-commission")
@@ -151,7 +157,7 @@ public class SalaryController {
         String username = authentication != null ? authentication.getName() : null;
         return ResponseEntity.ok(ApiResponse.ok(
                 salaryService.getMyCommission(month, username),
-                "Láº¥y thĂ´ng tin hoa há»“ng thĂ¡ng thĂ nh cĂ´ng"
+                "Lấy thông tin hoa hồng tháng thành công"
         ));
     }
 }

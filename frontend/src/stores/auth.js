@@ -25,7 +25,9 @@ export function setUser(userData) {
       id: userData.id || userData.userId,
       username: userData.username || '',
       name: userData.name || userData.username || '',
-      role: userData.role || ''
+      role: userData.role || '',
+      roleNames: Array.isArray(userData.roleNames) ? userData.roleNames : [],
+      roleDisplayNames: Array.isArray(userData.roleDisplayNames) ? userData.roleDisplayNames : []
     }
     // Set permissions if provided
     if (userData.permissions && Array.isArray(userData.permissions)) {
@@ -66,6 +68,14 @@ export function isLoggedIn() {
 
 export function getRole() {
   return authState.user?.role || ''
+}
+
+export function getRoleNames() {
+  return authState.user?.roleNames || []
+}
+
+export function getRoleDisplayNames() {
+  return authState.user?.roleDisplayNames || []
 }
 
 export function getUsername() {

@@ -69,6 +69,7 @@ public class StocktakeController {
      */
     @PostMapping
     @RequirePermission(PermissionCode.STOCKTAKE_CREATE)
+    @Audit(action = "STOCKTAKE_CREATE", entity = "Stocktake")
     public ResponseEntity<ApiResponse<StocktakeResponse>> createStocktake(
             @Valid @RequestBody StocktakeRequest request,
             Authentication authentication
@@ -86,6 +87,7 @@ public class StocktakeController {
      */
     @PutMapping("/{id}")
     @RequirePermission(PermissionCode.STOCKTAKE_COUNT)
+    @Audit(action = "STOCKTAKE_COUNT", entity = "Stocktake")
     public ResponseEntity<ApiResponse<StocktakeResponse>> updateStocktake(
             @PathVariable UUID id,
             @Valid @RequestBody StocktakeRequest request,

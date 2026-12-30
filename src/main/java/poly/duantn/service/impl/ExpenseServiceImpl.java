@@ -79,7 +79,10 @@ public class ExpenseServiceImpl implements ExpenseService {
         boolean fullAccess = isFullAccess(actor);
         LocalDate targetDate = date != null ? date : LocalDate.now();
 
-        // Vai trò không có quyền quản lý toàn bộ luôn bị ép về phạm vi dữ liệu của chính mình
+        // Vai trò không có quyền quản lý toàn bộ không được phép truy vấn chi phí của nhân viên khác
+        if (!fullAccess && employeeId != null && !employeeId.equals(actor.getId())) {
+            throw new AccessDeniedException("Bạn chỉ được xem chi phí của chính mình");
+        }
         UUID effectiveEmployeeId = fullAccess ? employeeId : actor.getId();
         if (effectiveEmployeeId != null && !userRepository.existsById(effectiveEmployeeId)) {
             throw new ResourceNotFoundException("User (Nhân viên)", "id", effectiveEmployeeId);

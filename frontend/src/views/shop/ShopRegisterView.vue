@@ -100,27 +100,6 @@
               </button>
             </div>
 
-            <div>
-              <span class="shop-label">Loại khách hàng</span>
-              <div class="mt-2 grid grid-cols-2 gap-2">
-                <button
-                  v-for="tier in tiers"
-                  :key="tier.value"
-                  type="button"
-                  class="rounded-xl border px-3.5 py-3 text-left transition"
-                  :class="form.customerTier === tier.value
-                    ? 'border-shop-primary bg-shop-primary-soft'
-                    : 'border-shop-line bg-shop-surface hover:border-shop-line-strong'"
-                  @click="form.customerTier = tier.value"
-                >
-                  <span class="shop-cond block text-base" :class="form.customerTier === tier.value ? 'text-shop-primary' : 'text-shop-ink'">
-                    {{ tier.label }}
-                  </span>
-                  <span class="mt-1 block text-[11px] leading-4 text-shop-muted">{{ tier.hint }}</span>
-                </button>
-              </div>
-            </div>
-
             <div class="grid gap-4 sm:grid-cols-2">
               <div>
                 <label for="username" class="shop-label">
@@ -206,11 +185,6 @@ const benefits = [
   { icon: 'package', title: 'Quản lý vỏ bình', description: 'Xem số vỏ đang nợ và chu kỳ đổi gas để không bị gián đoạn.' }
 ]
 
-const tiers = [
-  { value: 'LE', label: 'Khách lẻ', hint: 'Hộ gia đình dùng 1–2 bình/tháng' },
-  { value: 'SI', label: 'Khách sỉ / Đại lý', hint: 'Quán ăn, nhà hàng, đại lý bán lại' }
-]
-
 const submitting = ref(false)
 const errorMessage = ref('')
 const confirmError = ref('')
@@ -224,7 +198,6 @@ const form = reactive({
   username: '',
   password: '',
   confirmPassword: '',
-  customerTier: 'LE',
   latitude: null,
   longitude: null
 })
@@ -287,8 +260,7 @@ async function submitRegister() {
       phone: form.phone,
       address: form.address,
       latitude: form.latitude,
-      longitude: form.longitude,
-      customerTier: form.customerTier
+      longitude: form.longitude
     })
 
     if (result?.user) {

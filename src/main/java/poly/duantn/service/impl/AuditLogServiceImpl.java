@@ -5,19 +5,25 @@ import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import poly.duantn.dto.AuditLogResponse;
+import poly.duantn.dto.PageResponse;
 import poly.duantn.entity.AuditLog;
+import poly.duantn.entity.User;
 import poly.duantn.repository.AuditLogRepository;
+import poly.duantn.repository.UserRepository;
 import poly.duantn.service.AuditLogService;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
+import java.util.*;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * Phase 6B - P6B-2: Triển khai {@link AuditLogService}.
@@ -32,6 +38,7 @@ public class AuditLogServiceImpl implements AuditLogService {
 
     private final AuditLogRepository auditLogRepository;
     private final ObjectMapper objectMapper;
+    private final UserRepository userRepository;
 
     @Override
     public void record(String actionCode, String entityType, UUID entityId,
@@ -67,13 +74,100 @@ public class AuditLogServiceImpl implements AuditLogService {
     @Transactional(readOnly = true)
     public List<AuditLog> search(String actionCode, String entityType, UUID entityId,
                                  LocalDateTime from, LocalDateTime to) {
-        Specification<AuditLog> specification = (root, query, cb) -> {
+        Specification<AuditLog> specification = buildSpecification(
+                null, null, actionCode, entityType, entityId, from, to);
+        return auditLogRepository.findAll(specification,
+                Sort.by(Sort.Direction.DESC, "occurredAt"));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<AuditLogResponse> searchPaged(UUID actorUserId, String actorKeyword,
+                                                      String actionCode, String entityType, UUID entityId,
+                                                      LocalDateTime from, LocalDateTime to,
+                                                      int page, int size) {
+        int safePage = Math.max(page, 0);
+        int safeSize = Math.min(Math.max(size, 1), 100);
+
+        List<UUID> matchingActorIds = null;
+        if (actorKeyword != null && !actorKeyword.isBlank()) {
+            String kw = actorKeyword.trim().toLowerCase(Locale.ROOT);
+            if (userRepository == null) {
+                return PageResponse.<AuditLogResponse>builder()
+                        .content(List.of())
+                        .page(safePage)
+                        .size(safeSize)
+                        .totalElements(0)
+                        .totalPages(0)
+                        .hasNext(false)
+                        .hasPrevious(safePage > 0)
+                        .build();
+            }
+            matchingActorIds = userRepository.findAll().stream()
+                    .filter(u -> (u.getUsername() != null && u.getUsername().toLowerCase(Locale.ROOT).contains(kw))
+                            || (u.getName() != null && u.getName().toLowerCase(Locale.ROOT).contains(kw)))
+                    .map(User::getId)
+                    .toList();
+            if (matchingActorIds.isEmpty()) {
+                return PageResponse.<AuditLogResponse>builder()
+                        .content(List.of())
+                        .page(safePage)
+                        .size(safeSize)
+                        .totalElements(0)
+                        .totalPages(0)
+                        .hasNext(false)
+                        .hasPrevious(safePage > 0)
+                        .build();
+            }
+        }
+
+        Specification<AuditLog> specification = buildSpecification(
+                actorUserId, matchingActorIds, actionCode, entityType, entityId, from, to);
+        PageRequest pageable = PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "occurredAt"));
+        Page<AuditLog> rawPage = auditLogRepository.findAll(specification, pageable);
+
+        Map<UUID, User> actorMap = resolveActors(rawPage.getContent());
+        List<AuditLogResponse> items = rawPage.getContent().stream()
+                .map(entry -> AuditLogResponse.fromEntity(
+                        entry,
+                        entry.getActorUserId() != null ? actorMap.get(entry.getActorUserId()) : null))
+                .toList();
+
+        return PageResponse.<AuditLogResponse>builder()
+                .content(items)
+                .page(rawPage.getNumber())
+                .size(rawPage.getSize())
+                .totalElements(rawPage.getTotalElements())
+                .totalPages(rawPage.getTotalPages())
+                .hasNext(rawPage.hasNext())
+                .hasPrevious(rawPage.hasPrevious())
+                .build();
+    }
+
+    private Specification<AuditLog> buildSpecification(UUID actorUserId,
+                                                       List<UUID> matchingActorIds,
+                                                       String actionCode,
+                                                       String entityType,
+                                                       UUID entityId,
+                                                       LocalDateTime from,
+                                                       LocalDateTime to) {
+        return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
+            if (actorUserId != null) {
+                predicates.add(cb.equal(root.get("actorUserId"), actorUserId));
+            }
+            if (matchingActorIds != null && !matchingActorIds.isEmpty()) {
+                predicates.add(root.get("actorUserId").in(matchingActorIds));
+            }
             if (actionCode != null && !actionCode.isBlank()) {
-                predicates.add(cb.equal(root.get("actionCode"), actionCode));
+                predicates.add(cb.like(
+                        cb.lower(root.get("actionCode")),
+                        "%" + actionCode.trim().toLowerCase(Locale.ROOT) + "%"));
             }
             if (entityType != null && !entityType.isBlank()) {
-                predicates.add(cb.equal(root.get("entityType"), entityType));
+                predicates.add(cb.equal(
+                        cb.lower(root.get("entityType")),
+                        entityType.trim().toLowerCase(Locale.ROOT)));
             }
             if (entityId != null) {
                 predicates.add(cb.equal(root.get("entityId"), entityId));
@@ -86,8 +180,21 @@ public class AuditLogServiceImpl implements AuditLogService {
             }
             return cb.and(predicates.toArray(new Predicate[0]));
         };
-        return auditLogRepository.findAll(specification,
-                Sort.by(Sort.Direction.DESC, "occurredAt"));
+    }
+
+    private Map<UUID, User> resolveActors(List<AuditLog> entries) {
+        if (userRepository == null || entries == null || entries.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Set<UUID> actorIds = entries.stream()
+                .map(AuditLog::getActorUserId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (actorIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        return userRepository.findAllById(actorIds).stream()
+                .collect(Collectors.toMap(User::getId, Function.identity(), (a, b) -> a));
     }
 
     private String toJson(Object value) {

@@ -33,6 +33,11 @@ const deliveryReportService = {
     if (filters.fromDate) params.fromDate = filters.fromDate
     if (filters.toDate) params.toDate = filters.toDate
     return apiClient.get('/shipper/delivery-reports/all', { params })
+  },
+
+  /** Lấy phiếu giao gas theo mã đơn đặt hàng */
+  getReportsByOrder(orderId) {
+    return apiClient.get(`/shipper/delivery-reports/order/${orderId}`)
   }
 }
 

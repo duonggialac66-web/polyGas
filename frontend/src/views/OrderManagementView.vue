@@ -237,14 +237,6 @@
                   Phân công
                 </button>
                 <button
-                  v-if="order.status === 'ASSIGNED'"
-                  @click="changeStatus(order, { status: 'DELIVERING' })"
-                  :disabled="savingId === order.id"
-                  class="px-2 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-50 border border-blue-200 rounded transition-colors disabled:opacity-50"
-                >
-                  Bắt đầu giao
-                </button>
-                <button
                   @click="openDetail(order)"
                   class="px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 border border-slate-200 rounded transition-colors"
                 >
@@ -309,6 +301,58 @@
           <div v-if="detail.order.notes" class="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
             <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Ghi Chú Của Khách</div>
             <p class="text-slate-700 whitespace-pre-line">{{ detail.order.notes }}</p>
+          </div>
+
+          <!-- Thanh toán và biên lai chuyển khoản -->
+          <div
+            v-if="detail.reportsLoading"
+            class="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-500"
+          >
+            Đang tải thông tin thanh toán...
+          </div>
+          <div
+            v-else-if="detail.reports.length"
+            class="rounded-lg border border-slate-200 p-3"
+          >
+            <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-2">
+              Thanh Toán &amp; Biên Lai
+            </div>
+            <div class="space-y-2">
+              <div
+                v-for="report in detail.reports"
+                :key="report.id"
+                class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2"
+              >
+                <div class="text-xs text-slate-700">
+                  <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <span class="font-semibold">{{ paymentStatusLabel(report.paymentStatus) }}</span>
+                    <span class="text-slate-400">·</span>
+                    Thực thu:
+                    <span class="font-mono font-bold text-slate-900">{{ formatCurrency(report.actualReceived) }}</span>
+                    <span v-if="reportRemainingDebt(report) > 0" class="text-rose-600 font-semibold">
+                      · Còn nợ: <span class="font-mono">{{ formatCurrency(reportRemainingDebt(report)) }}</span>
+                    </span>
+                  </div>
+                  <div
+                    v-if="(report.cashReceived || 0) > 0 || (report.transferReceived || 0) > 0"
+                    class="mt-0.5 text-[11px] text-slate-500"
+                  >
+                    Tiền mặt: <span class="font-mono">{{ formatCurrency(report.cashReceived || 0) }}</span>
+                    <span class="mx-1">·</span>
+                    Chuyển khoản: <span class="font-mono">{{ formatCurrency(report.transferReceived || 0) }}</span>
+                  </div>
+                </div>
+                <a
+                  v-if="report.receiptUrl"
+                  :href="resolveImageUrl(report.receiptUrl)"
+                  target="_blank"
+                  rel="noopener"
+                  class="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50"
+                >
+                  Xem biên lai chuyển khoản
+                </a>
+              </div>
+            </div>
           </div>
 
           <div v-if="detail.order.status === 'CANCELLED'" class="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
@@ -400,14 +444,7 @@
               {{ detail.order.assignedEmployeeId ? 'Đổi Shipper' : 'Phân Công Shipper' }}
             </button>
             <button
-              v-if="detail.order.status === 'ASSIGNED'"
-              @click="changeStatus(detail.order, { status: 'DELIVERING' })"
-              :disabled="savingId === detail.order.id"
-              class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg transition-colors disabled:opacity-50"
-            >
-              Bắt Đầu Giao
-            </button>
-            <button
+              v-if="detail.order.status !== 'DELIVERING'"
               @click="openCancel(detail.order)"
               :disabled="savingId === detail.order.id"
               class="px-3 py-1.5 bg-white hover:bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold rounded-lg transition-colors disabled:opacity-50"
@@ -415,14 +452,6 @@
               Huỷ Đơn
             </button>
           </template>
-          <button
-            v-if="detail.order.status === 'QUOTE_REQUESTED' || detail.order.status === 'PENDING' || detail.order.status === 'CANCELLED'"
-            @click="removeOrder(detail.order)"
-            :disabled="savingId === detail.order.id"
-            class="px-3 py-1.5 bg-white hover:bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold rounded-lg transition-colors disabled:opacity-50"
-          >
-            Xoá Đơn
-          </button>
           <button
             @click="detail.isOpen = false"
             class="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-semibold rounded-lg transition-colors"
@@ -810,8 +839,9 @@ import EmployeeLayout from '../components/layout/EmployeeLayout.vue'
 import ShopIcon from '../components/shop/ShopIcon.vue'
 import customerOrderService, { orderStatusMeta, ORDER_PROGRESS_STEPS } from '../services/customerOrderService.js'
 import customerService from '../services/customerService.js'
+import deliveryReportService from '../services/deliveryReportService.js'
 import inventoryService from '../services/inventoryService.js'
-import { formatCurrency, formatDateTime } from '../utils/shop.js'
+import { formatCurrency, formatDateTime, resolveImageUrl } from '../utils/shop.js'
 
 const tabs = [
   { value: 'ALL', label: 'Tất cả' },
@@ -838,7 +868,7 @@ const toast = reactive({ message: '', type: 'success' })
 
 const filters = reactive({ status: 'ALL', fromDate: '', toDate: '', keyword: '' })
 
-const detail = reactive({ isOpen: false, order: null })
+const detail = reactive({ isOpen: false, order: null, reports: [], reportsLoading: false })
 const assignModal = reactive({ isOpen: false, order: null, employeeId: '', error: '' })
 const cancelModal = reactive({ isOpen: false, order: null, reason: '', error: '' })
 const quoteModal = reactive({ isOpen: false, order: null, items: [], error: '', fieldErrors: {} })
@@ -939,9 +969,40 @@ function clearFilters() {
   filters.keyword = ''
 }
 
-function openDetail(order) {
+async function openDetail(order) {
   detail.order = order
+  detail.reports = []
+  detail.reportsLoading = false
   detail.isOpen = true
+  if (!order?.id) return
+
+  detail.reportsLoading = true
+  try {
+    const response = await deliveryReportService.getReportsByOrder(order.id)
+    const data = response?.data?.data !== undefined
+      ? response.data.data
+      : response?.data !== undefined
+        ? response.data
+        : response
+    detail.reports = Array.isArray(data) ? data : []
+  } catch (error) {
+    detail.reports = []
+  } finally {
+    detail.reportsLoading = false
+  }
+}
+
+function paymentStatusLabel(status) {
+  return {
+    PAID: 'Đã thu tiền',
+    DEBT: 'Ghi nợ',
+    TRANSFER: 'Chuyển khoản'
+  }[status] || status || 'Chưa xác định'
+}
+
+function reportRemainingDebt(report) {
+  if (!report) return 0
+  return Math.max(0, (Number(report.total) || 0) - (Number(report.actualReceived) || 0))
 }
 
 function openAssign(order) {
@@ -1095,24 +1156,6 @@ async function submitAssign() {
     `Đã giao đơn ${assignModal.order.orderCode} cho ${employee?.name || 'shipper'}`
   )
   if (updated) assignModal.isOpen = false
-}
-
-async function removeOrder(order) {
-  if (!order || savingId.value) return
-  const confirmed = window.confirm(`Xoá đơn ${order.orderCode}?\nĐơn sẽ bị xoá khỏi hệ thống và không thể khôi phục.`)
-  if (!confirmed) return
-  savingId.value = order.id
-  try {
-    await customerOrderService.deleteOrder(order.id)
-    orders.value = orders.value.filter(item => item.id !== order.id)
-    detail.isOpen = false
-    detail.order = null
-    showToast(`Đã xoá đơn ${order.orderCode}`)
-  } catch (err) {
-    showToast(err.message || 'Không xoá được đơn hàng', 'error')
-  } finally {
-    savingId.value = null
-  }
 }
 
 async function submitCancel() {

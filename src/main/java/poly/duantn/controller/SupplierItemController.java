@@ -6,6 +6,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import poly.duantn.aspect.Audit;
 import poly.duantn.dto.ApiResponse;
 import poly.duantn.dto.SupplierItemRequest;
 import poly.duantn.dto.SupplierItemResponse;
@@ -46,6 +47,7 @@ public class SupplierItemController {
      */
     @PostMapping
     @RequirePermission(PermissionCode.SUPPLIER_UPDATE)
+    @Audit(action = "SUPPLIER_ITEM_CREATE", entity = "SupplierItem")
     public ResponseEntity<ApiResponse<SupplierItemResponse>> create(
             @Valid @RequestBody SupplierItemRequest request
     ) {
@@ -62,6 +64,7 @@ public class SupplierItemController {
      */
     @PutMapping("/{id}")
     @RequirePermission(PermissionCode.SUPPLIER_UPDATE)
+    @Audit(action = "SUPPLIER_ITEM_UPDATE", entity = "SupplierItem")
     public ResponseEntity<ApiResponse<SupplierItemResponse>> update(
             @PathVariable UUID id,
             @Valid @RequestBody SupplierItemRequest request
@@ -77,6 +80,7 @@ public class SupplierItemController {
      */
     @DeleteMapping("/{id}")
     @RequirePermission(PermissionCode.SUPPLIER_UPDATE)
+    @Audit(action = "SUPPLIER_ITEM_DELETE", entity = "SupplierItem")
     public ResponseEntity<ApiResponse<Void>> delete(@PathVariable UUID id) {
         log.info("API DELETE /api/v1/supplier-items/{}", id);
         supplierItemService.delete(id);

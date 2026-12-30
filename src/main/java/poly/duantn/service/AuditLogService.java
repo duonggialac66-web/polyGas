@@ -1,5 +1,7 @@
 package poly.duantn.service;
 
+import poly.duantn.dto.AuditLogResponse;
+import poly.duantn.dto.PageResponse;
 import poly.duantn.entity.AuditLog;
 
 import java.time.LocalDateTime;
@@ -25,4 +27,10 @@ public interface AuditLogService {
     /** Tra cứu audit theo bộ lọc (tất cả tham số đều có thể null). */
     List<AuditLog> search(String actionCode, String entityType, UUID entityId,
                           LocalDateTime from, LocalDateTime to);
+
+    /** Tra cứu nhật ký kiểm toán phân trang kèm thông tin người thực hiện (chỉ đọc). */
+    PageResponse<AuditLogResponse> searchPaged(UUID actorUserId, String actorKeyword,
+                                               String actionCode, String entityType, UUID entityId,
+                                               LocalDateTime from, LocalDateTime to,
+                                               int page, int size);
 }

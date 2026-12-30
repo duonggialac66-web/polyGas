@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import poly.duantn.aspect.Audit;
 import poly.duantn.dto.ApiResponse;
 import poly.duantn.dto.DeliveryReportRequest;
 import poly.duantn.dto.DeliveryReportResponse;
@@ -28,6 +29,7 @@ public class DeliveryReportController {
      */
     @PostMapping
     @RequirePermission(PermissionCode.DELIVERY_RESULT_UPDATE)
+    @Audit(action = "DELIVERY_REPORT_CREATE", entity = "DeliveryReport")
     public ResponseEntity<ApiResponse<DeliveryReportResponse>> createReport(
             @Valid @RequestBody DeliveryReportRequest request,
             Authentication authentication) {
@@ -74,6 +76,17 @@ public class DeliveryReportController {
     ) {
         List<DeliveryReportResponse> reports = deliveryReportService.getAllReportsFiltered(employeeId, reportDate, fromDate, toDate);
         return ResponseEntity.ok(ApiResponse.ok(reports, "Lấy danh sách báo cáo thành công"));
+    }
+
+    /**
+     * Lấy các phiếu báo cáo giao gas theo mã đơn đặt hàng
+     */
+    @GetMapping("/order/{orderId}")
+    @RequirePermission(PermissionCode.DELIVERY_REPORT_VIEW)
+    public ResponseEntity<ApiResponse<List<DeliveryReportResponse>>> getReportsByOrder(
+            @PathVariable UUID orderId) {
+        List<DeliveryReportResponse> reports = deliveryReportService.getReportsByOrder(orderId);
+        return ResponseEntity.ok(ApiResponse.ok(reports));
     }
 }
 

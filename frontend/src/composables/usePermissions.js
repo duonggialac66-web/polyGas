@@ -8,7 +8,6 @@
  */
 
 import { computed, ref } from 'vue'
-import { getRole } from '../stores/auth.js'
 import { 
   translatePermission, 
   translateModule, 
@@ -100,16 +99,11 @@ export function hasAllPermissions(permissions) {
  * Composable hook for permission management
  */
 export function usePermissions() {
-  const currentRole = computed(() => getRole())
-  const isAdmin = computed(() => {
-    const role = currentRole.value
-    return role === 'ADMIN' || role === 'ROLE_ADMIN' || role === 'OWNER' || role === 'ROLE_OWNER'
-  })
+  const isAdmin = computed(() => hasPermission('ROLE_ASSIGN') || hasPermission('USER_DISABLE'))
 
   return {
     // State
     userPermissions: computed(() => userPermissions.value),
-    currentRole,
     isAdmin,
     
     // Actions
